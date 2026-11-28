@@ -42,9 +42,12 @@ const classifyBettors = (players, matchIds, bets, exclusions = []) => {
       ...(p.pushSettings?.subscription ? [p.pushSettings.subscription] : [])
     ];
 
+    const mine = placedByUser.get(uid) || new Set();
     const row = {
       userId: uid,
       name: p.name,
+      // על אילו מהמשחקים הנבדקים עוד לא הימר - לנוסח ההודעה
+      missingIds: [...wanted].filter((mid) => !mine.has(mid)),
       placed,
       of: total,
       missing: Math.max(0, total - placed),

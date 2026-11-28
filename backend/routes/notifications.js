@@ -524,15 +524,43 @@ const loadPending = async (weekId) => {
   if (!week) return null;
 
   const [matches, players, bets, exclusions] = await Promise.all([
-    Match.find({ weekId }, '_id').lean(),
+    Match.find({ weekId }, '_id fullDate team1 team2').lean(),
     User.find({ role: { $nin: ['admin', 'bot'] } }, 'name pushSettings').lean(),
     Bet.find({ weekId }, 'userId matchId').lean(),
     MonthExclusion.find({ month: week.month, season: week.season }, 'userId').lean()
   ]);
 
+  // נעילה לפי משחק: הבדיקה היא על המשחק הקרוב בשבוע (או המשחקים, כשכמה
+  // מתחילים יחד) - מי שלא הימר עליו. נעילת שבוע: כל המשחקים ננעלים יחד,
+  // ולכן הבדיקה היא על כל השבוע
+  const { lockModeOf, matchLockAt } = require('../services/betLock');
+  const { nextSlot } = require('../services/lockReminder');
+  let checked = matches;
+  let slot = null;
+  if (lockModeOf(week) === 'match') {
+    const now = Date.now();
+    const open = matches
+      .map((m) => ({ id: String(m._id), at: matchLockAt(week, m, matches) }))
+      .filter((m) => m.at != null && m.at > now);
+    slot = nextSlot(open);
+    const ids = new Set(slot ? slot.ids : []);
+    checked = matches.filter((m) => ids.has(String(m._id)));
+  }
+
+  const classified = classifyBettors(players, checked.map((m) => m._id), bets, exclusions);
+  // כל המשחקים כבר התחילו - אין על מה להזכיר
+  if (lockModeOf(week) === 'match' && !slot) {
+    classified.complete = [...classified.complete, ...classified.pending];
+    classified.pending = [];
+    classified.reachable = 0;
+  }
+
   return {
     week,
-    ...classifyBettors(players, matches.map((m) => m._id), bets, exclusions)
+    matchesById: new Map(matches.map((m) => [String(m._id), m])),
+    slot: slot ? { at: slot.deadline, matches: checked.map((m) => ({ _id: m._id, team1: m.team1, team2: m.team2 })) } : null,
+    perMatch: lockModeOf(week) === 'match',
+    ...classified
   };
 };
 
@@ -544,6 +572,8 @@ router.get('/pending-bettors/:weekId', requireAdmin, async (req, res) => {
     res.json({
       week: { _id: data.week._id, name: data.week.name, month: data.week.month, season: data.week.season },
       matchCount: data.matchCount,
+      perMatch: data.perMatch,
+      slot: data.slot,
       reachable: data.reachable,
       pending: data.pending,
       complete: data.complete,
@@ -577,13 +607,17 @@ router.post('/nudge/:weekId', requireAdmin, async (req, res) => {
     }
 
     const { nudgeMessage } = require('../services/pendingBettors');
+    const { matchReminderText } = require('../services/lockReminder');
 
     // ההודעה אישית: כמה חסר לכל אחד. "לא הימרת" למי שמילא עשרה משחקים
     // מתוך שלושה-עשר נשמע שגוי ומוריד את האמון בהתראות.
     let sent = 0;
     let reached = 0;
     for (const row of targets) {
-      const { title, body } = nudgeMessage(data.week, row);
+      // נעילה לפי משחק: על המשחק הקרוב, בשמו וכמה זמן נשאר לו
+      const { title, body } = data.slot
+        ? matchReminderText({ missing: row.missingIds.map((id) => data.matchesById.get(id)).filter(Boolean), deadline: data.slot.at })
+        : nudgeMessage(data.week, row);
       const result = await sendNotificationToUsers(
         [row.userId], title, body,
         { type: 'nudge', weekId: String(data.week._id), url: '/#/betting' }

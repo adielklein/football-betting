@@ -54,7 +54,7 @@ function PushManagement() {
 
   const sendNudge = async () => {
     if (!pending || pending.reachable === 0) return;
-    if (!window.confirm(`לשלוח תזכורת ל-${pending.reachable} שחקנים שלא סיימו להמר?`)) return;
+    if (!window.confirm(`לשלוח תזכורת ל-${pending.reachable} שחקנים ${pending.perMatch ? 'שלא הימרו על המשחק הקרוב' : 'שלא סיימו להמר'}?`)) return;
     setLoading(true);
     try {
       const res = await fetch(`${API_URL}/notifications/nudge/${nudgeWeekId}`, {
@@ -470,9 +470,22 @@ function PushManagement() {
             <>
               <div className="card" style={{ marginBottom: '0.5rem' }}>
                 <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-2, #555)', lineHeight: 1.6, marginBottom: '0.6rem' }}>
-                  ב<b>{pending.week.name}</b> יש {pending.matchCount} משחקים.
-                  {' '}<b>{pending.pending.length}</b> שחקנים עוד לא סיימו,
-                  {' '}ואפשר להשיג בהתראה <b>{pending.reachable}</b> מהם.
+                  {pending.perMatch ? (pending.slot ? (
+                    <>
+                      הבדיקה היא על המשחק הקרוב: <b>{pending.slot.matches.map((m) => `${m.team1} - ${m.team2}`).join(', ')}</b>
+                      {' '}({new Date(pending.slot.at).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}).
+                      {' '}<b>{pending.pending.length}</b> שחקנים לא הימרו עליו,
+                      {' '}ואפשר להשיג בהתראה <b>{pending.reachable}</b> מהם.
+                    </>
+                  ) : (
+                    <>כל המשחקים ב<b>{pending.week.name}</b> כבר התחילו - אין על מה להזכיר.</>
+                  )) : (
+                    <>
+                      ב<b>{pending.week.name}</b> יש {pending.matchCount} משחקים.
+                      {' '}<b>{pending.pending.length}</b> שחקנים עוד לא סיימו,
+                      {' '}ואפשר להשיג בהתראה <b>{pending.reachable}</b> מהם.
+                    </>
+                  )}
                 </div>
                 <button onClick={sendNudge} disabled={loading || pending.reachable === 0}
                   className="btn" style={{
@@ -484,7 +497,9 @@ function PushManagement() {
                   {pending.reachable > 0 ? `⏰ שלח תזכורת ל-${pending.reachable} שחקנים` : 'אין למי לשלוח'}
                 </button>
                 <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)', marginTop: '0.4rem', lineHeight: 1.5 }}>
-                  ההודעה אישית - היא אומרת לכל אחד כמה משחקים נשארו לו.
+                  {pending.perMatch
+                    ? 'ההודעה אישית - היא אומרת לכל אחד על איזה משחק קרוב הוא עוד לא הימר, וכמה זמן נשאר.'
+                    : 'ההודעה אישית - היא אומרת לכל אחד כמה משחקים נשארו לו.'}
                   {' '}מי שאינו רשום לחודש לא מקבל כלום.
                 </div>
               </div>
@@ -492,7 +507,7 @@ function PushManagement() {
           {pending.pending.length > 0 && (
             <div className="card" style={{ marginBottom: '0.5rem' }}>
               <h3 style={{ fontSize: 'var(--fs-sm)', margin: '0 0 0.15rem 0', fontWeight: 700, color: '#d97706' }}>
-                ❌ לא סיימו להמר ({pending.pending.length})
+                ❌ {pending.perMatch ? 'לא הימרו על המשחק הקרוב' : 'לא סיימו להמר'} ({pending.pending.length})
               </h3>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
@@ -519,7 +534,7 @@ function PushManagement() {
           {pending.complete.length > 0 && (
             <div className="card" style={{ marginBottom: '0.5rem' }}>
               <h3 style={{ fontSize: 'var(--fs-sm)', margin: '0 0 0.15rem 0', fontWeight: 700, color: 'var(--good-fg, #16a34a)' }}>
-                ✅ סיימו ({pending.complete.length})
+                ✅ {pending.perMatch ? 'הימרו על המשחק הקרוב' : 'סיימו'} ({pending.complete.length})
               </h3>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
