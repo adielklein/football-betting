@@ -484,8 +484,10 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           marginBottom: '0.4rem'
         }}>
           <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 1 }}>{selectedWeek.name}</h2>
-          {/* הבית הקבוע של גולי: אומר כמה נשאר, מגיב לליטוף ותופס את המטבע מהכותרת */}
-          <span style={{ flex: '1 1 0', minWidth: 0, display: 'flex', justifyContent: 'center', padding: '0 0.3rem' }}>
+          {/* הבית הקבוע של גולי: אומר כמה נשאר, מגיב לליטוף ותופס את המטבע מהכותרת.
+              צמוד לכותרת ולא ממורכז: אחרת כל שינוי באורך הבועה מזיז את גולי -
+              גם באמצע תפיסת המטבע */}
+          <span style={{ flex: '1 1 0', minWidth: 0, display: 'flex', justifyContent: 'flex-start', padding: '0 0.5rem' }}>
             <GoliHome saved={savedCount} total={openMatches.length} urgent={!!timeLeft && timeLeft.total < 3600000} />
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>

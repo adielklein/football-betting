@@ -74,17 +74,25 @@ export default function HotCoin({ onHeat }) {
       hop.onfinish = () => { coin.remove(); puff(); done(); };
       return;
     }
-    // לאן: בין הידיים של גולי (GoliHome נותן נקודה וגודל), אחרת למרכז שלו
-    const to = target.getBoundingClientRect();
-    const pt = detail.point ? detail.point() : { x: to.left + to.width / 2, y: to.top + to.height * 0.4, size: size * 0.45 };
-    const dx = pt.x - (from.left + from.width / 2);
-    const dy = pt.y - (from.top + from.height / 2);
-    const there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(${pt.size / size})`;
-    const fly = coin.animate([
-      { transform: 'translate(0, 0) rotate(0) scale(1)' },
-      { transform: `translate(${dx * 0.4}px, -36px) rotate(300deg) scale(1)`, offset: 0.4 },
-      { transform: there }
-    ], { duration: 900, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'forwards' });
+    // לאן: בין הידיים של גולי (GoliHome נותן נקודה וגודל), אחרת למרכז שלו.
+    // שני שלבים: קודם קשת למעלה, ורק אז מכוונים לידיים - לפי איפה שגולי
+    // נמצא באותו רגע (הוא יכול לזוז קצת כשהבועה שלו מתחלפת, או אם גוללים)
+    const aim = () => {
+      const to = target.getBoundingClientRect();
+      const pt = detail.point ? detail.point() : { x: to.left + to.width / 2, y: to.top + to.height * 0.4, size: size * 0.45 };
+      return { dx: pt.x - (from.left + from.width / 2), dy: pt.y - (from.top + from.height / 2), s: pt.size / size };
+    };
+    const a0 = aim();
+    const mid = `translate(${a0.dx * 0.4}px, -36px) rotate(300deg) scale(1)`;
+    let dx = a0.dx, dy = a0.dy, there = '';
+    const fly = { onfinish: null };
+    coin.animate([{ transform: 'translate(0, 0) rotate(0) scale(1)' }, { transform: mid }],
+      { duration: 380, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+      ({ dx, dy } = aim());
+      there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(${aim().s})`;
+      coin.animate([{ transform: mid }, { transform: there }],
+        { duration: 520, easing: 'cubic-bezier(.5,0,.8,1)', fill: 'forwards' }).onfinish = () => fly.onfinish && fly.onfinish();
+    };
     fly.onfinish = () => {
       // גולי מחזיק עכשיו מטבע משלו בין הידיים (GoliHome) - המעופף מוסתר
       // עד שהוא זורק אותו בחזרה
