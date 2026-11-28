@@ -22,22 +22,22 @@
     
     <title>🏆 אפליקציית הימורי כדורגל</title>
     <style>
-      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: #000; }
-      .boot img { width: 148px; height: 148px; }
-      .boot__dots { display: flex; gap: 8px; }
-      .boot__dots i { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: .25; animation: boot-dot 1s ease-in-out infinite; }
-      .boot__dots i:nth-child(2) { animation-delay: .15s; }
-      .boot__dots i:nth-child(3) { animation-delay: .3s; }
-      @keyframes boot-dot { 0%, 100% { opacity: .25; transform: translateY(0) } 50% { opacity: 1; transform: translateY(-4px) } }
-      @media (prefers-reduced-motion: reduce) { .boot__dots i { animation: none; opacity: .6 } }
+      .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      .boot__goli { display: block; width: 110px; height: 110px; animation: boot-roll 1.3s ease-in-out infinite; }
+      .boot__goli img { width: 100%; height: 100%; display: block; }
+      .boot__shadow { width: 70px; height: 10px; margin-top: 8px; border-radius: 50%; background: rgba(255,255,255,.14); animation: boot-shadow 1.3s ease-in-out infinite; }
+      .boot__text { margin-top: 18px; color: rgba(255,255,255,.7); font-size: 15px; font-weight: 600; }
+      @keyframes boot-roll { 0%, 100% { transform: translateX(-26px) rotate(-22deg) } 50% { transform: translateX(26px) rotate(22deg) } }
+      @keyframes boot-shadow { 0%, 100% { transform: translateX(-26px) } 50% { transform: translateX(26px) } }
+      @media (prefers-reduced-motion: reduce) { .boot__goli, .boot__shadow { animation: none } }
     </style>
   </head>
   <body>
     <noscript>אתה צריך להפעיל JavaScript כדי להשתמש באפליקציה.</noscript>
-    <!-- מסך פתיחה: ממשיך בדיוק את מסך הפתיחה של הטלפון (רקע שחור והלוגו,
-         מה-manifest) עד שהאפליקציה מוכנה - ואז React מחליף אותו. בלי זה
-         היה מבזק של דף לבן ריק בין מסך הפתיחה לאפליקציה -->
-    <div id="root"><div class="boot"><img src="/logo512.png" alt="Gamball" width="148" height="148" /><span class="boot__dots"><i></i><i></i><i></i></span></div></div>
+    <!-- מסך טעינה: גולי מתגלגל, עד שהאפליקציה מוכנה - ואז React מחליף אותו.
+         לפניו מופיע לרגע מסך הפתיחה של הטלפון עצמו (רקע ושם מה-manifest),
+         שאי אפשר להחליף: הוא מוצג עוד לפני שהדפדפן התחיל לטעון את הדף -->
+    <div id="root"><div class="boot" role="status" aria-label="טוען"><span class="boot__goli"><img src="/goli-boot.webp" alt="" width="110" height="110" /></span><span class="boot__shadow"></span><span class="boot__text">טוען...</span></div></div>
     <script type="module" src="/src/index.js"></script>
     
     <!-- Service Worker Registration (גיבוי) -->
