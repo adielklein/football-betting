@@ -8,6 +8,8 @@
 
 const { buildScoreAudit } = require('./scoreAudit');
 const { classifyBettors } = require('./pendingBettors');
+const { lockModeOf, matchLockAt } = require('./betLock');
+const { nextSlot } = require('./lockReminder');
 
 const id = (v) => (v && v._id ? String(v._id) : v == null ? '' : String(v));
 const hasResult = (m) => m && m.result && m.result.team1Goals != null && m.result.team2Goals != null;
@@ -96,15 +98,36 @@ function buildWeekStatus({ week, matches = [], bets = [], players = [], users = 
     if (total === 0) {
       add('todo', 'no_matches', 'השבוע פתוח אבל אין בו משחקים', { action: { type: 'goto', weekId: wid, step: 'matches' } });
     }
-    const pending = bettors.pending;
-    if (total > 0 && pending.length > 0) {
+    // נעילה לפי משחק: מה שדחוף הוא המשחק הקרוב בשבוע (או המשחקים שמתחילים
+    // איתו) - מי שלא הימר עליו. כמו התזכורת שנשלחת מכאן (routes/notifications)
+    let slotMatches = null;
+    if (lockModeOf(week) === 'match' && total > 0) {
+      const open = matches
+        .map((m) => ({ id: id(m), at: matchLockAt(week, m, matches) }))
+        .filter((m) => m.at != null && m.at > now);
+      const slot = nextSlot(open);
+      const ids = new Set(slot ? slot.ids : []);
+      slotMatches = matches.filter((m) => ids.has(id(m)));
+    }
+    const perSlot = slotMatches && slotMatches.length > 0;
+    const slotLabel = perSlot ? slotMatches.map((m) => `${m.team1} - ${m.team2}`).join(', ') : '';
+    const pending = perSlot
+      ? classifyBettors(players, slotMatches.map((m) => m._id), bets, exclusions).pending
+      : bettors.pending;
+    if (total > 0 && pending.length > 0 && (perSlot || !slotMatches)) {
       const reachable = pending.filter((p) => p.canBeNotified).length;
-      add('todo', 'pending_bettors', count(pending.length, 'שחקן אחד עוד לא סיים להמר', 'שחקנים עוד לא סיימו להמר'), {
-        names: pending.map((p) => (p.placed > 0 ? `${p.name} (${p.placed}/${p.of})` : p.name)),
+      const text = perSlot
+        ? `${count(pending.length, 'שחקן אחד לא הימר', 'שחקנים לא הימרו')} על המשחק הקרוב: ${slotLabel}`
+        : count(pending.length, 'שחקן אחד עוד לא סיים להמר', 'שחקנים עוד לא סיימו להמר');
+      add('todo', 'pending_bettors', text, {
+        ...(perSlot ? { at: new Date(matchLockAt(week, slotMatches[0], matches)), atLabel: 'מתחיל' } : {}),
+        names: pending.map((p) => (!perSlot && p.placed > 0 ? `${p.name} (${p.placed}/${p.of})` : p.name)),
         action: reachable > 0 ? { type: 'nudge', weekId: wid, count: reachable } : null,
         detail: reachable < pending.length ? `${pending.length - reachable === 1 ? 'אחד מהם' : `${pending.length - reachable} מהם`} בלי התראות - צריך להזכיר ידנית` : null
       });
-    } else if (total > 0) {
+    } else if (perSlot) {
+      add('ok', 'all_bet', `כולם הימרו על המשחק הקרוב (${slotLabel})`);
+    } else if (total > 0 && !slotMatches) {
       add('ok', 'all_bet', 'כל השחקנים הימרו על כל המשחקים');
     }
   }

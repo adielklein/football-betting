@@ -171,3 +171,25 @@ test('להכין את השבוע הבא: רק כשהמשחק האחרון קרו
   const draft = { week: week({ _id: 'w2', name: 'מחזור 15', active: false, lockTime: null }), matches: [], bets: [], scores: [], exclusions: [] };
   assert.deepStrictEqual(open(6, [draft]).global.map((g) => g.key), []);
 });
+
+test('נעילה לפי משחק: "לא הימרו" נבדק על המשחק הקרוב בלבד', () => {
+  const s = status({
+    week: week({ lockMode: 'match', lockTime: new Date(NOW + 30 * H) }),
+    matches: [match('m1', 6), match('m2', 6), match('m3', 30)],
+    // כולם הימרו על m1, אבי לא הימר על m2 (באותה שעה), ואף אחד לא על m3 (מאוחר)
+    bets: [bet('dana', 'm1', 1, 0), bet('dana', 'm2', 1, 0), bet('yossi', 'm1', 1, 1), bet('yossi', 'm2', 0, 0), bet('avi', 'm1', 2, 1)]
+  });
+  const p = s.items.find((i) => i.key === 'pending_bettors');
+  assert.match(p.text, /^שחקן אחד לא הימר על המשחק הקרוב/);
+  assert.deepStrictEqual(p.names, ['אבי']);
+});
+
+test('נעילה לפי משחק: כולם הימרו על המשחק הקרוב → ירוק, גם אם חסרים מאוחרים', () => {
+  const s = status({
+    week: week({ lockMode: 'match', lockTime: new Date(NOW + 30 * H) }),
+    matches: [match('m1', 6), match('m3', 30)],
+    bets: ['dana', 'yossi', 'avi'].map((u) => bet(u, 'm1', 1, 1))
+  });
+  assert.ok(keys(s).includes('all_bet'));
+  assert.ok(!keys(s).includes('pending_bettors'));
+});
