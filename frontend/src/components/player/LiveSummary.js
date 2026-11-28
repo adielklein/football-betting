@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../../config';
 import { showsLiveBadge, liveBetStatus } from '../../services/liveBetStatus';
-import { matchPoints, goalLine } from '../../services/livePoints';
+import { matchPoints, goalLine, liveMood } from '../../services/livePoints';
+import GoliSprite from '../GoliSprite';
+import { reducedMotion } from '../../services/motion';
 import { goliPop } from '../../services/goliPop';
 
 // "ההימור שלי חי" במסך כל ההימורים: שורת "אם זה נגמר ככה" (סכום הנקודות של
@@ -23,11 +25,13 @@ export const LIVE_TONE = {
 
 export default function LiveSummary({ weekId, matches = [], myPredictions = {}, liveByMatchId = {}, anyLive, goalByMatchId = {}, active, userId }) {
   let total = 0, count = 0;
+  const statuses = [];
   for (const m of matches) {
     const s = liveMineFor(m, liveByMatchId[m._id], myPredictions[m._id]);
     if (!s) continue;
-    total += s.pts; count++;
+    total += s.pts; count++; statuses.push(s.status);
   }
+  const mood = liveMood(statuses);
   total = Math.round(total * 10) / 10;
 
   // המקום בטבלה השבועית אם הכל נגמר עכשיו - מהטבלה החיה של השרת
@@ -59,28 +63,34 @@ export default function LiveSummary({ weekId, matches = [], myPredictions = {}, 
       const m = matches.find((x) => String(x._id) === String(mid));
       const status = liveBetStatus(myPredictions[mid], liveByMatchId[mid]);
       if (!m || !status || Date.now() - g.at > 15000) return;
-      goliPop({ ...goalLine({ scorer: g.side === 1 ? m.team1 : m.team2, status }), ms: 4000 });
+      goliPop({ ...goalLine({ scorer: g.side === 1 ? m.team1 : m.team2, other: g.side === 1 ? m.team2 : m.team1, status }), ms: 4000 });
     });
   }, [goalByMatchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!count) return null;
   return (
     <div className="card" aria-live="polite" data-tour="live-summary" style={{
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap',
-      padding: '0.7rem 0.9rem', marginBottom: '0.6rem', fontWeight: 800, fontSize: 'var(--fs-sm)'
+      display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.55rem 0.8rem', marginBottom: '0.6rem'
     }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-        <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#dc3545', animation: 'livePulse 1.4s ease-in-out infinite' }} />
-        אם זה נגמר ככה
+      {/* גולי של כל המשחקים יחד: חוגג אם יש בול, מחייך בכיוון, עצוב כשאין */}
+      <span style={{ flexShrink: 0, margin: '-6px 0' }}>
+        <GoliSprite mood={mood.mood} stepKey={mood.mood} size={56} talk={false} still={reducedMotion()} />
       </span>
-      <span style={{ color: total > 0 ? 'var(--good-fg, #1a6b35)' : 'var(--text-3, #5f6670)' }}>
-        <bdi dir="ltr">+{total}</bdi> נקודות
-        {rank && rank.live && (
-          <> · מקום {rank.live} בשבוע
-            {rank.now && rank.now !== rank.live && <span style={{ color: 'var(--text-3, #5f6670)', fontWeight: 600 }}> (עכשיו {rank.now})</span>}
-          </>
-        )}
-      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: 'var(--fs-sm)' }}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#dc3545', animation: 'livePulse 1.4s ease-in-out infinite' }} />
+          אם זה נגמר ככה:
+          <span style={{ color: total > 0 ? 'var(--good-fg, #1a6b35)' : 'var(--text-3, #5f6670)' }}><bdi dir="ltr">+{total}</bdi> נקודות</span>
+        </div>
+        <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-2, #3d434c)', fontWeight: 700, marginTop: 2 }}>
+          {mood.line}
+          {rank && rank.live && (
+            <> · מקום {rank.live} בשבוע
+              {rank.now && rank.now !== rank.live && <span style={{ color: 'var(--text-3, #5f6670)', fontWeight: 600 }}> (עכשיו {rank.now})</span>}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

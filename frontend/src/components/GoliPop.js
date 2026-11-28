@@ -12,22 +12,33 @@ export default function GoliPop() {
   const timer = useRef(0);
   const still = reducedMotion();
 
+  // תור: כמה הודעות שמגיעות יחד (למשל שני גולים באותה דקה במשחקים שונים)
+  // מוצגות אחת אחרי השנייה, ולא אחת מעל השנייה
+  const queue = useRef([]);
+  const showing = useRef(false);
+  const showNext = () => {
+    clearTimeout(timer.current);
+    const next = queue.current.shift();
+    if (!next) { showing.current = false; setPop(null); return; }
+    showing.current = true;
+    setPop({ ...next, key: Date.now() + Math.random() });
+    timer.current = setTimeout(showNext, next.ms || SHOW_MS);
+  };
   useEffect(() => {
     const on = (e) => {
-      clearTimeout(timer.current);
-      setPop({ ...e.detail, key: Date.now() });
-      timer.current = setTimeout(() => setPop(null), e.detail?.ms || SHOW_MS);
+      queue.current.push(e.detail || {});
+      if (!showing.current) showNext();
     };
     window.addEventListener('goli-pop', on);
     return () => { window.removeEventListener('goli-pop', on); clearTimeout(timer.current); };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!pop) return null;
   return (
     <div
       key={pop.key}
       role="status"
-      onClick={() => setPop(null)}
+      onClick={showNext}
       style={{
         position: 'fixed', zIndex: 10500, left: 0, right: 0, margin: '0 auto', width: 'max-content', maxWidth: 'calc(100vw - 32px)',
         bottom: 'calc(14px + var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px))',

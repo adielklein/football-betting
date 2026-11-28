@@ -25,9 +25,23 @@ export const matchPoints = (prediction, result, odds) => {
   return 0;
 };
 
-// מה גולי אומר כשנכנס גול במשחק שהימרת עליו
-export const goalLine = ({ scorer, status }) => {
-  if (status === 'exact') return { mood: 'celebrate', text: `גול ל${scorer}! אתה על בול 🎯` };
-  if (status === 'direction') return { mood: 'idle', text: `גול ל${scorer}! כיוון נכון 👍` };
-  return { mood: 'sad', text: `גול ל${scorer}... כרגע זה לא בכיוון שלך 😬` };
+// מה גולי אומר כשנכנס גול במשחק שהימרת עליו. היריבה בסוגריים - כשכמה
+// משחקים מתנהלים במקביל, ברור על איזה משחק מדובר
+export const goalLine = ({ scorer, other, status }) => {
+  const g = other ? `גול ל${scorer} (מול ${other})` : `גול ל${scorer}`;
+  if (status === 'exact') return { mood: 'celebrate', text: `${g}! אתה על בול 🎯` };
+  if (status === 'direction') return { mood: 'idle', text: `${g}! כיוון נכון 👍` };
+  return { mood: 'sad', text: `${g}... כרגע זה לא בכיוון שלך 😬` };
+};
+
+// התמונה הכוללת של כל המשחקים החיים: ההבעה של גולי והמשפט שלו
+export const liveMood = (statuses = []) => {
+  const exact = statuses.filter((x) => x === 'exact').length;
+  const dir = statuses.filter((x) => x === 'direction').length;
+  const miss = statuses.length - exact - dir;
+  const parts = [];
+  if (exact) parts.push(exact === 1 ? 'בול אחד' : `${exact} בולים`);
+  if (dir) parts.push(dir === 1 ? (exact ? 'אחד בכיוון' : 'משחק אחד בכיוון') : `${dir} בכיוון`);
+  const line = parts.length ? `${parts.join(' ו')} כרגע` : (miss === 1 ? 'כרגע זה לא בכיוון שלך' : 'כרגע אף הימור לא בכיוון');
+  return { mood: exact ? 'celebrate' : dir ? 'idle' : 'sad', line, exact, dir, miss };
 };
