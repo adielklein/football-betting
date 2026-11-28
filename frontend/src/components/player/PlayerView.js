@@ -21,6 +21,7 @@ import Walkthrough from '../Walkthrough';
 import GoliPop from '../GoliPop';
 import GoliSprite from '../GoliSprite';
 import GoliWeeklySummary from './GoliWeeklySummary';
+import HolidayGreeting from './HolidayGreeting';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
@@ -357,6 +358,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       />
       {/* סיכום החודש שעבר - פעם אחת בתחילת החודש */}
       <WrappedAuto weeks={weeks} user={user} blocked={tourOpen || !userId || !tourSeen(userId)} />
+      {/* בחג: גולי מחופש קופץ עם ברכה, פעם אחת בחג */}
+      <HolidayGreeting blocked={tourOpen || !userId || !tourSeen(userId)} />
 
       {tourOpen && (
         <Walkthrough

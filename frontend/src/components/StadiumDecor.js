@@ -24,7 +24,7 @@ const CREST_LAYERS = [
 // המטבע בשכבות CSS. אצל מי שביקש פחות תנועה - רק ה-CSS, שעומד.
 const SPIN_SECONDS = 9;
 
-export function HeaderCrest() {
+export function HeaderCrest({ heat = 0, away = false }) {
   const canvasRef = useRef(null);
   const [is3d, setIs3d] = useState(false);
   const [themeKey, setThemeKey] = useState(0);
@@ -91,7 +91,13 @@ export function HeaderCrest() {
   }, [themeKey]);
 
   return (
-    <div className={`header-crest${is3d ? ' is-3d' : ''}`} aria-hidden="true">
+    // heat (0-1): המטבע מתחמם מנגיעות (HotCoin) - מאדים, מתבהר ורועד. away: קפץ
+    // מהכותרת (עף לגולי) ועוד לא חזר
+    <div className={`header-crest${is3d ? ' is-3d' : ''}${heat > 0.55 ? ' is-hot' : ''}`} aria-hidden="true" style={heat > 0 || away ? {
+      opacity: away ? 0 : 0.32 + 0.6 * heat,
+      filter: `sepia(${heat}) saturate(${1 + 4 * heat}) hue-rotate(${-25 * heat}deg) brightness(${1 + 0.25 * heat})`,
+      transition: 'opacity .25s ease, filter .25s ease'
+    } : undefined}>
       {CREST_LAYERS.map(({ z, cls }, i) => (
         <span key={i} className={`header-crest__layer ${cls}`} style={{ '--z': `${z}px` }} />
       ))}

@@ -22,6 +22,7 @@ import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
 import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import CalendarSheet from './CalendarSheet';
+import GoliHome from './GoliHome';
 import { goliPop } from '../../services/goliPop';
 
 // קבוצה לחיצה - פותחת את חלון הנתונים. חולצה ומתחתיה השם, באותם גדלים
@@ -482,8 +483,12 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           alignItems: 'center',
           marginBottom: '0.4rem'
         }}>
-          <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)' }}>{selectedWeek.name}</h2>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 1 }}>{selectedWeek.name}</h2>
+          {/* הבית הקבוע של גולי: אומר כמה נשאר, מגיב לליטוף ותופס את המטבע מהכותרת */}
+          <span style={{ flex: '1 1 0', minWidth: 0, display: 'flex', justifyContent: 'center', padding: '0 0.3rem' }}>
+            <GoliHome saved={savedCount} total={openMatches.length} urgent={!!timeLeft && timeLeft.total < 3600000} />
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
           {/* הוספת משחקי השבוע ליומן של הטלפון */}
           {matches.some((m) => new Date(m.fullDate).getTime() > Date.now()) && (
             <button type="button" onClick={() => setCalendarOpen(true)} aria-label="הוסף את המשחקים ליומן" style={{

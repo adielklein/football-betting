@@ -4,8 +4,11 @@ import { applyTheme } from '../../themes';
 import ColorSchemeToggle from '../ColorSchemeToggle';
 import { HeaderCrest } from '../StadiumDecor';
 import { SCORES_UPDATED } from '../../services/scoresVersion';
+import HotCoin from './HotCoin';
 
 function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOpen }) {
+  // נגיעות בסמל מחממות אותו (HotCoin)
+  const [coin, setCoin] = useState({ heat: 0, away: false });
 
   useEffect(() => {
     if (user) {
@@ -39,7 +42,8 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
       {/* סמל הקבוצה של ערכת הנושא כמטבע תלת-ממדי שמסתובב. כמה שכבות של
           אותה תמונה זו מאחורי זו נותנות לו עובי. ראה index.css למה כל
           שכבה מסתובבת לבד ולא בתוך הקשר תלת-ממדי משותף */}
-      <HeaderCrest />
+      <HeaderCrest heat={coin.heat} away={coin.away} />
+      <HotCoin onHeat={(heat, away) => setCoin({ heat, away })} />
       <div className="container">
         <div style={{
           display: 'flex',

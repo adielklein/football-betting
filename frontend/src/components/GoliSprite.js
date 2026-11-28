@@ -5,6 +5,15 @@ import sleepImg from '../assets/goli/sleep.webp';
 import sadImg from '../assets/goli/sad.webp';
 import celebrateImg from '../assets/goli/celebrate.webp';
 import crownImg from '../assets/goli/crown.webp';
+import hanukkahImg from '../assets/goli/holiday/hanukkah.webp';
+import purimImg from '../assets/goli/holiday/purim.webp';
+import pesachImg from '../assets/goli/holiday/pesach.webp';
+import atzmautImg from '../assets/goli/holiday/atzmaut.webp';
+import shavuotImg from '../assets/goli/holiday/shavuot.webp';
+import roshhashanaImg from '../assets/goli/holiday/roshhashana.webp';
+import lagbaomerImg from '../assets/goli/holiday/lagbaomer.webp';
+import newyearImg from '../assets/goli/holiday/newyear.webp';
+import { currentHoliday } from '../services/holidays';
 import scarfLayerImg from '../assets/goli/scarf_layer.webp';
 import irisLImg from '../assets/goli/iris_l.webp';
 import irisRImg from '../assets/goli/iris_r.webp';
@@ -32,6 +41,19 @@ const SPRITES = {
   sad: { src: sadImg, w: 288, h: 286, cx: 143, cy: 142, r: 145 },
   celebrate: { src: celebrateImg, w: 286, h: 286, cx: 142, cy: 142, r: 144 },
   crown: { src: crownImg, w: 302, h: 354, cx: 148, cy: 204, r: 150 }
+};
+
+// תחפושות חגים (services/holidays.js) - מחליפות את הפרצוף הרגיל בימי החג.
+// כל אחת ציור שלם (הפנים חלק מהתמונה), ולכן בלי מבט, דיבור וצעיף
+const COSTUMES = {
+  hanukkah: { src: hanukkahImg, w: 287, h: 265, cx: 124, cy: 128, r: 118 },
+  purim: { src: purimImg, w: 292, h: 260, cx: 142, cy: 134, r: 120 },
+  pesach: { src: pesachImg, w: 290, h: 276, cx: 134, cy: 118, r: 114 },
+  atzmaut: { src: atzmautImg, w: 323, h: 291, cx: 170, cy: 174, r: 112 },
+  shavuot: { src: shavuotImg, w: 316, h: 293, cx: 160, cy: 153, r: 113 },
+  roshhashana: { src: roshhashanaImg, w: 276, h: 287, cx: 130, cy: 169, r: 111 },
+  lagbaomer: { src: lagbaomerImg, w: 284, h: 262, cx: 124, cy: 124, r: 110 },
+  newyear: { src: newyearImg, w: 280, h: 254, cx: 143, cy: 129, r: 121 }
 };
 
 // שכבות שמונחות על הפרצוף הרגיל (idle), ביחידות של התמונה יחסית למרכז הכדור:
@@ -135,10 +157,13 @@ const tintScarf = (primary, secondary) => {
   return p;
 };
 
-export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 0, size = 66, still = false, talk = true, crown = false, scarf = null, say = '' }) {
+export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 0, size = 66, still = false, talk = true, crown = false, scarf = null, say = '', costume }) {
   const calm = mood === 'idle' || mood === 'wave';
-  const useScarf = !!scarf && calm && !crown;
-  const canTalk = talk && calm && !crown && !still;
+  // בחג: במצב רגיל גולי מחופש. costume={false} מבטל, costume="purim" מכריח
+  const holiday = costume === false ? null : (costume || currentHoliday()?.key);
+  const dressed = calm && !crown && !!COSTUMES[holiday];
+  const useScarf = !!scarf && calm && !crown && !dressed;
+  const canTalk = talk && calm && !crown && !still && !dressed;
 
   // דיבור: בכל שלב חדש הוא "אומר משפט" - רצף צורות פה. עם say (הטקסט
   // שעל המסך) הפה זז לפי המילים ולאורך זמן הקריאה; בלי - משפט קצר כללי
@@ -174,9 +199,9 @@ export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 
     : mood === 'sad' ? 'sad'
     : mood === 'celebrate' ? 'celebrate'
     : 'idle';
-  const sp = SPRITES[key];
+  const sp = dressed ? COSTUMES[holiday] : SPRITES[key];
   const src = sp.src;
-  const face = key === 'idle';
+  const face = key === 'idle' && !dressed;
 
   // הכדור: קוטר ומרכז קבועים בתוך המסגרת (רוחב size, גובה size×1.15)
   const H = size * 1.15;

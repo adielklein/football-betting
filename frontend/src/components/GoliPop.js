@@ -6,7 +6,7 @@ import { reducedMotion } from '../services/motion';
 // גולי קופץ מלמטה, חוגג ואומר משפט קצר, ונעלם אחרי כמה שניות - או, עם
 // sticky (הודעות גול), נשאר עד שסוגרים ב-✕. הודעה חדשה מחליפה הודעה כזו
 // מיד (המצב העדכני הוא מה שחשוב), והודעות רגילות מחכות בתור.
-// מופעל מכל מקום עם goliPop({ mood, text, sticky? }) - services/goliPop.js
+// מופעל מכל מקום עם goliPop({ mood, text, sub?, ms?, sticky? }) - services/goliPop.js
 const SHOW_MS = 3200;
 
 export default function GoliPop() {
@@ -58,6 +58,7 @@ export default function GoliPop() {
         position: 'relative', paddingInlineEnd: '1.9rem'
       }}>
         {pop.text}
+        {pop.sub && <div style={{ fontWeight: 600, fontSize: 'var(--fs-xs)', color: 'var(--text-2, #4b5563)', marginTop: 2 }}>{pop.sub}</div>}
         <button type="button" onClick={showNext} aria-label="סגור" style={{
           position: 'absolute', top: 4, insetInlineEnd: 4, width: 26, height: 26, borderRadius: '50%', border: 'none',
           background: 'var(--surface-3, #eef0f3)', color: 'var(--text-2, #3d434c)', fontSize: '0.8rem', fontWeight: 900,

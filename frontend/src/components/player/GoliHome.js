@@ -1,0 +1,117 @@
+import React, { useEffect, useRef, useState } from 'react';
+import GoliSprite from '../GoliSprite';
+import { reducedMotion } from '../../services/motion';
+import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
+
+// הבית הקבוע של גולי: בכרטיס ההתקדמות בלשונית ההימורים. אומר כמה נשאר
+// למלא, חוגג כשהכל מולא, מגיב לליטוף (כמה נגיעות ברצף) ותופס את המטבע
+// שקופץ מהכותרת כשמחממים אותו (HotCoin ב-PlayerHeader).
+const REACT_MS = 2600;
+const TAP_GAP = 1400; // נגיעות ברצף = עד כשנייה וחצי בין נגיעה לנגיעה
+
+export default function GoliHome({ saved, total, urgent }) {
+  const still = reducedMotion();
+  const [react, setReact] = useState(null); // { stage, key }
+  const [party, setParty] = useState(false);
+  const [squish, setSquish] = useState(0);
+  const taps = useRef({ n: 0, at: 0 });
+  const timer = useRef(0);
+  const boxRef = useRef(null);
+  const done = total > 0 && saved >= total;
+
+  // חגיגה כשהמשחק האחרון מולא (לא כשנכנסים ללשונית כשהכל כבר מולא)
+  const prevDone = useRef(done);
+  useEffect(() => {
+    if (done && !prevDone.current) {
+      setParty(true);
+      const t = setTimeout(() => setParty(false), 2800);
+      prevDone.current = done;
+      return () => clearTimeout(t);
+    }
+    prevDone.current = done;
+    return undefined;
+  }, [done]);
+
+  const show = (stage, ms = REACT_MS) => {
+    clearTimeout(timer.current);
+    setReact({ stage, key: Date.now() });
+    timer.current = setTimeout(() => setReact(null), ms);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const onTap = () => {
+    const now = Date.now();
+    const t = taps.current;
+    t.n = now - t.at < TAP_GAP ? t.n + 1 : 1;
+    t.at = now;
+    setSquish((k) => k + 1);
+    const stage = petStage(t.n);
+    if (stage) show(stage);
+  };
+
+  // המטבע מהכותרת: אם גולי נראה על המסך הוא מתנדב לתפוס
+  useEffect(() => {
+    const onCoin = (e) => {
+      const el = boxRef.current;
+      const d = e.detail;
+      if (!el || !d || d.target) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return;
+      d.target = el;
+      d.onCatch = () => show('catch', 2400);
+    };
+    window.addEventListener('goli-coin', onCoin);
+    return () => window.removeEventListener('goli-coin', onCoin);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stage = react && react.stage;
+  const line = stage ? PET_LINES[stage] : homeLine({ saved, total, urgent });
+  const mood = stage === 'catch' || party ? 'celebrate' : stage === 'enough' ? 'sad' : 'idle';
+  const anim = still ? 'none'
+    : stage === 'dizzy' ? 'gh-dizzy .7s ease-in-out 3'
+    : stage === 'tickle' ? 'gh-wiggle .25s ease-in-out 6'
+    : stage === 'enough' ? 'gh-shake .4s ease-in-out 2'
+    : 'none';
+
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, margin: '-12px 0 -8px' }}>
+      <style>{`
+        @keyframes gh-squish { 0% { transform: scale(1) } 35% { transform: scale(1.15, .82) } 70% { transform: scale(.94, 1.08) } 100% { transform: none } }
+        @keyframes gh-dizzy { 0% { transform: rotate(0) } 50% { transform: rotate(200deg) } 100% { transform: rotate(360deg) } }
+        @keyframes gh-wiggle { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-12deg) } }
+        @keyframes gh-shake { 0%, 100% { transform: translateX(0) } 25% { transform: translateX(-4px) } 75% { transform: translateX(4px) } }
+        @keyframes gh-in { from { opacity: 0; transform: scale(.85) } to { opacity: 1; transform: none } }
+        @keyframes gh-stars { 0% { transform: rotate(0) } 100% { transform: rotate(360deg) } }
+      `}</style>
+      <button type="button" ref={boxRef} onClick={onTap} aria-label="גולי" data-goli-home=""
+        style={{ border: 'none', background: 'none', padding: 0, margin: 0, cursor: 'pointer', position: 'relative', lineHeight: 0, flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>
+        <span key={squish} style={{ display: 'inline-block', animation: still || !squish ? 'none' : 'gh-squish .35s ease-out', transformOrigin: '50% 90%' }}>
+          <span key={react ? react.key : 'calm'} style={{ display: 'inline-block', animation: anim, transformOrigin: '50% 46%' }}>
+            <GoliSprite mood={mood} stepKey={stage || (party ? 'party' : 'home')} size={40} still={still} talk={false} />
+          </span>
+        </span>
+        {/* מסמיק */}
+        {stage === 'tickle' && (
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+            <span style={{ position: 'absolute', left: 6, top: 23, width: 9, height: 6, borderRadius: '50%', background: 'rgba(255,90,120,.75)', filter: 'blur(1.5px)' }} />
+            <span style={{ position: 'absolute', right: 6, top: 23, width: 9, height: 6, borderRadius: '50%', background: 'rgba(255,90,120,.75)', filter: 'blur(1.5px)' }} />
+          </span>
+        )}
+        {/* מסוחרר: כוכבים סביב הראש */}
+        {stage === 'dizzy' && (
+          <span aria-hidden="true" style={{ position: 'absolute', left: 4, right: 4, top: -8, height: 16, animation: still ? 'none' : 'gh-stars 1s linear infinite', fontSize: 10, lineHeight: 1, pointerEvents: 'none' }}>
+            <span style={{ position: 'absolute', left: 0, top: 4 }}>💫</span>
+            <span style={{ position: 'absolute', right: 0, top: 2 }}>⭐</span>
+          </span>
+        )}
+      </button>
+      {line && (
+        <span key={stage || line} role="status" style={{
+          background: 'var(--surface-3, #eef0f3)', color: 'var(--text, #23272f)', borderRadius: 12, padding: '3px 8px',
+          fontSize: 'var(--fs-xs)', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+          animation: still ? 'none' : 'gh-in .25s ease-out both'
+        }}>{line}</span>
+      )}
+    </span>
+  );
+}
