@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import GoliSprite, { CATCH } from '../GoliSprite';
 import { themeIcon } from './HotCoin';
 import { reducedMotion } from '../../services/motion';
-import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
+import { homeLine, petStage, PET_LINES, PET_ROUND } from '../../services/goliHome';
 
 // הבית הקבוע של גולי: בכרטיס ההתקדמות בלשונית ההימורים. אומר כמה נשאר
 // למלא, חוגג כשהכל מולא, מגיב לליטוף (כמה נגיעות ברצף) ותופס את המטבע
@@ -46,7 +46,7 @@ export default function GoliHome({ saved, total, urgent }) {
   const onTap = () => {
     const now = Date.now();
     const t = taps.current;
-    t.n = now - t.at < TAP_GAP ? t.n + 1 : 1;
+    t.n = now - t.at < TAP_GAP && t.n < PET_ROUND ? t.n + 1 : 1;
     t.at = now;
     setSquish((k) => k + 1);
     const stage = petStage(t.n);

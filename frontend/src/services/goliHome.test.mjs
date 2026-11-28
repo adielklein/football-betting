@@ -22,7 +22,9 @@ test('שלבי הליטוף', () => {
   assert.equal(petStage(1), null);
   assert.equal(petStage(2), null);
   assert.equal(petStage(3), 'tickle');
+  assert.equal(petStage(4), null);
+  assert.equal(petStage(5), null);
   assert.equal(petStage(6), 'dizzy');
+  assert.equal(petStage(7), null);
   assert.equal(petStage(9), 'enough');
-  assert.equal(petStage(15), 'enough');
 });

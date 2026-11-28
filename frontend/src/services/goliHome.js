@@ -11,8 +11,11 @@ export const homeLine = ({ saved = 0, total = 0, urgent = false } = {}) => {
   return `עוד ${left} ✍️`;
 };
 
-// ליטוף: כמה נגיעות ברצף. 3 - מסמיק, 6 - מסוחרר, 9 ומעלה - נמאס לו
-export const petStage = (n) => (n >= 9 ? 'enough' : n >= 6 ? 'dizzy' : n >= 3 ? 'tickle' : null);
+// ליטוף: כמה נגיעות ברצף. מגיב רק בנגיעה ה-3 (מסמיק), ה-6 (מסוחרר) וה-9
+// (נמאס לו). הנגיעות שבאמצע רק מקפיצות אותו, כדי שכל שלב יגיע אחרי עוד 3
+// נגיעות ולא מיד בנגיעה הבאה. אחרי ה-9 הסבב מתחיל מחדש
+export const PET_ROUND = 9;
+export const petStage = (n) => ({ 3: 'tickle', 6: 'dizzy', 9: 'enough' }[n] || null);
 
 export const PET_LINES = {
   tickle: 'חחח, זה מדגדג! ☺️',
