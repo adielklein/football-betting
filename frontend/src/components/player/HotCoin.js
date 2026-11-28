@@ -9,7 +9,7 @@ export const COIN_TAPS = 7;
 const COOL_AFTER = 800;
 const COOL_STEP = 0.06;
 
-const themeIcon = () => {
+export const themeIcon = () => {
   const cs = getComputedStyle(document.documentElement);
   const img = cs.getPropertyValue('--theme-icon-image').trim();
   const emoji = cs.getPropertyValue('--theme-icon').trim().replace(/^["']|["']$/g, '');
@@ -86,15 +86,19 @@ export default function HotCoin({ onHeat }) {
       { transform: there }
     ], { duration: 900, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'forwards' });
     fly.onfinish = () => {
-      if (detail.onCatch) detail.onCatch();
+      // גולי מחזיק עכשיו מטבע משלו בין הידיים (GoliHome) - המעופף מוסתר
+      // עד שהוא זורק אותו בחזרה
+      if (detail.onCatch) { coin.style.visibility = 'hidden'; detail.onCatch(); }
       setTimeout(() => {
+        coin.style.visibility = 'visible';
+        if (detail.onThrow) detail.onThrow();
         const back = coin.animate([
           { transform: there },
           { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 40}px) rotate(1080deg) scale(.8)`, offset: 0.5 },
           { transform: 'translate(0, 0) rotate(1440deg) scale(1)', filter: 'none' }
         ], { duration: 800, easing: 'ease-in-out', fill: 'forwards' });
         back.onfinish = () => { coin.remove(); done(); };
-      }, 1500);
+      }, 1300);
     };
   };
 

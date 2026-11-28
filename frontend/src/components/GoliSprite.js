@@ -49,8 +49,13 @@ const SPRITES = {
   caught: { src: caughtImg, w: 214, h: 236, cx: 108, cy: 115, r: 101 },
   hot: { src: hotImg, w: 351, h: 214, cx: 177, cy: 112, r: 100 }
 };
-// איפה המטבע יושב בין הידיים ב-caught, ביחס למרכז הכדור וברדיוסים
-export const CATCH_SPOT = { dy: 0.62, size: 0.62 };
+// המטבע בין הידיים ב-caught (בפיקסלים של התמונה): מרכז, קוטר, והחלון שבין
+// האגודלים לאצבעות. המטבע נחתך לחלון הזה - כך האגודלים והאצבעות מכסים
+// אותו, והוא נראה מוחזק בתוך הידיים ולא מודבק מעליהן
+export const CATCH = {
+  x: 107, y: 172, d: 62,
+  clip: [[82, 138], [132, 138], [134, 150], [137, 188], [115, 192], [112, 215], [100, 215], [100, 190], [80, 186], [79, 150]]
+};
 
 // תחפושות חגים (services/holidays.js) - מחליפות את הפרצוף הרגיל בימי החג.
 // כל אחת ציור שלם (הפנים חלק מהתמונה), ולכן בלי מבט, דיבור וצעיף
@@ -167,7 +172,7 @@ const tintScarf = (primary, secondary) => {
   return p;
 };
 
-export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 0, size = 66, still = false, talk = true, crown = false, scarf = null, say = '', costume }) {
+export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 0, size = 66, still = false, talk = true, crown = false, scarf = null, say = '', costume, held = null }) {
   const calm = mood === 'idle' || mood === 'wave';
   // בחג: במצב רגיל גולי מחופש. costume={false} מבטל, costume="purim" מכריח
   const holiday = costume === false ? null : (costume || currentHoliday()?.key);
@@ -256,6 +261,17 @@ export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 
                 src={src} alt="" draggable={false}
                 style={{ position: 'absolute', left: bx - sp.cx * k, top: by - sp.cy * k, width: sp.w * k, height: sp.h * k, maxWidth: 'none', pointerEvents: 'none', userSelect: 'none' }}
               />
+              {/* מה שגולי מחזיק בין הידיים (המטבע מהכותרת) */}
+              {key === 'caught' && held && (() => {
+                const x0 = CATCH.x - CATCH.d / 2, y0 = CATCH.y - CATCH.d / 2;
+                const poly = CATCH.clip.map(([x, y]) => `${((x - x0) / CATCH.d) * 100}% ${((y - y0) / CATCH.d) * 100}%`).join(', ');
+                return (
+                  <span style={{
+                    position: 'absolute', left: bx + (x0 - sp.cx) * k, top: by + (y0 - sp.cy) * k, width: CATCH.d * k, height: CATCH.d * k,
+                    clipPath: `polygon(${poly})`, WebkitClipPath: `polygon(${poly})`, pointerEvents: 'none'
+                  }}>{held}</span>
+                );
+              })()}
               {/* עיניים: הקשתית זזה לכיוון המבט */}
               {face && EYES.map((e, n) => (
                 <span key={n} style={{

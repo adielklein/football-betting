@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import GoliSprite, { CATCH_SPOT } from '../GoliSprite';
+import GoliSprite, { CATCH } from '../GoliSprite';
+import { themeIcon } from './HotCoin';
 import { reducedMotion } from '../../services/motion';
 import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
 
@@ -52,7 +53,7 @@ export default function GoliHome({ saved, total, urgent }) {
 
   // המטבע מהכותרת: אם גולי נראה על המסך הוא מתנדב לתפוס - מרים ידיים,
   // תופס (המטבע נוחת בין הידיים), ואחרי רגע "אאוץ', חם" וזורק בחזרה
-  const later = useRef(0);
+  const [holding, setHolding] = useState(null); // { img, emoji } של המטבע שבידיים
   useEffect(() => {
     const onCoin = (e) => {
       const el = boxRef.current;
@@ -60,22 +61,20 @@ export default function GoliHome({ saved, total, urgent }) {
       if (!el || !d || d.target) return;
       const r = el.getBoundingClientRect();
       if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return;
-      // מידות הכדור בתוך GoliSprite (רוחב size, גובה size×1.15, קוטר 0.8)
-      const R = (SIZE * 0.8) / 2;
+      // מידות הכדור בתוך GoliSprite (רוחב size, גובה size×1.15, קוטר 0.8),
+      // והמקום שבין הידיים בתמונת caught (מרכז הכדור שם ב-108,115, רדיוס 101)
+      const k = (SIZE * 0.8) / 2 / 101;
       d.target = el;
       d.point = () => {
         const b = el.getBoundingClientRect();
-        return { x: b.left + SIZE / 2, y: b.top + SIZE * 1.15 * 0.46 + CATCH_SPOT.dy * R, size: CATCH_SPOT.size * 2 * R };
+        return { x: b.left + SIZE / 2 + (CATCH.x - 108) * k, y: b.top + SIZE * 1.15 * 0.46 + (CATCH.y - 115) * k, size: CATCH.d * k };
       };
       show('ready', 4000);
-      d.onCatch = () => {
-        show('caught', 4000);
-        clearTimeout(later.current);
-        later.current = setTimeout(() => show('hot', 1700), 800);
-      };
+      d.onCatch = () => { setHolding(themeIcon()); show('caught', 4000); };
+      d.onThrow = () => { setHolding(null); show('hot', 1700); };
     };
     window.addEventListener('goli-coin', onCoin);
-    return () => { window.removeEventListener('goli-coin', onCoin); clearTimeout(later.current); };
+    return () => window.removeEventListener('goli-coin', onCoin);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stage = react && react.stage;
@@ -101,7 +100,14 @@ export default function GoliHome({ saved, total, urgent }) {
         style={{ border: 'none', background: 'none', padding: 0, margin: 0, cursor: 'pointer', position: 'relative', lineHeight: 0, flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>
         <span key={squish} style={{ display: 'inline-block', animation: still || !squish ? 'none' : 'gh-squish .35s ease-out', transformOrigin: '50% 90%' }}>
           <span key={react ? react.key : 'calm'} style={{ display: 'inline-block', animation: anim, transformOrigin: '50% 46%' }}>
-            <GoliSprite mood={mood} stepKey={stage || (party ? 'party' : 'home')} size={SIZE} still={still} talk={false} />
+            <GoliSprite mood={mood} stepKey={stage || (party ? 'party' : 'home')} size={SIZE} still={still} talk={false}
+              held={stage === 'caught' && holding ? (
+                <span style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%',
+                  backgroundImage: holding.img, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center',
+                  fontSize: SIZE * 0.3, lineHeight: 1, filter: 'sepia(1) saturate(4) hue-rotate(-25deg) brightness(1.2)'
+                }}>{holding.img ? null : (holding.emoji || '⚽')}</span>
+              ) : null} />
           </span>
         </span>
         {/* מסמיק */}
