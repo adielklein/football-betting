@@ -11,7 +11,7 @@ import { lockModeOf } from '../../services/betLock';
 const B = ({ children }) => <strong style={{ color: 'var(--text, #23272f)' }}>{children}</strong>;
 
 // שלבים שצריכים שבוע פעיל עם משחקים על המסך
-const BETTING = new Set(['week', 'countdown', 'score', 'points', 'stats']);
+const BETTING = new Set(['week', 'countdown', 'score', 'points', 'live', 'stats']);
 
 export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
   // בלי שבוע ידוע - ברירת המחדל לשבוע חדש: כל משחק נסגר בנפרד
@@ -30,7 +30,7 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       tab: 'betting',
       target: 'week-panel',
       title: 'השבוע שלך',
-      body: <>כאן רואים כמה משחקים כבר מילאת מתוך כולם.</>
+      body: <>כאן רואים כמה משחקים כבר מילאת מתוך כולם. <B>📅 ליומן</B> מוסיף את המשחקים ליומן של הטלפון, עם תזכורת.</>
     },
     {
       id: 'countdown',
@@ -64,6 +64,18 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       )
     },
     {
+      id: 'live',
+      tab: 'betting',
+      target: 'match-card',
+      title: 'בזמן המשחק',
+      body: (
+        <>
+          הכרטיס נצבע לפי ההימור שלך: <B>ירוק = בול כרגע</B>, צהוב = כיוון נכון.
+          רואים גם כמה נקודות זה שווה <B>אם זה נגמר ככה</B>.
+        </>
+      )
+    },
+    {
       id: 'stats',
       tab: 'betting',
       target: 'stats-pill',
@@ -76,8 +88,8 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       target: 'tab-allbets',
       title: 'מה אחרים הימרו',
       body: perMatch
-        ? <>ההימורים של כולם על משחק <B>נחשפים כשהוא מתחיל</B>, ואחריו רואים מי קלע.</>
-        : <>ההימורים של כולם נחשפים כשההימורים נסגרים, ואחרי המשחקים רואים מי קלע.</>
+        ? <>ההימורים של כולם על משחק <B>נחשפים כשהוא מתחיל</B>, ואפשר <B>להגיב באימוג'י</B> על ההימורים של אחרים 😂🔥</>
+        : <>ההימורים של כולם נחשפים כשההימורים נסגרים, ואפשר <B>להגיב באימוג'י</B> על ההימורים של אחרים 😂🔥</>
     },
     {
       id: 'leaderboard',
@@ -101,9 +113,9 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
     {
       id: 'mystats',
       tab: 'stats',
-      target: ['stats-sections', 'tab-stats'],
+      target: ['wrapped', 'stats-sections', 'tab-stats'],
       title: 'הסטטיסטיקה שלך',
-      body: <>רצפים, החמצות של שער אחד, הניקוד לאורך העונה, ואיזה קבוצות אתה מנחש הכי טוב.</>
+      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה.</>
     },
     {
       id: 'notifications',
@@ -112,8 +124,8 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       title: 'שלא תפספס',
       body: (
         <>
-          <B>תפעיל התראות</B> ותקבל תזכורת לפני שמשחק שלא הימרת עליו נסגר. אפשר
-          להוסיף גם גולים ותוצאות.
+          <B>תפעיל התראות</B> ותקבל תזכורת לפני המשחק הקרוב אם לא הימרת עליו, והודעה
+          כשמגיבים על ההימורים שלך. אפשר להוסיף גם גולים ותוצאות.
         </>
       )
     },
@@ -133,7 +145,7 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       id: 'done',
       tab: 'betting',
       title: 'יאללה, בהצלחה! 🎉',
-      body: <>אם תצטרך אותי, אני מחכה ב-<B>הגדרות ← חשבון</B>.</>,
+      body: <>אחרי כל שבוע מחכה לך <B>סיפור השבוע</B> שלי. ואם תצטרך אותי - אני ב-<B>הגדרות ← חשבון</B>.</>,
       cta: 'בוא נהמר!'
     }
   ];

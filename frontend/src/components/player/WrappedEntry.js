@@ -34,7 +34,7 @@ export function WrappedCard({ user, weeks }) {
     flex: 1, minHeight: 44, borderRadius: 12, border: 'none', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit', color: '#fff'
   };
   return (
-    <div className="card" style={{ marginBottom: '0.7rem', background: 'linear-gradient(135deg, #ef4444, #7c3aed)', color: '#fff' }}>
+    <div className="card" data-tour="wrapped" style={{ marginBottom: '0.7rem', background: 'linear-gradient(135deg, #ef4444, #7c3aed)', color: '#fff' }}>
       <div style={{ fontWeight: 900, fontSize: 'var(--fs-md)' }}>🎁 Gamball Wrapped</div>
       <div style={{ fontSize: 'var(--fs-xs)', opacity: 0.9, margin: '0.15rem 0 0.6rem' }}>הבולים, הקבוצה שהכי עבדה לך, התואר שלך ועוד</div>
       <div style={{ display: 'flex', gap: '0.5rem' }}>
