@@ -18,6 +18,29 @@ const MonthExclusion = require('../models/MonthExclusion');
 const { sameTeam } = require('../utils/teamMatch');
 const { goalsTendency, byLeague, teamBias, vsCrowd, rankHistory } = require('../services/playerInsights');
 
+// GET /api/stats/wrapped/:userId?season=2026-27&month=11 - Gamball Wrapped:
+// הסיכום האישי של חודש (עם month) או של כל העונה (services/wrapped.js)
+router.get('/wrapped/:userId', async (req, res) => {
+  try {
+    const { buildWrapped } = require('../services/wrapped');
+    const season = String(req.query.season || '');
+    const month = req.query.month ? Number(req.query.month) : null;
+    if (!season) return res.status(400).json({ message: 'חסרה עונה' });
+    const weeks = await Week.find({ season, ...(month ? { month } : {}) }, '_id').lean();
+    const weekIds = weeks.map((w) => w._id);
+    if (!weekIds.length) return res.json(null);
+    const [matches, bets, users] = await Promise.all([
+      Match.find({ weekId: { $in: weekIds } }, 'weekId team1 team2 result odds').lean(),
+      Bet.find({ weekId: { $in: weekIds } }, 'userId matchId weekId prediction points').lean(),
+      User.find({ role: { $ne: 'admin' } }, 'name role').lean()
+    ]);
+    const roster = users.map((u) => ({ ...u, role: u.role || 'player' }));
+    res.json(buildWrapped({ matches, bets, users: roster, userId: req.params.userId }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // GET /api/stats/user/:userId - סטטיסטיקות של שחקן
 router.get('/user/:userId', async (req, res) => {
   try {

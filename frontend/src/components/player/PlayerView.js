@@ -21,6 +21,7 @@ import Walkthrough from '../Walkthrough';
 import GoliPop from '../GoliPop';
 import GoliSprite from '../GoliSprite';
 import GoliWeeklySummary from './GoliWeeklySummary';
+import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 
@@ -327,7 +328,10 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
           ))}
 
           {tabPane('stats', (
-            <PlayerStats user={user} active={activeTab === 'stats'} />
+            <>
+              <WrappedCard user={user} weeks={weeks} />
+              <PlayerStats user={user} active={activeTab === 'stats'} />
+            </>
           ))}
 
           {/* ההגדרות נבנות מחדש בכל פתיחה, כדי שטופס לא יישאר עם ערכים ישנים */}
@@ -350,6 +354,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
         blocked={tourOpen || !userId || !tourSeen(userId)}
         onOpenTable={() => goTab('leaderboard')}
       />
+      {/* סיכום החודש שעבר - פעם אחת בתחילת החודש */}
+      <WrappedAuto weeks={weeks} user={user} blocked={tourOpen || !userId || !tourSeen(userId)} />
 
       {tourOpen && (
         <Walkthrough

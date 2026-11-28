@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import GoliSprite from '../GoliSprite';
 import { teamScarf } from '../goliScarf';
 import { reducedMotion } from '../../services/motion';
@@ -35,6 +36,13 @@ function Slide({ s, still }) {
         <div style={{ textAlign: 'center', marginTop: '1.4rem' }}>
           <div style={{ fontSize: s.big.length > 4 ? '4rem' : '6.5rem', fontWeight: 900, lineHeight: 1, letterSpacing: '-2px', direction: 'ltr' }}>{s.big}</div>
           {s.bigLabel && <div style={{ fontSize: '1.3rem', fontWeight: 900, marginTop: 4 }}>{s.bigLabel}</div>}
+        </div>
+      )}
+
+      {s.hero && (
+        <div style={{ textAlign: 'center', marginTop: '1.6rem' }}>
+          <div style={{ fontSize: '2.4rem', fontWeight: 900, lineHeight: 1.15 }}>{s.hero}</div>
+          {s.sub2 && <div style={{ fontSize: 'var(--fs-sm)', marginTop: '0.6rem', opacity: 0.92 }}>{s.sub2}</div>}
         </div>
       )}
 
@@ -118,7 +126,9 @@ export default function StoryViewer({ slides = [], onClose, actionLabel, onActio
     else setI((v) => Math.max(0, v - 1));
   };
 
-  return (
+  // נפתח ישירות ב-body: בתוך לשונית (עם transform משלה) חלון קבוע נצבע מתחת
+  // לסרגל הניווט התחתון
+  return createPortal(
     <div role="dialog" aria-modal="true" aria-labelledby={labelledBy} data-no-swipe="" dir="rtl"
       style={{ position: 'fixed', inset: 0, zIndex: 11500, background: '#000', display: 'flex', justifyContent: 'center' }}>
       <div style={{ position: 'relative', width: '100%', maxWidth: 480, height: '100%', background: THEMES[s.theme] || THEMES.green, transition: 'background .4s ease', overflow: 'hidden' }}>
@@ -155,6 +165,7 @@ export default function StoryViewer({ slides = [], onClose, actionLabel, onActio
           ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

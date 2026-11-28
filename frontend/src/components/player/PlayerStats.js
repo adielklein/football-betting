@@ -491,7 +491,8 @@ function PlayerStats({ user, active = true }) {
       const query = themeTeam ? `?team=${encodeURIComponent(themeTeam)}` : '';
       const response = await fetch(`${API_URL}/stats/user/${userId}${query}`);
       const data = await response.json();
-      setStats(data);
+      // תשובת שגיאה (500/404) היא { message } בלי נתונים - לא מציגים אותה כסטטיסטיקה
+      setStats(response.ok && data && data.overview ? data : null);
     } catch (error) {
       console.error('Error loading stats:', error);
     } finally {
@@ -503,7 +504,7 @@ function PlayerStats({ user, active = true }) {
     return <SkeletonStats />;
   }
 
-  if (!stats || stats.overview.totalBets === 0) {
+  if (!stats || !stats.overview || stats.overview.totalBets === 0) {
     return (
       <div style={{
         padding: '2rem', textAlign: 'center',
