@@ -13,6 +13,9 @@ import shavuotImg from '../assets/goli/holiday/shavuot.webp';
 import roshhashanaImg from '../assets/goli/holiday/roshhashana.webp';
 import lagbaomerImg from '../assets/goli/holiday/lagbaomer.webp';
 import newyearImg from '../assets/goli/holiday/newyear.webp';
+import readyImg from '../assets/goli/ready.webp';
+import caughtImg from '../assets/goli/caught.webp';
+import hotImg from '../assets/goli/hot.webp';
 import { currentHoliday } from '../services/holidays';
 import scarfLayerImg from '../assets/goli/scarf_layer.webp';
 import irisLImg from '../assets/goli/iris_l.webp';
@@ -40,8 +43,14 @@ const SPRITES = {
   sleep: { src: sleepImg, w: 306, h: 292, cx: 142, cy: 148, r: 144 },
   sad: { src: sadImg, w: 288, h: 286, cx: 143, cy: 142, r: 145 },
   celebrate: { src: celebrateImg, w: 286, h: 286, cx: 142, cy: 142, r: 144 },
-  crown: { src: crownImg, w: 302, h: 354, cx: 148, cy: 204, r: 150 }
+  crown: { src: crownImg, w: 302, h: 354, cx: 148, cy: 204, r: 150 },
+  // עם ידיים - תופס את המטבע מהכותרת (HotCoin): מוכן, תפס, "אאוץ', חם"
+  ready: { src: readyImg, w: 334, h: 240, cx: 170, cy: 138, r: 100 },
+  caught: { src: caughtImg, w: 214, h: 236, cx: 108, cy: 115, r: 101 },
+  hot: { src: hotImg, w: 351, h: 214, cx: 177, cy: 112, r: 100 }
 };
+// איפה המטבע יושב בין הידיים ב-caught, ביחס למרכז הכדור וברדיוסים
+export const CATCH_SPOT = { dy: 0.62, size: 0.62 };
 
 // תחפושות חגים (services/holidays.js) - מחליפות את הפרצוף הרגיל בימי החג.
 // כל אחת ציור שלם (הפנים חלק מהתמונה), ולכן בלי מבט, דיבור וצעיף
@@ -96,6 +105,7 @@ const talkSeq = (seed) => {
 };
 
 const CSS = `
+@keyframes gs-hot { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-3%) rotate(-2deg) } 75% { transform: translateX(3%) rotate(2deg) } }
 @keyframes gs-bob { 0%,100% { transform: translateY(0) scale(1,1) } 45% { transform: translateY(-7%) scale(.98,1.03) } 88% { transform: translateY(0) scale(1.05,.94) } }
 @keyframes gs-roll { 0%,100% { transform: translateX(-14%) rotate(-20deg) } 50% { transform: translateX(14%) rotate(20deg) } }
 @keyframes gs-roll-shadow { 0%,100% { transform: translateX(-14%) } 50% { transform: translateX(14%) } }
@@ -198,6 +208,7 @@ export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 
     : mood === 'sleep' ? 'sleep'
     : mood === 'sad' ? 'sad'
     : mood === 'celebrate' ? 'celebrate'
+    : SPRITES[mood] && ['ready', 'caught', 'hot'].includes(mood) ? mood
     : 'idle';
   const sp = dressed ? COSTUMES[holiday] : SPRITES[key];
   const src = sp.src;
@@ -214,6 +225,8 @@ export default function GoliSprite({ mood = 'idle', stepKey, lookX = 0, lookY = 
     : mood === 'loading' ? 'gs-roll 1.3s ease-in-out infinite'
     : mood === 'sleep' ? 'gs-breathe 3.2s ease-in-out infinite'
     : mood === 'sad' ? 'gs-bob 3.4s ease-in-out infinite'
+    : mood === 'hot' ? 'gs-hot .18s linear infinite'
+    : mood === 'caught' ? 'none'
     : 'gs-bob 2.2s ease-in-out infinite';
   const lx = Math.max(-1, Math.min(1, lookX)), ly = Math.max(-1, Math.min(1, lookY));
 

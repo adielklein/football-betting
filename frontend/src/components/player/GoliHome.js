@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import GoliSprite from '../GoliSprite';
+import GoliSprite, { CATCH_SPOT } from '../GoliSprite';
 import { reducedMotion } from '../../services/motion';
 import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
 
@@ -7,7 +7,8 @@ import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
 // למלא, חוגג כשהכל מולא, מגיב לליטוף (כמה נגיעות ברצף) ותופס את המטבע
 // שקופץ מהכותרת כשמחממים אותו (HotCoin ב-PlayerHeader).
 const REACT_MS = 2600;
-const TAP_GAP = 1400; // נגיעות ברצף = עד כשנייה וחצי בין נגיעה לנגיעה
+const TAP_GAP = 1400;
+const SIZE = 40; // נגיעות ברצף = עד כשנייה וחצי בין נגיעה לנגיעה
 
 export default function GoliHome({ saved, total, urgent }) {
   const still = reducedMotion();
@@ -49,7 +50,9 @@ export default function GoliHome({ saved, total, urgent }) {
     if (stage) show(stage);
   };
 
-  // המטבע מהכותרת: אם גולי נראה על המסך הוא מתנדב לתפוס
+  // המטבע מהכותרת: אם גולי נראה על המסך הוא מתנדב לתפוס - מרים ידיים,
+  // תופס (המטבע נוחת בין הידיים), ואחרי רגע "אאוץ', חם" וזורק בחזרה
+  const later = useRef(0);
   useEffect(() => {
     const onCoin = (e) => {
       const el = boxRef.current;
@@ -57,16 +60,27 @@ export default function GoliHome({ saved, total, urgent }) {
       if (!el || !d || d.target) return;
       const r = el.getBoundingClientRect();
       if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return;
+      // מידות הכדור בתוך GoliSprite (רוחב size, גובה size×1.15, קוטר 0.8)
+      const R = (SIZE * 0.8) / 2;
       d.target = el;
-      d.onCatch = () => show('catch', 2400);
+      d.point = () => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left + SIZE / 2, y: b.top + SIZE * 1.15 * 0.46 + CATCH_SPOT.dy * R, size: CATCH_SPOT.size * 2 * R };
+      };
+      show('ready', 4000);
+      d.onCatch = () => {
+        show('caught', 4000);
+        clearTimeout(later.current);
+        later.current = setTimeout(() => show('hot', 1700), 800);
+      };
     };
     window.addEventListener('goli-coin', onCoin);
-    return () => window.removeEventListener('goli-coin', onCoin);
+    return () => { window.removeEventListener('goli-coin', onCoin); clearTimeout(later.current); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stage = react && react.stage;
   const line = stage ? PET_LINES[stage] : homeLine({ saved, total, urgent });
-  const mood = stage === 'catch' || party ? 'celebrate' : stage === 'enough' ? 'sad' : 'idle';
+  const mood = ['ready', 'caught', 'hot'].includes(stage) ? stage : party ? 'celebrate' : stage === 'enough' ? 'sad' : 'idle';
   const anim = still ? 'none'
     : stage === 'dizzy' ? 'gh-dizzy .7s ease-in-out 3'
     : stage === 'tickle' ? 'gh-wiggle .25s ease-in-out 6'
@@ -87,7 +101,7 @@ export default function GoliHome({ saved, total, urgent }) {
         style={{ border: 'none', background: 'none', padding: 0, margin: 0, cursor: 'pointer', position: 'relative', lineHeight: 0, flexShrink: 0, WebkitTapHighlightColor: 'transparent' }}>
         <span key={squish} style={{ display: 'inline-block', animation: still || !squish ? 'none' : 'gh-squish .35s ease-out', transformOrigin: '50% 90%' }}>
           <span key={react ? react.key : 'calm'} style={{ display: 'inline-block', animation: anim, transformOrigin: '50% 46%' }}>
-            <GoliSprite mood={mood} stepKey={stage || (party ? 'party' : 'home')} size={40} still={still} talk={false} />
+            <GoliSprite mood={mood} stepKey={stage || (party ? 'party' : 'home')} size={SIZE} still={still} talk={false} />
           </span>
         </span>
         {/* מסמיק */}

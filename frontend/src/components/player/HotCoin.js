@@ -74,10 +74,12 @@ export default function HotCoin({ onHeat }) {
       hop.onfinish = () => { coin.remove(); puff(); done(); };
       return;
     }
+    // לאן: בין הידיים של גולי (GoliHome נותן נקודה וגודל), אחרת למרכז שלו
     const to = target.getBoundingClientRect();
-    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-    const dy = to.top + to.height * 0.25 - (from.top + from.height / 2);
-    const there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(.45)`;
+    const pt = detail.point ? detail.point() : { x: to.left + to.width / 2, y: to.top + to.height * 0.4, size: size * 0.45 };
+    const dx = pt.x - (from.left + from.width / 2);
+    const dy = pt.y - (from.top + from.height / 2);
+    const there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(${pt.size / size})`;
     const fly = coin.animate([
       { transform: 'translate(0, 0) rotate(0) scale(1)' },
       { transform: `translate(${dx * 0.4}px, -36px) rotate(300deg) scale(1)`, offset: 0.4 },
@@ -92,7 +94,7 @@ export default function HotCoin({ onHeat }) {
           { transform: 'translate(0, 0) rotate(1440deg) scale(1)', filter: 'none' }
         ], { duration: 800, easing: 'ease-in-out', fill: 'forwards' });
         back.onfinish = () => { coin.remove(); done(); };
-      }, 1400);
+      }, 1500);
     };
   };
 
