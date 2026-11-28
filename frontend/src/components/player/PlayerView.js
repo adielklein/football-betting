@@ -311,6 +311,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               user={user}
               onBetUpdate={handleBetUpdate}
               onBetSaved={handleBetSaved}
+              onOpenAllBets={() => goTab('allbets')}
               active={activeTab === 'betting'}
             />
           ))}

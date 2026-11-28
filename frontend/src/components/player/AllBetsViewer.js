@@ -22,6 +22,7 @@ import GoliSprite from '../GoliSprite';
 import { goliPop } from '../../services/goliPop';
 import { REACTIONS, applyReaction, summarize, newReactionsOnMine } from '../../services/betReactions';
 import { toast } from '../../services/toast';
+import LiveSummary, { liveMineFor, LIVE_TONE } from './LiveSummary';
 
 function AllBetsViewer({ weeks, user, active = true }) {
   const [selectedWeek, setSelectedWeek] = useState(null);
@@ -46,7 +47,10 @@ function AllBetsViewer({ weeks, user, active = true }) {
   // ברירת המחדל שחזרה מאוחר דורסת את השבוע שההתראה הפנתה אליו
   const loadSeq = useRef(0);
 
-  const { liveByMatchId, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
+  const { liveByMatchId, anyLive, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
+  // רק משחקים שכבר התחילו (ואי אפשר עוד להמר עליהם). מה שעוד פתוח - בלשונית ההימורים
+  const startedMatches = selectedWeek ? matches.filter((m) => isMatchLocked(selectedWeek, m, matches)) : [];
+  const nextStart = selectedWeek ? nextLockAt(selectedWeek, matches) : null;
   // היפוך החולצה בלחיצה, לפי משחק וצד
   const [flipAt, setFlipAt] = useState({});
   const [insightsFor, setInsightsFor] = useState(null);
@@ -360,17 +364,34 @@ function AllBetsViewer({ weeks, user, active = true }) {
             <div className="card" style={{ textAlign: 'center', padding: '1rem' }}>
               <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>אין משחקים בשבוע זה</p>
             </div>
+          ) : startedMatches.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '1.6rem 1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.4rem' }}><GoliSprite mood="sleep" talk={false} size={76} /></div>
+              <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>
+                עוד לא התחיל אף משחק בשבוע הזה. ההימורים של כולם ייחשפו כשמשחק יתחיל
+                {nextStart ? ` (${new Date(nextStart).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })})` : ''}.
+              </p>
+            </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {matches.map((match, matchIndex) => (
+              <LiveSummary
+                weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
+                myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
+                liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
+              />
+              {startedMatches.map((match, matchIndex) => (
                 <div key={match._id} id={`match-${match._id}`} className="card" style={{
                   padding: '0.65rem',
                   position: 'relative',
                   animation: `slideUp 0.25s ease ${matchIndex * 0.04}s both`,
                   // המשחק שהגענו אליו מהתראה, כדי שיהיה ברור לאן נחתנו
+                  // בזמן משחק: מסגרת לפי ההימור שלי (ירוק בול, צהוב כיוון)
                   boxShadow: focusMatchId === match._id
                     ? '0 0 0 2px var(--theme-primary, #007bff)'
-                    : undefined
+                    : (() => {
+                      const lm = liveMineFor(match, liveByMatchId[match._id], getBetForUserAndMatch(user.id, match._id)?.prediction);
+                      return lm ? LIVE_TONE[lm.status].glow : undefined;
+                    })()
                 }}>
                   <GoalFlash at={goalAtByMatchId[match._id]} />
                   {/* כותרת משחק - לחיץ */}
@@ -533,11 +554,6 @@ function AllBetsViewer({ weeks, user, active = true }) {
 
                   {/* הימורים של כל השחקנים */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', borderTop: '1px solid var(--border, #f0f0f0)', paddingTop: '0.35rem' }}>
-                    {!isMatchLocked(selectedWeek, match, matches) && (
-                      <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', textAlign: 'center', padding: '0.2rem 0 0.35rem' }}>
-                        🔒 ההימורים של כולם ייחשפו כשהמשחק יתחיל ({match.time})
-                      </div>
-                    )}
                     {users.map(player => {
                       const bet = getBetForUserAndMatch(player._id, match._id);
                       let points = 0;

@@ -9,8 +9,7 @@ import MatchInsightsModal from './MatchInsightsModal';
 import LiveScore from './LiveScore';
 import GoalFlash from './GoalFlash';
 import useLiveScores from '../../services/useLiveScores';
-import { showsLiveBadge, liveBetStatus } from '../../services/liveBetStatus';
-import { matchPoints, goalLine } from '../../services/livePoints';
+import { showsLiveBadge } from '../../services/liveBetStatus';
 import { setUnsavedChecker } from '../../services/unsavedGuard';
 import { toast } from '../../services/toast';
 import { pop, confettiFrom, once } from '../../services/motion';
@@ -107,15 +106,7 @@ const describeSaveError = (serverMessage) => {
 // לפני שסוגרים את האפליקציה.
 const AUTOSAVE_DELAY = 900;
 
-// מסגרת הכרטיס בזמן משחק, לפי מצב ההימור (כמו התג החי - LiveScore)
-const LIVE_TONE = {
-  exact: { bg: 'var(--good-bg, #e8f6ec)', fg: 'var(--good-fg, #1a6b35)', border: '#5cc37f', glow: '0 0 0 3px rgba(40,167,69,0.16), 0 6px 20px rgba(40,167,69,0.18)' },
-  direction: { bg: 'var(--warn-bg, #fff4d6)', fg: 'var(--warn-fg, #7c5306)', border: '#e9c25a', glow: '0 0 0 3px rgba(230,170,30,0.14), 0 4px 14px rgba(230,170,30,0.12)' },
-  miss: { bg: 'var(--bad-bg, #fdecec)', fg: 'var(--bad-fg, #a81f17)', border: 'var(--bad-border, #f3c2bf)', glow: '0 1px 4px rgba(0,0,0,0.06)' }
-};
-const LIVE_TEXT = { exact: '🎯 בול', direction: '👍 כיוון נכון', miss: 'לא בכיוון' };
-
-function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, active = true }) {
+function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onOpenAllBets, active = true }) {
   const [insightsFor, setInsightsFor] = useState(null);
   const [localBets, setLocalBets] = useState({});
   // מצב שמירה לכל משחק: 'saving' בזמן שליחה, 'error' אחרי כישלון
@@ -132,64 +123,15 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
   // משחק סגור להימורים: התחיל (לפי שעת הפתיחה שלו), או שהשרת אמר שהוא סגור
   const matchClosed = (match) =>
     Boolean(closedByServer[match._id]) || (perMatch && isMatchLocked(selectedWeek, match, matches));
+  // בלשונית ההימורים רק משחקים שעוד אפשר להמר עליהם. משחק שהתחיל עובר
+  // ל"כל ההימורים" (שם רואים את כולם, את מצבו החי ואת התגובות)
+  const openMatches = (matches || []).filter((m) => !matchClosed(m));
   // לאן סופרים לאחור: המשחק הבא שנסגר, או נעילת השבוע בשיטה הישנה
   const lockTarget = perMatch ? nextLockAt(selectedWeek, matches) : (selectedWeek?.lockTime ? new Date(selectedWeek.lockTime).getTime() : null);
 
-  const { liveByMatchId, anyLive, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
+  const { liveByMatchId, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
 
-  // === ההימור שלי חי ===
-  // לכל משחק שמתנהל (או נגמר וטרם סונכרן): איפה ההימור שלי עומד כרגע וכמה
-  // נקודות הוא שווה אם זה נגמר ככה - אותה נוסחה כמו בשרת
-  const liveMine = {};
-  let liveTotal = 0;
-  (matches || []).forEach((m) => {
-    const live = liveByMatchId[m._id];
-    if (!showsLiveBadge(live, m.result)) return;
-    const pred = bets[m._id];
-    const status = liveBetStatus(pred, live);
-    if (!status) return;
-    const pts = matchPoints(pred, live, m.odds) || 0;
-    liveMine[m._id] = { status, pts, isLive: live.status === 'live' };
-    liveTotal += pts;
-  });
-  liveTotal = Math.round(liveTotal * 10) / 10;
-  const liveCount = Object.keys(liveMine).length;
-
-  // המקום בטבלה השבועית אם הכל נגמר עכשיו - מהטבלה החיה של השרת
-  const [liveRank, setLiveRank] = useState(null);
-  const weekIdForLive = selectedWeek?._id;
-  const myId = user?.id || user?._id;
-  useEffect(() => {
-    if (!active || !anyLive || !weekIdForLive) { setLiveRank(null); return undefined; }
-    let alive = true;
-    const load = () => fetch(`${API_BASE}/external/live-table/${weekIdForLive}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!alive || !d || !Array.isArray(d.rows)) return;
-        const me = d.rows.find((r) => String(r.userId) === String(myId));
-        setLiveRank(me ? { now: me.confirmedRank, live: me.liveRank } : null);
-      })
-      .catch(() => {});
-    load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 30000);
-    return () => { alive = false; clearInterval(t); };
-  }, [active, anyLive, weekIdForLive, myId]);
-
-  // גולי מגיב לגול במשחק שהימרתי עליו (רק גולים שנכנסו בזמן שהמסך פתוח)
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const goliGoalsSeen = useRef(new Set());
-  useEffect(() => {
-    if (!active) return;
-    Object.entries(goalByMatchId || {}).forEach(([mid, g]) => {
-      const k = `${mid}:${g.at}`;
-      if (goliGoalsSeen.current.has(k)) return;
-      goliGoalsSeen.current.add(k);
-      const m = (matches || []).find((x) => String(x._id) === String(mid));
-      const status = liveBetStatus(bets[mid], liveByMatchId[mid]);
-      if (!m || !status || Date.now() - g.at > 15000) return;
-      goliPop({ ...goalLine({ scorer: g.side === 1 ? m.team1 : m.team2, status }), ms: 4000 });
-    });
-  }, [goalByMatchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const API_URL = API_BASE;
 
@@ -500,7 +442,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     );
   }
 
-  if (isLocked()) {
+  if (isLocked() || (matches.length > 0 && openMatches.length === 0)) {
     return (
       <div className="card" style={{
         textAlign: 'center',
@@ -514,14 +456,19 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
             ? <>כל המשחקים של {selectedWeek.name} כבר התחילו, וההימורים עליהם נסגרו.</>
             : <>ההימורים ל{selectedWeek.name} נסגרו עם תחילת המשחק הראשון
               {selectedWeek.lockTime ? ` (${new Date(selectedWeek.lockTime).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })})` : ''}.</>}
-          {' '}אפשר לעקוב אחרי התוצאות בלשונית הטבלה.
         </p>
+        {onOpenAllBets && (
+          <button type="button" onClick={onOpenAllBets} className="btn" style={{
+            marginTop: '0.8rem', border: 'none', borderRadius: '12px', padding: '0.6rem 1.1rem', fontWeight: 800, cursor: 'pointer',
+            background: 'var(--theme-tile, #2f6fd0)', color: 'var(--theme-tile-fg, #fff)'
+          }}>👥 לעקוב בכל ההימורים</button>
+        )}
       </div>
     );
   }
 
-  const savedCount = Object.keys(bets).filter(id => bets[id].team1Goals !== undefined).length;
-  const progressPercent = matches.length > 0 ? (savedCount / matches.length) * 100 : 0;
+  const savedCount = openMatches.filter((m) => bets[m._id] && bets[m._id].team1Goals !== undefined).length;
+  const progressPercent = openMatches.length > 0 ? (savedCount / openMatches.length) * 100 : 0;
 
   return (
     <div>
@@ -546,14 +493,14 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           )}
           <span ref={counterRef} style={{
             fontSize: 'var(--fs-xs)',
-            color: savedCount === matches.length ? '#fff' : 'var(--good-fg, #28a745)',
-            backgroundColor: savedCount === matches.length ? '#1a6b35' : 'var(--good-bg, #e8f5e9)',
+            color: savedCount === openMatches.length ? '#fff' : 'var(--good-fg, #28a745)',
+            backgroundColor: savedCount === openMatches.length ? '#1a6b35' : 'var(--good-bg, #e8f5e9)',
             padding: '3px 10px',
             borderRadius: '12px',
             fontWeight: '700',
             transition: 'all 0.3s ease'
           }}>
-            {savedCount}/{matches.length}
+            {savedCount}/{openMatches.length}
           </span>
           </span>
         </div>
@@ -630,31 +577,8 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
         })()}
       </div>
 
-      {/* אם זה נגמר ככה: סכום הנקודות של המשחקים שמתנהלים, והמקום בשבוע */}
-      {liveCount > 0 && (
-        <div className="card" aria-live="polite" style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap',
-          padding: '0.7rem 0.9rem', marginBottom: '0.6rem', fontWeight: 800, fontSize: 'var(--fs-sm)'
-        }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#dc3545', animation: 'livePulse 1.4s ease-in-out infinite' }} />
-            אם זה נגמר ככה
-          </span>
-          <span style={{ color: liveTotal > 0 ? 'var(--good-fg, #1a6b35)' : 'var(--text-3, #5f6670)' }}>
-            <bdi dir="ltr">+{liveTotal}</bdi> נקודות
-            {liveRank && liveRank.live && (
-              <> · מקום {liveRank.live} בשבוע
-                {liveRank.now && liveRank.now !== liveRank.live && (
-                  <span style={{ color: 'var(--text-3, #5f6670)', fontWeight: 600 }}> (עכשיו {liveRank.now})</span>
-                )}
-              </>
-            )}
-          </span>
-        </div>
-      )}
-
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        {matches.map((match, index) => {
+        {openMatches.map((match, index) => {
           const currentBet = localBets[match._id] || {};
           const existingBet = bets[match._id] || {};
           const hasResult = match.result?.team1Goals !== undefined;
@@ -666,21 +590,17 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           const justSaved = savedAnimation === match._id;
           const live = liveByMatchId[match._id];
           const closed = matchClosed(match);
-          const mineLive = liveMine[match._id];
-          const tone = mineLive ? LIVE_TONE[mineLive.status] : null;
 
           return (
             <div key={match._id} data-tour={index === 0 ? 'match-card' : undefined} style={{
               position: 'relative',
               padding: '0.7rem',
               border: '2px solid',
-              borderColor: tone ? tone.border : justSaved ? '#20c997' : (isSaved ? 'var(--border-2, #c3e6cb)' : 'var(--border, #eee)'),
+              borderColor: justSaved ? '#20c997' : (isSaved ? 'var(--border-2, #c3e6cb)' : 'var(--border, #eee)'),
               borderRadius: '14px',
               backgroundColor: closed ? 'var(--surface-3, #f4f5f7)' : (isSaved ? 'var(--surface-2, #fbfefb)' : 'var(--surface, #fff)'),
               transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-              boxShadow: tone
-                ? tone.glow
-                : justSaved
+              boxShadow: justSaved
                 ? '0 0 0 3px rgba(40,167,69,0.15), 0 4px 12px rgba(40,167,69,0.1)'
                 : (isSaved ? '0 2px 8px rgba(0,0,0,0.04)' : '0 1px 4px rgba(0,0,0,0.06)'),
               animation: `slideUp 0.3s ease ${index * 0.03}s both`
@@ -844,15 +764,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                 minHeight: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 gap: '0.4rem', fontSize: 'var(--fs-xs)', fontWeight: '700'
               }}>
-                {mineLive ? (
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '4px 12px', borderRadius: '999px',
-                    background: tone.bg, color: tone.fg, fontWeight: 800
-                  }}>
-                    {LIVE_TEXT[mineLive.status]}{mineLive.isLive ? ' כרגע' : ''}
-                    <bdi dir="ltr" style={{ fontWeight: 900 }}>{mineLive.pts > 0 ? `+${mineLive.pts}` : '0'}</bdi>
-                  </span>
-                ) : closed ? (
+                {closed ? (
                   <span style={{ color: 'var(--text-3, #5f6670)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     🔒 {isSaved ? 'נסגר - ההימור שלך נשמר' : 'נסגר - לא הימרת על המשחק הזה'}
                   </span>

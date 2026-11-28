@@ -11,7 +11,7 @@ import { lockModeOf } from '../../services/betLock';
 const B = ({ children }) => <strong style={{ color: 'var(--text, #23272f)' }}>{children}</strong>;
 
 // שלבים שצריכים שבוע פעיל עם משחקים על המסך
-const BETTING = new Set(['week', 'countdown', 'score', 'points', 'live', 'stats']);
+const BETTING = new Set(['week', 'countdown', 'score', 'points', 'stats']);
 
 export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
   // בלי שבוע ידוע - ברירת המחדל לשבוע חדש: כל משחק נסגר בנפרד
@@ -30,7 +30,7 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       tab: 'betting',
       target: 'week-panel',
       title: 'השבוע שלך',
-      body: <>כאן רואים כמה משחקים כבר מילאת מתוך כולם. <B>📅 ליומן</B> מוסיף את המשחקים ליומן של הטלפון, עם תזכורת.</>
+      body: <>כאן רק משחקים שעוד אפשר להמר עליהם, וכמה מהם כבר מילאת. <B>📅 ליומן</B> מוסיף את המשחקים ליומן של הטלפון, עם תזכורת.</>
     },
     {
       id: 'countdown',
@@ -64,18 +64,6 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       )
     },
     {
-      id: 'live',
-      tab: 'betting',
-      target: 'match-card',
-      title: 'בזמן המשחק',
-      body: (
-        <>
-          הכרטיס נצבע לפי ההימור שלך: <B>ירוק = בול כרגע</B>, צהוב = כיוון נכון.
-          רואים גם כמה נקודות זה שווה <B>אם זה נגמר ככה</B>.
-        </>
-      )
-    },
-    {
       id: 'stats',
       tab: 'betting',
       target: 'stats-pill',
@@ -88,8 +76,8 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       target: 'tab-allbets',
       title: 'מה אחרים הימרו',
       body: perMatch
-        ? <>ההימורים של כולם על משחק <B>נחשפים כשהוא מתחיל</B>, ואפשר <B>להגיב באימוג'י</B> על ההימורים של אחרים 😂🔥</>
-        : <>ההימורים של כולם נחשפים כשההימורים נסגרים, ואפשר <B>להגיב באימוג'י</B> על ההימורים של אחרים 😂🔥</>
+        ? <>משחק שהתחיל עובר לכאן: רואים מה כולם הימרו, <B>אם ההימור שלך בול כרגע</B> וכמה הוא שווה, ואפשר <B>להגיב באימוג'י</B> 😂🔥</>
+        : <>כשההימורים נסגרים המשחקים עוברים לכאן: רואים מה כולם הימרו, <B>אם ההימור שלך בול כרגע</B>, ואפשר <B>להגיב באימוג'י</B> 😂🔥</>
     },
     {
       id: 'leaderboard',
