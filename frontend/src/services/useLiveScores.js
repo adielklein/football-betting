@@ -60,8 +60,12 @@ export default function useLiveScores(weekId, active = true) {
 
         const map = {};
         (data.games || []).forEach((g) => { map[g.matchId] = g; });
-        setGoalAt((prev) => goalTimestamps(lastGames.current, map, prev));
-        setGoalBy((prev) => goalScorers(lastGames.current, map, prev));
+        // הסריקה הקודמת נלכדת עכשיו: פונקציות העדכון של setState רצות מאוחר
+        // יותר (ברינדור), ואז lastGames כבר מצביע על הסריקה הנוכחית - וכל גול
+        // היה נראה כ"אותה תוצאה" ולא נתפס
+        const before = lastGames.current;
+        setGoalAt((prev) => goalTimestamps(before, map, prev));
+        setGoalBy((prev) => goalScorers(before, map, prev));
         lastGames.current = map;
         setByMatchId(map);
         setAnyLive(!!data.live);
