@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../../config';
 import { showsLiveBadge, liveBetStatus } from '../../services/liveBetStatus';
-import { matchPoints, goalLine, liveMood } from '../../services/livePoints';
+import { matchPoints, goalsLine, liveMood } from '../../services/livePoints';
 import GoliSprite from '../GoliSprite';
 import { reducedMotion } from '../../services/motion';
 import { goliPop } from '../../services/goliPop';
@@ -52,10 +52,12 @@ export default function LiveSummary({ weekId, matches = [], myPredictions = {}, 
     return () => { alive = false; clearInterval(t); };
   }, [active, anyLive, weekId, userId]);
 
-  // גולי מגיב לגול במשחק שהימרתי עליו (רק גולים שנכנסו בזמן שהמסך פתוח)
+  // גולי מגיב לגול במשחק שהימרתי עליו (רק גולים שנכנסו בזמן שהמסך פתוח).
+  // כמה גולים באותה סריקה - הודעה אחת מאוחדת, לא תור של הודעות
   const seen = useRef(new Set());
   useEffect(() => {
     if (!active) return;
+    const fresh = [];
     Object.entries(goalByMatchId || {}).forEach(([mid, g]) => {
       const k = `${mid}:${g.at}`;
       if (seen.current.has(k)) return;
@@ -63,18 +65,22 @@ export default function LiveSummary({ weekId, matches = [], myPredictions = {}, 
       const m = matches.find((x) => String(x._id) === String(mid));
       const status = liveBetStatus(myPredictions[mid], liveByMatchId[mid]);
       if (!m || !status || Date.now() - g.at > 15000) return;
-      goliPop({ ...goalLine({ scorer: g.side === 1 ? m.team1 : m.team2, other: g.side === 1 ? m.team2 : m.team1, status }), ms: 4000 });
+      fresh.push({ scorer: g.side === 1 ? m.team1 : m.team2, other: g.side === 1 ? m.team2 : m.team1, status });
     });
+    if (fresh.length) goliPop({ ...goalsLine(fresh), ms: fresh.length > 1 ? 4000 : 3000 });
   }, [goalByMatchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!count) return null;
   return (
+    // צמודה למעלה בזמן גלילה: עם הרבה משחקים חיים, התמונה הכוללת תמיד מול העיניים
     <div className="card" aria-live="polite" data-tour="live-summary" style={{
-      display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.55rem 0.8rem', marginBottom: '0.6rem'
+      display: 'flex', alignItems: 'center', gap: '0.55rem', padding: '0.45rem 0.75rem', marginBottom: '0.6rem',
+      position: 'sticky', top: 'calc(6px + env(safe-area-inset-top, 0px))', zIndex: 6,
+      boxShadow: '0 6px 18px rgba(0,0,0,0.12)'
     }}>
       {/* גולי של כל המשחקים יחד: חוגג אם יש בול, מחייך בכיוון, עצוב כשאין */}
       <span style={{ flexShrink: 0, margin: '-6px 0' }}>
-        <GoliSprite mood={mood.mood} stepKey={mood.mood} size={56} talk={false} still={reducedMotion()} />
+        <GoliSprite mood={mood.mood} stepKey={mood.mood} size={48} talk={false} still={reducedMotion()} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: 'var(--fs-sm)' }}>

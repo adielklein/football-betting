@@ -42,6 +42,24 @@ export const liveMood = (statuses = []) => {
   const parts = [];
   if (exact) parts.push(exact === 1 ? 'בול אחד' : `${exact} בולים`);
   if (dir) parts.push(dir === 1 ? (exact ? 'אחד בכיוון' : 'משחק אחד בכיוון') : `${dir} בכיוון`);
-  const line = parts.length ? `${parts.join(' ו')} כרגע` : (miss === 1 ? 'כרגע זה לא בכיוון שלך' : 'כרגע אף הימור לא בכיוון');
+  // "ו" לפני מספר נכתב עם מקף: "5 בולים ו-3 בכיוון"
+  const joined = parts.length > 1 ? `${parts[0]} ${/^\d/.test(parts[1]) ? 'ו-' : 'ו'}${parts[1]}` : parts[0];
+  const line = parts.length ? `${joined} כרגע` : (miss === 1 ? 'כרגע זה לא בכיוון שלך' : 'כרגע אף הימור לא בכיוון');
   return { mood: exact ? 'celebrate' : dir ? 'idle' : 'sad', line, exact, dir, miss };
+};
+
+// כמה גולים באותה דקה במשחקים שהימרת עליהם - הודעה אחת במקום תור ארוך.
+// goals: [{ scorer, other, status }]
+export const goalsLine = (goals = []) => {
+  if (goals.length === 1) return goalLine(goals[0]);
+  const by = (st) => goals.filter((g) => g.status === st).map((g) => g.scorer);
+  const ex = by('exact'), dir = by('direction'), miss = by('miss');
+  const parts = [];
+  if (ex.length) parts.push(`🎯 ${ex.join(', ')}`);
+  if (dir.length) parts.push(`👍 ${dir.join(', ')}`);
+  if (miss.length) parts.push(`😬 ${miss.join(', ')}`);
+  return {
+    mood: ex.length ? 'celebrate' : dir.length ? 'idle' : 'sad',
+    text: `${goals.length} גולים במשחקים שלך! ${parts.join(' · ')}`
+  };
 };

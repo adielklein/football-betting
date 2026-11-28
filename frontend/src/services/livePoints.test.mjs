@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchPoints, goalLine, liveMood } from './livePoints.js';
+import { matchPoints, goalLine, liveMood, goalsLine } from './livePoints.js';
 
 const odds = { homeWin: 1.9, draw: 3.6, awayWin: 4.1 };
 test('בול עם יחסים = יחס × 2/3', () => assert.equal(matchPoints({ team1Goals: 2, team2Goals: 1 }, { team1Goals: 2, team2Goals: 1 }, odds), 1.3));
@@ -27,4 +27,16 @@ test('גולי של כמה משחקים במקביל: בול אחד מספיק �
   assert.equal(liveMood(['direction', 'miss']).line, 'משחק אחד בכיוון כרגע');
   assert.equal(liveMood(['miss', 'miss']).mood, 'sad');
   assert.equal(liveMood(['miss', 'miss']).line, 'כרגע אף הימור לא בכיוון');
+});
+
+test('כמה גולים יחד - הודעה אחת', () => {
+  const g = goalsLine([{ scorer: 'ארסנל', status: 'exact' }, { scorer: 'סיטי', status: 'exact' }, { scorer: 'פולהאם', status: 'direction' }]);
+  assert.equal(g.text, '3 גולים במשחקים שלך! 🎯 ארסנל, סיטי · 👍 פולהאם');
+  assert.equal(g.mood, 'celebrate');
+  assert.equal(goalsLine([{ scorer: 'א', status: 'miss' }, { scorer: 'ב', status: 'miss' }]).mood, 'sad');
+  assert.equal(goalsLine([{ scorer: 'ארסנל', other: 'צ\'לסי', status: 'exact' }]).text, "גול לארסנל (מול צ'לסי)! אתה על בול 🎯");
+});
+
+test('ו- לפני מספר', () => {
+  assert.equal(liveMood(['exact', 'exact', 'direction', 'direction', 'direction']).line, '2 בולים ו-3 בכיוון כרגע');
 });
