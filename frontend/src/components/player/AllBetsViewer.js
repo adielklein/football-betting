@@ -589,13 +589,13 @@ function AllBetsViewer({ weeks, user, active = true }) {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                             {bet && bet.hidden ? (
                               // הימור של אחר על משחק שעוד לא התחיל - השרת לא שולח את התוצאה
-                              <span style={{ color: 'var(--text-3, #8b93a1)', fontSize: 'var(--fs-xs)', fontWeight: 700 }}>✓ הימר 🔒</span>
+                              <span style={{ color: 'var(--text-3, #8b93a1)', fontSize: 'var(--fs-xs)', fontWeight: 700 }}>✓ יש הימור 🔒</span>
                             ) : bet && bet.prediction ? (
                               <span style={{ fontFamily: 'monospace', fontWeight: '800', fontSize: 'var(--fs-sm)', minWidth: '36px', textAlign: 'center', color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text, #333)' }}>
                                 <Score home={bet.prediction.team1Goals} away={bet.prediction.team2Goals} />
                               </span>
                             ) : (
-                              <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>לא הימר</span>
+                              <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>אין הימור</span>
                             )}
                             {bet && match.result && match.result.team1Goals !== undefined && (
                               <span style={{

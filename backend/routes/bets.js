@@ -94,7 +94,7 @@ router.post('/:id/react', requireUser, async (req, res) => {
         const p = bet.prediction || {};
         await sendNotificationToUsers(
           [bet.userId],
-          `${emoji} ${me.name} הגיב על ההימור שלך`,
+          `${emoji} תגובה מ${me.name} על ההימור שלך`,
           `${match.team1} ${p.team1Goals}-${p.team2Goals} ${match.team2}`,
           { type: 'bet_reaction', url: `/#/allbets?week=${bet.weekId}&match=${bet.matchId}`, dedupeKey: `react:${bet._id}:${me._id}` }
         );

@@ -57,7 +57,7 @@ export const buildWeeklyStory = ({ bets = [], userId, weekName = '' }) => {
     slides.push({
       kind: 'best', theme: 'green', mood: 'celebrate',
       title: 'ההימור הכי טוב שלך 🎯',
-      sub: ex ? (sameExact === 1 ? 'היחיד שניחש את זה!' : 'בול מדויק') : 'כיוון נכון',
+      sub: ex ? (sameExact === 1 ? 'הניחוש היחיד בליגה שפגע בול!' : 'בול מדויק') : 'כיוון נכון',
       match: matchName(best.matchId), score: score(best.prediction),
       chip: `${ex ? 'בול!' : 'כיוון'} +${round1(best.points)} נקודות`
     });
@@ -84,7 +84,7 @@ export const buildWeeklyStory = ({ bets = [], userId, weekName = '' }) => {
   // 4. הטבלה של השבוע: מי ניצח, ואיפה אני
   const winner = table[0];
   const lines = [];
-  if (winner && winner.id !== me) lines.push(`${winner.name} לקח את השבוע עם ${winner.pts}`);
+  if (winner && winner.id !== me) lines.push(`בראש השבוע: ${winner.name} עם ${winner.pts} נקודות`);
   if (bot != null) {
     const b = round1(bot);
     lines.push(`🐒 McCannkey קיבל ${b} - ${mine > b ? 'ניצחת את המחשב!' : mine < b ? 'הפעם המחשב ניצח.' : 'תיקו עם המחשב.'}`);

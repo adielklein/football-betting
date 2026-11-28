@@ -17,7 +17,7 @@ test('גולי: בול חוגג, החמצה עצוב', () => {
 });
 
 test('גול עם שם היריבה', () => {
-  assert.equal(goalLine({ scorer: 'ארסנל', other: "צ'לסי", status: 'exact' }).text, "גול לארסנל (מול צ'לסי)! אתה על בול 🎯");
+  assert.equal(goalLine({ scorer: 'ארסנל', other: "צ'לסי", status: 'exact' }).text, "גול לארסנל (מול צ'לסי)! ההימור שלך על בול 🎯");
 });
 
 test('גולי של כמה משחקים במקביל: בול אחד מספיק לחגיגה', () => {
@@ -34,7 +34,7 @@ test('כמה גולים יחד - הודעה אחת', () => {
   assert.equal(g.text, '3 גולים במשחקים שלך! 🎯 ארסנל, סיטי · 👍 פולהאם');
   assert.equal(g.mood, 'celebrate');
   assert.equal(goalsLine([{ scorer: 'א', status: 'miss' }, { scorer: 'ב', status: 'miss' }]).mood, 'sad');
-  assert.equal(goalsLine([{ scorer: 'ארסנל', other: 'צ\'לסי', status: 'exact' }]).text, "גול לארסנל (מול צ'לסי)! אתה על בול 🎯");
+  assert.equal(goalsLine([{ scorer: 'ארסנל', other: 'צ\'לסי', status: 'exact' }]).text, "גול לארסנל (מול צ'לסי)! ההימור שלך על בול 🎯");
 });
 
 test('ו- לפני מספר', () => {

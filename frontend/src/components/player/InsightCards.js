@@ -63,15 +63,15 @@ const MINE = { color: 'var(--info-fg, #1560ad)', bg: 'var(--info-bg, #eff6ff)' }
 export function GoalsCard({ goals }) {
   if (!goals) return null;
   const headline = goals.label === 'optimist'
-    ? 'אופטימי: מנחש יותר שערים ממה שיש'
+    ? 'אופטימיות: הניחושים שלך עם יותר שערים ממה שיש'
     : goals.label === 'pessimist'
-      ? 'פסימי: מנחש פחות שערים ממה שיש'
-      : 'מאוזן: מנחש בערך כמה שערים שיש';
+      ? 'זהירות: הניחושים שלך עם פחות שערים ממה שיש'
+      : 'איזון: הניחושים שלך קרובים לכמות השערים האמיתית';
   return (
     <Card title="אופטימי או פסימי" icon="⚽">
       <Headline>{headline}</Headline>
       <Versus
-        mine={{ ...MINE, label: 'שערים שאתה מנחש', value: goals.avgPredicted }}
+        mine={{ ...MINE, label: 'שערים בניחושים שלך', value: goals.avgPredicted }}
         other={{ label: 'שערים בפועל', value: goals.avgActual }}
       />
       <Note>ממוצע למשחק, מתוך {goals.matches} משחקים.</Note>
@@ -87,10 +87,10 @@ export function CrowdCard({ crowd }) {
     <Card title="נגד הקהל" icon="🐺">
       <Headline>
         {crowd.againstCount === 0
-          ? 'תמיד הולך עם רוב השחקנים'
+          ? 'הניחושים שלך תמיד עם רוב השחקנים'
           : pays
-            ? `הולך נגד הרוב ב-${crowd.againstRate}% מהמשחקים, וזה משתלם`
-            : `הולך נגד הרוב ב-${crowd.againstRate}% מהמשחקים, אבל עם הרוב אתה פוגע יותר`}
+            ? `נגד הרוב ב-${crowd.againstRate}% מהמשחקים - וזה משתלם`
+            : `נגד הרוב ב-${crowd.againstRate}% מהמשחקים, אבל עם הרוב הפגיעות שלך טובות יותר`}
       </Headline>
       {crowd.againstCount > 0 && (
         <Versus
@@ -228,12 +228,12 @@ export function ThemeTeamCard({ data }) {
   if (!data) return null;
   const gap = data.predictedWinRate - data.actualWinRate;
   const headline = gap >= 15
-    ? `מאמין ב${data.team} יותר ממה שהיא מצדיקה`
+    ? `הניחושים שלך על ${data.team} אופטימיים מדי`
     : gap <= -15
       ? `${data.team} מפתיעה אותך לטובה`
-      : `קורא את ${data.team} נכון`;
+      : `הקריאה שלך את ${data.team} מדויקת`;
   return (
-    <Card title={`אתה ו${data.team}`} icon="⭐">
+    <Card title={`את/ה ו${data.team}`} icon="⭐">
       <Headline>{headline}</Headline>
       <Versus
         mine={{ ...MINE, label: 'ניחשת ניצחון', value: `${data.predictedWinRate}%` }}

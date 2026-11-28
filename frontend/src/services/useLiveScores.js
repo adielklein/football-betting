@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { goalTimestamps, goalScorers } from './liveNumbers';
+import { SCORES_UPDATED } from './scoresVersion';
 import { API_URL as API_BASE } from '../config';
 
 // מצב חי לשבוע: תוצאה ודקת משחק, מתעדכן כל עוד יש משחק שמתנהל.
@@ -78,12 +79,16 @@ export default function useLiveScores(weekId, active = true) {
 
     const onVisible = () => { if (!document.hidden) run(); };
     document.addEventListener('visibilitychange', onVisible);
+    // הניקוד התעדכן (משחק נגמר) - סורקים מיד, כדי שהתג החי לא יישאר "90+4"
+    // עד הסריקה הבאה בעוד דקה
+    window.addEventListener(SCORES_UPDATED, onVisible);
     run();
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(SCORES_UPDATED, onVisible);
     };
   }, [weekId, active]);
 

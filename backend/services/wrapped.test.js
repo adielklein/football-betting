@@ -27,7 +27,7 @@ test('בולים, מקום, אחוזון, קבוצה, תואר ומאזן מול
   assert.strictEqual(w.exactsBetterThanPct, 100);
   assert.strictEqual(w.bestTeam.name, 'ארסנל');
   assert.strictEqual(w.bestTeam.pct, 100);
-  assert.strictEqual(w.title.title, 'מלך התיקו 🤝');
+  assert.strictEqual(w.title.title, 'כתר התיקו 🤝');
   assert.match(w.title.line, /3 תיקו מדויקים/);
   assert.deepStrictEqual(w.vsBot, { won: 2, lost: 0 });
 });

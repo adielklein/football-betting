@@ -11,11 +11,11 @@ const outcome = (a, b) => (a > b ? 'home' : a < b ? 'away' : 'draw');
 const MIN_TEAM_GAMES = 3;
 
 const TITLES = [
-  { key: 'exactDraws', min: 2, title: 'מלך התיקו 🤝', line: (v) => `ניחשת ${v} תיקו מדויקים - הכי הרבה בליגה` },
-  { key: 'exacts', min: 2, title: 'הצלף 🎯', line: (v) => `${v} בולים - אף אחד לא פגע יותר ממך` },
-  { key: 'underdogs', min: 2, title: 'צייד האנדרדוג 🐺', line: (v) => `${v} פעמים צדקת כשכולם הימרו על הפייבוריטית` },
-  { key: 'directions', min: 3, title: 'מכונת הכיוונים 🧭', line: (v) => `${v} כיוונים נכונים - הכי הרבה בליגה` },
-  { key: 'bets', min: 3, title: 'הקבוע 📅', line: (v) => `הימרת על ${v} משחקים - אף אחד לא הימר יותר` }
+  { key: 'exactDraws', min: 2, title: 'כתר התיקו 🤝', line: (v) => `ניחשת ${v} תיקו מדויקים - הכי הרבה בליגה` },
+  { key: 'exacts', min: 2, title: 'עין הנץ 🎯', line: (v) => `${v} בולים - הכי הרבה בליגה` },
+  { key: 'underdogs', min: 2, title: 'חוש לאנדרדוג 🐺', line: (v) => `${v} פעמים צדקת כשהיחס היה נגדך` },
+  { key: 'directions', min: 3, title: 'מצפן הכיוונים 🧭', line: (v) => `${v} כיוונים נכונים - הכי הרבה בליגה` },
+  { key: 'bets', min: 3, title: 'נוכחות מלאה 📅', line: (v) => `הימרת על ${v} משחקים - הכי הרבה הימורים בליגה` }
 ];
 
 /**
@@ -87,7 +87,7 @@ const buildWrapped = ({ matches = [], bets = [], users = [], userId }) => {
     if (v < t.min) continue;
     if (players.every((x) => x[t.key] <= v)) { title = { title: t.title, line: t.line(v) }; break; }
   }
-  if (!title) title = { title: 'לב של אלוף 💪', line: `${mine.bets} הימורים, ${mine.directions} כיוונים נכונים - ממשיכים!` };
+  if (!title) title = { title: 'רוח לחימה 💪', line: `${mine.bets} הימורים, ${mine.directions} כיוונים נכונים - ממשיכים!` };
 
   // מול McCannkey: בכמה שבועות קיבלתי יותר ממנו
   const botId = [...role.entries()].find(([, r]) => r === 'bot')?.[0];

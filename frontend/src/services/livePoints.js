@@ -29,7 +29,7 @@ export const matchPoints = (prediction, result, odds) => {
 // משחקים מתנהלים במקביל, ברור על איזה משחק מדובר
 export const goalLine = ({ scorer, other, status }) => {
   const g = other ? `גול ל${scorer} (מול ${other})` : `גול ל${scorer}`;
-  if (status === 'exact') return { mood: 'celebrate', text: `${g}! אתה על בול 🎯` };
+  if (status === 'exact') return { mood: 'celebrate', text: `${g}! ההימור שלך על בול 🎯` };
   if (status === 'direction') return { mood: 'idle', text: `${g}! כיוון נכון 👍` };
   return { mood: 'sad', text: `${g}... כרגע זה לא בכיוון שלך 😬` };
 };

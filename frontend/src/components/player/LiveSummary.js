@@ -11,6 +11,9 @@ import { goliPop } from '../../services/goliPop';
 // שהימרתי עליו. המצב של כל משחק - liveMineFor (לצביעת הכרטיס)
 
 export const liveMineFor = (match, live, prediction) => {
+  // תוצאה שמורה = המשחק נגמר והניקוד חושב: כבר לא "אם זה נגמר ככה", גם אם
+  // הסריקה החיה האחרונה עוד אומרת "דקה 90+4"
+  if (match.result && match.result.team1Goals != null && match.result.team2Goals != null) return null;
   if (!showsLiveBadge(live, match.result)) return null;
   const status = liveBetStatus(prediction, live);
   if (!status) return null;

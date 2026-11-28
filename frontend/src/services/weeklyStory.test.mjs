@@ -23,12 +23,12 @@ test('מסכים: סיכום, הכי טוב, פספוס, טבלה', () => {
   assert.equal(s.rank, 2);
   const best = s.slides[1];
   assert.equal(best.score, '2-1');
-  assert.equal(best.sub, 'היחיד שניחש את זה!');
+  assert.equal(best.sub, 'הניחוש היחיד בליגה שפגע בול!');
   const miss = s.slides[2];
   assert.equal(miss.guess, '3-1');
   assert.equal(miss.result, '3-2');
   assert.match(miss.note, /2 נקודות/); // בול בלי יחסים = 3, קיבל 1
-  assert.match(s.slides[3].lines.join(' '), /דני לקח את השבוע עם 3.6/);
+  assert.match(s.slides[3].lines.join(' '), /בראש השבוע: דני עם 3.6 נקודות/);
   assert.match(s.slides[3].lines.join(' '), /ניצחת את המחשב/);
 });
 
