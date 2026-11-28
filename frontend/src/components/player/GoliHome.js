@@ -8,8 +8,10 @@ import { homeLine, petStage, PET_LINES } from '../../services/goliHome';
 // למלא, חוגג כשהכל מולא, מגיב לליטוף (כמה נגיעות ברצף) ותופס את המטבע
 // שקופץ מהכותרת כשמחממים אותו (HotCoin ב-PlayerHeader).
 const REACT_MS = 2600;
-const TAP_GAP = 1400;
-const SIZE = 40; // נגיעות ברצף = עד כשנייה וחצי בין נגיעה לנגיעה
+// הנגיעות נספרות ברצף כל עוד לא עברו 30 שניות מהנגיעה הקודמת - גם אחרי
+// שהתגובה נגמרה, כך שאפשר להמשיך לשלב הבא בקצב רגוע
+const TAP_GAP = 30000;
+const SIZE = 40;
 
 export default function GoliHome({ saved, total, urgent }) {
   const still = reducedMotion();
