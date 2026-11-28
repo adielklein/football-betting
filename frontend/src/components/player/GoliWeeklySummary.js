@@ -15,6 +15,9 @@ const KEY = (uid, weekId) => `goli_week_v1:${uid}:${weekId}`;
 const seen = (uid, weekId) => { try { return localStorage.getItem(KEY(uid, weekId)) === '1'; } catch (e) { return true; } };
 const markSeen = (uid, weekId) => { try { localStorage.setItem(KEY(uid, weekId), '1'); } catch (e) { /* אחסון חסום */ } };
 const RECENT_MS = 8 * 24 * 3600 * 1000;
+// שבוע נגמר: יש בו משחקים, ולכל אחד תוצאה שמורה או שהוא נדחה
+export const weekFinished = (matches) => Array.isArray(matches) && matches.length > 0 &&
+  matches.every((m) => m.postponed || (m.result && m.result.team1Goals != null && m.result.team2Goals != null));
 
 export default function GoliWeeklySummary({ weeks, user, blocked, onOpenTable }) {
   const [data, setData] = useState(null);
@@ -23,21 +26,32 @@ export default function GoliWeeklySummary({ weeks, user, blocked, onOpenTable })
   useEffect(() => {
     if (blocked || !uid || !Array.isArray(weeks) || data) return undefined;
     const now = Date.now();
-    const week = weeks
-      .filter((w) => w && w.scoresCalculatedAt && now - new Date(w.scoresCalculatedAt).getTime() < RECENT_MS)
-      .sort((a, b) => new Date(b.scoresCalculatedAt) - new Date(a.scoresCalculatedAt))[0];
-    if (!week || seen(uid, week._id)) return undefined;
+    // מועמדים: שבועות שחושב בהם ניקוד לאחרונה ושעוד לא ראית את הסיפור שלהם.
+    // הניקוד מחושב אחרי כל משחק, ולכן "חושב ניקוד" לא אומר שהשבוע נגמר -
+    // הסיפור נפתח רק כשלכל משחקי השבוע יש תוצאה (או שנדחו)
+    const candidates = weeks
+      .filter((w) => w && w.scoresCalculatedAt && now - new Date(w.scoresCalculatedAt).getTime() < RECENT_MS && !seen(uid, w._id))
+      .sort((a, b) => new Date(b.scoresCalculatedAt) - new Date(a.scoresCalculatedAt))
+      .slice(0, 3);
+    if (!candidates.length) return undefined;
     let alive = true;
-    fetch(`${API_URL}/bets/week/${week._id}`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((bets) => {
-        if (!alive) return;
-        const s = Array.isArray(bets) ? buildWeeklyStory({ bets, userId: uid, weekName: week.name }) : null;
-        if (!s) { markSeen(uid, week._id); return; }
-        // הכותרת העליונה של כל מסך: שם השבוע
-        setData({ slides: s.slides.map((sl) => ({ ...sl, kicker: `סיפור השבוע · ${week.name}` })), weekId: week._id });
-      })
-      .catch(() => {});
+    (async () => {
+      for (const week of candidates) {
+        try {
+          const [mr, br] = await Promise.all([fetch(`${API_URL}/matches/week/${week._id}`), fetch(`${API_URL}/bets/week/${week._id}`)]);
+          const matches = mr.ok ? await mr.json() : [];
+          if (!alive) return;
+          if (!weekFinished(matches)) continue; // השבוע עוד רץ - הסיפור יחכה לסופו
+          const bets = br.ok ? await br.json() : [];
+          if (!alive) return;
+          const s = Array.isArray(bets) ? buildWeeklyStory({ bets, userId: uid, weekName: week.name }) : null;
+          if (!s) { markSeen(uid, week._id); continue; }
+          // הכותרת העליונה של כל מסך: שם השבוע
+          setData({ slides: s.slides.map((sl) => ({ ...sl, kicker: `סיפור השבוע · ${week.name}` })), weekId: week._id });
+          return;
+        } catch (e) { /* ננסה בכניסה הבאה */ }
+      }
+    })();
     return () => { alive = false; };
   }, [weeks, uid, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
