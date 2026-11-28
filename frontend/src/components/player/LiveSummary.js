@@ -67,7 +67,8 @@ export default function LiveSummary({ weekId, matches = [], myPredictions = {}, 
       if (!m || !status || Date.now() - g.at > 15000) return;
       fresh.push({ scorer: g.side === 1 ? m.team1 : m.team2, other: g.side === 1 ? m.team2 : m.team1, status });
     });
-    if (fresh.length) goliPop({ ...goalsLine(fresh), ms: fresh.length > 1 ? 4000 : 3000 });
+    // נשארת עד שסוגרים (✕); גול חדש מחליף אותה
+    if (fresh.length) goliPop({ ...goalsLine(fresh), sticky: true });
   }, [goalByMatchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!count) return null;
