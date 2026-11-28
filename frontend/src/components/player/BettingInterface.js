@@ -22,6 +22,7 @@ import { API_URL as API_BASE } from '../../config';
 import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
 import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
+import CalendarSheet from './CalendarSheet';
 import { goliPop } from '../../services/goliPop';
 
 // קבוצה לחיצה - פותחת את חלון הנתונים. חולצה ומתחתיה השם, באותם גדלים
@@ -175,6 +176,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
   }, [active, anyLive, weekIdForLive, myId]);
 
   // גולי מגיב לגול במשחק שהימרתי עליו (רק גולים שנכנסו בזמן שהמסך פתוח)
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const goliGoalsSeen = useRef(new Set());
   useEffect(() => {
     if (!active) return;
@@ -534,6 +536,14 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           marginBottom: '0.4rem'
         }}>
           <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)' }}>{selectedWeek.name}</h2>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          {/* הוספת משחקי השבוע ליומן של הטלפון */}
+          {matches.some((m) => new Date(m.fullDate).getTime() > Date.now()) && (
+            <button type="button" onClick={() => setCalendarOpen(true)} aria-label="הוסף את המשחקים ליומן" style={{
+              border: 'none', background: 'var(--surface-3, #eef0f3)', color: 'var(--text-2, #3d434c)', borderRadius: '12px',
+              padding: '3px 9px', fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit'
+            }}>📅 ליומן</button>
+          )}
           <span ref={counterRef} style={{
             fontSize: 'var(--fs-xs)',
             color: savedCount === matches.length ? '#fff' : 'var(--good-fg, #28a745)',
@@ -544,6 +554,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
             transition: 'all 0.3s ease'
           }}>
             {savedCount}/{matches.length}
+          </span>
           </span>
         </div>
         {/* Progress bar */}
@@ -928,6 +939,8 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           );
         })}
       </div>
+
+      <CalendarSheet open={calendarOpen} onClose={() => setCalendarOpen(false)} matches={matches} bets={bets} weekName={selectedWeek?.name} />
 
       {insightsFor && (
         <MatchInsightsModal
