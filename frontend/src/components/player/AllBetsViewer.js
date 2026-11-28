@@ -20,6 +20,8 @@ import { API_URL as API_BASE } from '../../config';
 import { weekRevealed, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import { goliPop } from '../../services/goliPop';
+import { REACTIONS, applyReaction, summarize, newReactionsOnMine } from '../../services/betReactions';
+import { toast } from '../../services/toast';
 
 function AllBetsViewer({ weeks, user, active = true }) {
   const [selectedWeek, setSelectedWeek] = useState(null);
@@ -210,6 +212,17 @@ function AllBetsViewer({ weeks, user, active = true }) {
       if (seq !== loadSeq.current) return; // נטען בינתיים שבוע אחר
       setMatches(Array.isArray(matchesData) ? matchesData : []);
       setAllBets(Array.isArray(betsData) ? betsData : []);
+      // הגיבו על ההימורים שלי מאז הביקור האחרון - הודעה קטנה אחת
+      try {
+        const key = `reactions_seen_at:${user.id}`;
+        const since = Number(localStorage.getItem(key) || 0);
+        const fresh = since ? newReactionsOnMine(Array.isArray(betsData) ? betsData : [], user.id, since) : [];
+        if (fresh.length > 0) {
+          const emojis = [...new Set(fresh.map((f) => f.emoji))].join('');
+          toast.info(`${emojis} ${fresh.length === 1 ? 'תגובה חדשה' : `${fresh.length} תגובות חדשות`} על ההימורים שלך`);
+        }
+        localStorage.setItem(key, String(Date.now()));
+      } catch (e) { /* בלי שמירה */ }
       setUsers(usersData.filter(u => u.role !== 'admin' && !excludedIds.includes(u._id)));
     } catch (error) {
       console.error('Error loading week data:', error);
@@ -226,6 +239,28 @@ function AllBetsViewer({ weeks, user, active = true }) {
   const getLeagueName = (match) => {
     if (match.leagueId && typeof match.leagueId === 'object' && match.leagueId.name) return match.leagueId.name;
     return { 'english': 'פרמיירליג', 'spanish': 'לה ליגה', 'world': 'ליגת העל' }[match.league] || 'ליגה';
+  };
+
+  // תגובות: פיקר פתוח להימור אחד בכל פעם; העדכון אופטימי והשרת מאשר
+  const [reactFor, setReactFor] = useState(null);
+  const react = async (bet, emoji) => {
+    setReactFor(null);
+    const before = bet.reactions || [];
+    const after = applyReaction(before, user.id, emoji);
+    const setFor = (reactions) => setAllBets((prev) => prev.map((b) => (b._id === bet._id ? { ...b, reactions } : b)));
+    setFor(after);
+    try {
+      const res = await fetch(`${API_URL}/bets/${bet._id}/react`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ emoji })
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.message || 'התגובה לא נשמרה');
+      }
+    } catch (e) {
+      setFor(before);
+      toast.error(e.message || 'התגובה לא נשמרה');
+    }
   };
 
   const getBetForUserAndMatch = (userId, matchId) => {
@@ -514,8 +549,12 @@ function AllBetsViewer({ weeks, user, active = true }) {
                       const isMe = player._id === user.id;
                       const badge = getPointsBadge(points, isExact);
 
+                      const canSee = bet && bet.prediction && !bet.hidden && isMatchLocked(selectedWeek, match, matches);
+                      const rs = canSee ? summarize(bet.reactions, user.id) : null;
+                      const rsList = rs ? Object.entries(rs.counts) : [];
                       return (
-                        <div key={player._id} style={{
+                        <div key={player._id}>
+                        <div style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                           padding: '0.3rem 0.4rem',
                           // השורה שלי: פס בצבע ערכת הנושא, כמו בטבלה
@@ -551,7 +590,44 @@ function AllBetsViewer({ weeks, user, active = true }) {
                                 {badge.text}
                               </span>
                             )}
+                            {canSee && !isMe && (
+                              <button type="button" onClick={() => setReactFor(reactFor === bet._id ? null : bet._id)}
+                                aria-label={`להגיב על ההימור של ${player.name}`} aria-expanded={reactFor === bet._id}
+                                style={{
+                                  border: 'none', background: 'var(--surface-3, #eef0f3)', borderRadius: '999px', width: 26, height: 22,
+                                  fontSize: '0.8rem', lineHeight: 1, cursor: 'pointer', padding: 0, opacity: rs.mine ? 0.55 : 1
+                                }}>☺︎</button>
+                            )}
                           </div>
+                        </div>
+                        {/* תגובות שהתקבלו, ובחירת תגובה */}
+                        {(rsList.length > 0 || reactFor === bet?._id) && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px', padding: '1px 0.4rem 4px' }}>
+                            {rsList.map(([emo, n]) => (
+                              <button key={emo} type="button" disabled={isMe} onClick={() => react(bet, emo)}
+                                aria-label={`${emo} ${n}${rs.mine === emo ? ' (התגובה שלך)' : ''}`}
+                                style={{
+                                  display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1px 7px', borderRadius: '999px',
+                                  fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: isMe ? 'default' : 'pointer', fontFamily: 'inherit',
+                                  background: rs.mine === emo ? 'var(--theme-tile-soft, #fdf0f4)' : 'var(--surface-2, #f4f5f8)',
+                                  border: `1.5px solid ${rs.mine === emo ? 'var(--theme-primary, #a50044)' : 'transparent'}`, color: 'var(--text, #333)'
+                                }}>{emo} {n}</button>
+                            ))}
+                            {reactFor === bet?._id && (
+                              <span role="group" aria-label="בחר תגובה" style={{
+                                display: 'inline-flex', gap: 2, padding: '3px 6px', borderRadius: '999px', background: 'var(--surface, #fff)',
+                                boxShadow: '0 6px 20px rgba(0,0,0,0.18)', animation: 'scaleIn .18s ease both'
+                              }}>
+                                {REACTIONS.map((emo) => (
+                                  <button key={emo} type="button" onClick={() => react(bet, emo)} aria-label={emo} style={{
+                                    border: 'none', background: rs.mine === emo ? 'var(--surface-3, #eef0f3)' : 'transparent', borderRadius: '50%',
+                                    width: 34, height: 34, fontSize: '1.25rem', cursor: 'pointer', padding: 0
+                                  }}>{emo}</button>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         </div>
                       );
                     })}

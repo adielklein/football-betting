@@ -9,6 +9,15 @@ const betSchema = new mongoose.Schema({
     team2Goals: { type: Number, required: true, min: 0, max: 20 }
   },
   points: { type: Number, default: 0 },
+  // תגובות אימוג'י של שחקנים אחרים (services/betReactions.js). notified = כבר
+  // נשלחה לבעל ההימור התראה על התגובה של המשתמש הזה, כדי שהחלפה לא תציף
+  reactions: [{
+    _id: false,
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    emoji: String,
+    at: Date,
+    notified: { type: Boolean, default: false }
+  }],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });

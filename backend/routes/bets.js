@@ -59,6 +59,56 @@ router.get('/week/:weekId', async (req, res) => {
   }
 });
 
+// POST /api/bets/:id/react { emoji } - תגובה על הימור של מישהו אחר. רק אחרי
+// שהמשחק ננעל (לפני כן ההימור מוסתר), ולא על הימור של עצמך. אותו אימוג'י
+// שוב מבטל. בעל ההימור מקבל התראה - פעם אחת לכל מגיב על כל הימור
+router.post('/:id/react', requireUser, async (req, res) => {
+  try {
+    const { REACTIONS, applyReaction, summarize } = require('../services/betReactions');
+    const { isMatchLocked } = require('../services/betLock');
+    const emoji = req.body?.emoji;
+    if (!REACTIONS.includes(emoji)) return res.status(400).json({ message: 'תגובה לא מוכרת' });
+    const me = req.authUser;
+    const bet = await Bet.findById(req.params.id);
+    if (!bet) return res.status(404).json({ message: 'ההימור לא נמצא' });
+    if (String(bet.userId) === String(me._id)) return res.status(400).json({ message: 'אי אפשר להגיב על ההימור של עצמך' });
+    const [week, match, weekMatches] = await Promise.all([
+      Week.findById(bet.weekId).lean(),
+      Match.findById(bet.matchId).lean(),
+      Match.find({ weekId: bet.weekId }, 'fullDate').lean()
+    ]);
+    if (!week || !match || !isMatchLocked(week, match, weekMatches)) {
+      return res.status(400).json({ message: 'אפשר להגיב רק אחרי שהמשחק התחיל' });
+    }
+
+    const { reactions, added } = applyReaction(bet.reactions || [], me._id, emoji);
+    const mine = reactions.find((r) => String(r.userId) === String(me._id));
+    const notify = added && mine && !mine.notified;
+    if (notify) mine.notified = true;
+    bet.reactions = reactions;
+    await bet.save();
+
+    if (notify) {
+      try {
+        const { sendNotificationToUsers } = require('../services/pushNotifications');
+        const p = bet.prediction || {};
+        await sendNotificationToUsers(
+          [bet.userId],
+          `${emoji} ${me.name} הגיב על ההימור שלך`,
+          `${match.team1} ${p.team1Goals}-${p.team2Goals} ${match.team2}`,
+          { type: 'bet_reaction', url: `/#/allbets?week=${bet.weekId}&match=${bet.matchId}`, dedupeKey: `react:${bet._id}:${me._id}` }
+        );
+      } catch (e) {
+        console.warn('reaction push failed:', e.message);
+      }
+    }
+
+    res.json({ reactions: summarize(reactions, me._id) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // Create or update bet
 router.post('/', requireUser, async (req, res) => {
   try {
