@@ -89,17 +89,19 @@ const matchReminderText = ({ missing, deadline, now = new Date() }) => {
 };
 
 /**
- * לכל שחקן: המועד הקרוב שבו מתחיל משחק שהוא עוד לא הימר עליו, וכל המשחקים
- * שמתחילים בדיוק אז ושלא הימר עליהם (כמה משחקים באותה שעה = תזכורת אחת).
+ * המשחק הקרוב בשבוע - או כמה משחקים, כשהם מתחילים באותה שעה. התזכורת היא
+ * תמיד עליו, ונשלחת למי שלא הימר עליו (לא משנה מה מילא במשחקים אחרים;
+ * משחק מאוחר יותר יקבל תזכורת משלו כשיהיה הקרוב).
  * @param open [{ id, at }] - משחקים שעוד לא התחילו
- * @param mine Set של מזהי משחקים שהימר עליהם
  */
-const nextMissing = (open, mine) => {
-  const missing = open.filter((m) => !mine.has(m.id));
-  if (missing.length === 0) return null;
-  const deadline = Math.min(...missing.map((m) => m.at));
-  return { deadline, ids: missing.filter((m) => m.at === deadline).map((m) => m.id) };
+const nextSlot = (open) => {
+  if (open.length === 0) return null;
+  const deadline = Math.min(...open.map((m) => m.at));
+  return { deadline, ids: open.filter((m) => m.at === deadline).map((m) => m.id) };
 };
+
+// מה מתוך המשחק הקרוב השחקן עוד לא הימר עליו
+const missingInSlot = (slot, mine) => (slot ? slot.ids.filter((id) => !mine.has(id)) : []);
 
 /**
  * מוצא למי צריך לשלוח תזכורת עכשיו. אינו שולח - רק בוחר.
@@ -150,9 +152,9 @@ const selectRecipients = async (week, now = new Date()) => {
 };
 
 /**
- * מצב "נעילה לפי משחק": לכל שחקן, המועד הקרוב שבו ננעל משחק שהוא עוד לא
- * הימר עליו. תזכורת אחת לכל שחקן לכל מועד כזה (משחקי שבת ומשחקי ראשון
- * מקבלים כל אחד תזכורת משלו), נשמר על השבוע ב-matchRemindersSent.
+ * מצב "נעילה לפי משחק": התזכורת היא על המשחק הקרוב בשבוע (או המשחקים, אם
+ * כמה מתחילים יחד), למי שלא הימר עליו. תזכורת אחת לכל שחקן לכל מועד כזה,
+ * נשמר על השבוע ב-matchRemindersSent.
  */
 const selectMatchModeRecipients = async (week, now = new Date()) => {
   const matches = await Match.find({ weekId: week._id }, '_id fullDate team1 team2').lean();
@@ -162,6 +164,7 @@ const selectMatchModeRecipients = async (week, now = new Date()) => {
     .map((m) => ({ id: String(m._id), at: matchLockAt(week, m, matches) }))
     .filter((m) => m.at != null && m.at > now.getTime());
   if (open.length === 0) return { users: [], reason: 'כל המשחקים התחילו' };
+  const slot = nextSlot(open);
 
   const [candidates, exclusions, bets] = await Promise.all([
     User.find({
@@ -188,14 +191,14 @@ const selectMatchModeRecipients = async (week, now = new Date()) => {
   for (const u of candidates) {
     const id = String(u._id);
     if (excluded.has(id)) continue;
-    const next = nextMissing(open, betsBy.get(id) || new Set());
-    if (!next) continue;
-    const { deadline } = next;
+    const ids = missingInSlot(slot, betsBy.get(id) || new Set());
+    if (ids.length === 0) continue;
+    const { deadline } = slot;
     const key = `${id}:${deadline}`;
     if (sent.has(key)) continue;
     const leadHours = Math.min(u.pushSettings?.hoursBeforeLock || 2, MAX_LEAD_HOURS);
     if (deadline - now.getTime() > leadHours * HOUR_MS) continue;
-    users.push({ ...u, deadline, key, missing: next.ids.map((mid) => byId.get(mid)).filter(Boolean) });
+    users.push({ ...u, deadline, key, missing: ids.map((mid) => byId.get(mid)).filter(Boolean) });
   }
   return { users };
 };
@@ -295,4 +298,4 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
   return report;
 };
 
-module.exports = { runLockReminders, selectRecipients, selectMatchModeRecipients, describeRemaining, MAX_LEAD_HOURS, matchReminderText, nextMissing, inTime, formatKickoff };
+module.exports = { runLockReminders, selectRecipients, selectMatchModeRecipients, describeRemaining, MAX_LEAD_HOURS, matchReminderText, nextSlot, missingInSlot, inTime, formatKickoff };

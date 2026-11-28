@@ -105,27 +105,34 @@ test('שילוב: רק מי שעומד בכל התנאים יחד', () => {
 });
 
 // ---- תזכורת על המשחק הקרוב (נעילה לפי משחק) ----
-const { matchReminderText, nextMissing, inTime } = require('./lockReminder');
+const { matchReminderText, nextSlot, missingInSlot, inTime } = require('./lockReminder');
 const H = 3600 * 1000;
 const T0 = Date.parse('2026-11-28T15:00:00Z'); // 17:00 בישראל
 
-test('המשחק הקרוב שלא הימרו עליו - גם כשהימרו על משחק מוקדם יותר', () => {
-  const open = [{ id: 'a', at: T0 + 1 * H }, { id: 'b', at: T0 + 3 * H }, { id: 'c', at: T0 + 3 * H }];
-  assert.deepStrictEqual(nextMissing(open, new Set(['a'])), { deadline: T0 + 3 * H, ids: ['b', 'c'] });
+test('התזכורת תמיד על המשחק הקרוב בשבוע', () => {
+  const open = [{ id: 'b', at: T0 + 3 * H }, { id: 'a', at: T0 + 1 * H }, { id: 'c', at: T0 + 3 * H }];
+  assert.deepStrictEqual(nextSlot(open), { deadline: T0 + 1 * H, ids: ['a'] });
 });
 
-test('הימר על המשחק הקרוב - התזכורת היא על הבא, לא עליו', () => {
-  const open = [{ id: 'a', at: T0 + 1 * H }, { id: 'b', at: T0 + 26 * H }];
-  assert.deepStrictEqual(nextMissing(open, new Set(['a'])), { deadline: T0 + 26 * H, ids: ['b'] });
+test('הימר על המשחק הקרוב - לא מקבל, גם אם חסרים לו משחקים מאוחרים', () => {
+  const slot = nextSlot([{ id: 'a', at: T0 + H }, { id: 'b', at: T0 + 3 * H }]);
+  assert.deepStrictEqual(missingInSlot(slot, new Set(['a'])), []);
 });
 
-test('כמה משחקים באותה שעה - רק אלה שלא הימר עליהם', () => {
-  const open = [{ id: 'a', at: T0 + H }, { id: 'b', at: T0 + H }, { id: 'c', at: T0 + H }];
-  assert.deepStrictEqual(nextMissing(open, new Set(['b'])), { deadline: T0 + H, ids: ['a', 'c'] });
+test('לא הימר על המשחק הקרוב - מקבל, גם אם הימר על מאוחרים', () => {
+  const slot = nextSlot([{ id: 'a', at: T0 + H }, { id: 'b', at: T0 + 3 * H }]);
+  assert.deepStrictEqual(missingInSlot(slot, new Set(['b'])), ['a']);
 });
 
-test('הימר על הכל - אין תזכורת', () => {
-  assert.strictEqual(nextMissing([{ id: 'a', at: T0 + H }], new Set(['a'])), null);
+test('כמה משחקים באותה שעה - התזכורת רק על אלה שלא הימר עליהם', () => {
+  const slot = nextSlot([{ id: 'a', at: T0 + H }, { id: 'b', at: T0 + H }, { id: 'c', at: T0 + H }, { id: 'd', at: T0 + 5 * H }]);
+  assert.deepStrictEqual(slot.ids, ['a', 'b', 'c']);
+  assert.deepStrictEqual(missingInSlot(slot, new Set(['b'])), ['a', 'c']);
+});
+
+test('אין משחקים פתוחים - אין תזכורת', () => {
+  assert.strictEqual(nextSlot([]), null);
+  assert.deepStrictEqual(missingInSlot(null, new Set()), []);
 });
 
 test('נוסח: משחק אחד - בשם המשחק וכמה זמן נשאר', () => {
