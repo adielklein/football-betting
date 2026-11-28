@@ -45,6 +45,62 @@ const describeRemaining = (msLeft) => {
   return `נשארו ${Math.round(hours)} שעות`;
 };
 
+// "בעוד שעתיים" - לכותרת התזכורת על משחק
+const inTime = (msLeft) => {
+  const hours = msLeft / HOUR_MS;
+  if (hours < 1) return `בעוד ${Math.max(1, Math.round(hours * 60))} דקות`;
+  if (hours < 1.5) return 'בעוד שעה';
+  if (hours < 2.5) return 'בעוד שעתיים';
+  return `בעוד ${Math.round(hours)} שעות`;
+};
+
+// שעת הפתיחה: רק השעה אם זה היום, אחרת גם היום בשבוע
+const formatKickoff = (at, now = new Date()) => {
+  const opts = { timeZone: 'Asia/Jerusalem' };
+  const day = (d) => new Date(d).toLocaleDateString('he-IL', opts);
+  const time = new Date(at).toLocaleTimeString('he-IL', { ...opts, hour: '2-digit', minute: '2-digit' });
+  if (day(at) === day(now)) return time;
+  return `${new Date(at).toLocaleDateString('he-IL', { ...opts, weekday: 'long' })} ב-${time}`;
+};
+
+const matchName = (m) => `${m.team1} - ${m.team2}`;
+
+/**
+ * הנוסח של תזכורת "נעילה לפי משחק": על המשחק (או המשחקים) הקרובים שהשחקן
+ * עוד לא הימר עליהם - בשמם, וכמה זמן נשאר.
+ * @param missing [{ team1, team2 }] - המשחקים שמתחילים במועד הזה ושלא הימר עליהם
+ */
+const matchReminderText = ({ missing, deadline, now = new Date() }) => {
+  const when = inTime(deadline - now.getTime());
+  const at = formatKickoff(deadline, now);
+  if (missing.length === 1) {
+    return {
+      title: `⏰ ${matchName(missing[0])} מתחיל ${when}`,
+      body: `עוד לא הימרת על המשחק. ההימור נסגר בשריקת הפתיחה (${at}).`
+    };
+  }
+  const shown = missing.slice(0, 2).map(matchName);
+  const rest = missing.length - shown.length;
+  const list = rest > 0 ? `${shown.join(', ')} ועוד ${rest}` : shown.join(' ו');
+  return {
+    title: `⏰ ${missing.length} משחקים מתחילים ${when}`,
+    body: `עוד לא הימרת על ${list}. ההימורים נסגרים בשריקת הפתיחה (${at}).`
+  };
+};
+
+/**
+ * לכל שחקן: המועד הקרוב שבו מתחיל משחק שהוא עוד לא הימר עליו, וכל המשחקים
+ * שמתחילים בדיוק אז ושלא הימר עליהם (כמה משחקים באותה שעה = תזכורת אחת).
+ * @param open [{ id, at }] - משחקים שעוד לא התחילו
+ * @param mine Set של מזהי משחקים שהימר עליהם
+ */
+const nextMissing = (open, mine) => {
+  const missing = open.filter((m) => !mine.has(m.id));
+  if (missing.length === 0) return null;
+  const deadline = Math.min(...missing.map((m) => m.at));
+  return { deadline, ids: missing.filter((m) => m.at === deadline).map((m) => m.id) };
+};
+
 /**
  * מוצא למי צריך לשלוח תזכורת עכשיו. אינו שולח - רק בוחר.
  * מופרד כדי שאפשר יהיה לבדוק את הבחירה בלי להתריע לאף אחד.
@@ -99,8 +155,9 @@ const selectRecipients = async (week, now = new Date()) => {
  * מקבלים כל אחד תזכורת משלו), נשמר על השבוע ב-matchRemindersSent.
  */
 const selectMatchModeRecipients = async (week, now = new Date()) => {
-  const matches = await Match.find({ weekId: week._id }, '_id fullDate').lean();
+  const matches = await Match.find({ weekId: week._id }, '_id fullDate team1 team2').lean();
   if (matches.length === 0) return { users: [], reason: 'אין משחקים בשבוע' };
+  const byId = new Map(matches.map((m) => [String(m._id), m]));
   const open = matches
     .map((m) => ({ id: String(m._id), at: matchLockAt(week, m, matches) }))
     .filter((m) => m.at != null && m.at > now.getTime());
@@ -131,15 +188,14 @@ const selectMatchModeRecipients = async (week, now = new Date()) => {
   for (const u of candidates) {
     const id = String(u._id);
     if (excluded.has(id)) continue;
-    const mine = betsBy.get(id) || new Set();
-    const missing = open.filter((m) => !mine.has(m.id));
-    if (missing.length === 0) continue;
-    const deadline = Math.min(...missing.map((m) => m.at));
+    const next = nextMissing(open, betsBy.get(id) || new Set());
+    if (!next) continue;
+    const { deadline } = next;
     const key = `${id}:${deadline}`;
     if (sent.has(key)) continue;
     const leadHours = Math.min(u.pushSettings?.hoursBeforeLock || 2, MAX_LEAD_HOURS);
     if (deadline - now.getTime() > leadHours * HOUR_MS) continue;
-    users.push({ ...u, deadline, key, missingNow: missing.filter((m) => m.at === deadline).length });
+    users.push({ ...u, deadline, key, missing: next.ids.map((mid) => byId.get(mid)).filter(Boolean) });
   }
   return { users };
 };
@@ -164,21 +220,22 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
     if (lockModeOf(week) === 'match') {
       const { users } = await selectMatchModeRecipients(week, now);
       if (!users || users.length === 0) { report.push({ week: week.name, sent: 0 }); continue; }
-      // קבוצה לפי מועד, כדי שהנוסח יתאים לכל אחד
-      const byDeadline = new Map();
+      // קבוצה לפי מועד ולפי המשחקים שחסרים, כדי שכל אחד יקבל את השמות
+      // של המשחקים שהוא עצמו עוד לא הימר עליהם
+      const groups = new Map();
       for (const u of users) {
-        if (!byDeadline.has(u.deadline)) byDeadline.set(u.deadline, []);
-        byDeadline.get(u.deadline).push(u);
+        const k = `${u.deadline}|${u.missing.map((m) => String(m._id)).sort().join(',')}`;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(u);
       }
-      for (const [deadline, group] of byDeadline) {
-        const remaining = describeRemaining(deadline - now.getTime());
-        const title = '⏰ משחק נסגר בקרוב';
-        const body = `${week.name} — ${remaining} עד שהמשחק הבא שלא הימרת עליו מתחיל (${formatLock(deadline)})`;
+      for (const group of groups.values()) {
+        const { deadline, missing } = group[0];
+        const { title, body } = matchReminderText({ missing, deadline, now });
         report.push({ week: week.name, sent: group.length, users: group.map((u) => ({ name: u.name })), title, body });
         if (dryRun) continue;
         await sendToUsers(group.map((u) => u._id), title, body, { type: 'lock-reminder', weekId: String(week._id), url: '/' });
         await Week.updateOne({ _id: week._id }, { $addToSet: { matchRemindersSent: { $each: group.map((u) => u.key) } } });
-        console.log(`⏰ [REMINDER] ${week.name}: נשלח ל-${group.length} שחקנים (${remaining}, נעילה לפי משחק)`);
+        console.log(`⏰ [REMINDER] ${week.name}: "${title}" → ${group.length} שחקנים`);
       }
       continue;
     }
@@ -192,6 +249,13 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
     const remaining = describeRemaining(msLeft);
     const title = '⏰ ההימורים ננעלים בקרוב';
     const body = `${week.name} — ${remaining} עד הנעילה (${formatLock(week.lockTime)})`;
+    // כל אחד מקבל כמה משחקים חסרים לו
+    const weekBody = (u) => {
+      const left = matchCount - (betCount.get(String(u._id)) || 0);
+      const what = left === 1 ? 'על משחק אחד' : `על ${left} משחקים`;
+      const all = left === matchCount ? ' (עוד לא הימרת בכלל)' : '';
+      return `${week.name} — עוד לא הימרת ${what}${all}. ${remaining} עד הנעילה (${formatLock(week.lockTime)}).`;
+    };
 
     report.push({
       week: week.name,
@@ -199,7 +263,8 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
       users: users.map((u) => ({
         name: u.name,
         placed: betCount.get(String(u._id)) || 0,
-        of: matchCount
+        of: matchCount,
+        body: weekBody(u)
       })),
       title,
       body
@@ -207,12 +272,15 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
 
     if (dryRun) continue;
 
-    await sendToUsers(
-      users.map((u) => u._id),
-      title,
-      body,
-      { type: 'lock-reminder', weekId: String(week._id), url: '/' }
-    );
+    const byBody = new Map();
+    for (const u of users) {
+      const b = weekBody(u);
+      if (!byBody.has(b)) byBody.set(b, []);
+      byBody.get(b).push(u._id);
+    }
+    for (const [b, ids] of byBody) {
+      await sendToUsers(ids, title, b, { type: 'lock-reminder', weekId: String(week._id), url: '/' });
+    }
 
     // הסימון נשמר מיד אחרי השליחה. במקרה הגרוע משתמש לא יקבל תזכורת
     // בגלל כשל כתיבה - וזה עדיף על פני לקבל אותה שוב ושוב בכל סריקה.
@@ -227,4 +295,4 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
   return report;
 };
 
-module.exports = { runLockReminders, selectRecipients, selectMatchModeRecipients, describeRemaining, MAX_LEAD_HOURS };
+module.exports = { runLockReminders, selectRecipients, selectMatchModeRecipients, describeRemaining, MAX_LEAD_HOURS, matchReminderText, nextMissing, inTime, formatKickoff };

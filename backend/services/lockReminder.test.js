@@ -103,3 +103,58 @@ test('שילוב: רק מי שעומד בכל התנאים יחד', () => {
   });
   assert.deepStrictEqual(got.map((u) => u.id), ['a']);
 });
+
+// ---- תזכורת על המשחק הקרוב (נעילה לפי משחק) ----
+const { matchReminderText, nextMissing, inTime } = require('./lockReminder');
+const H = 3600 * 1000;
+const T0 = Date.parse('2026-11-28T15:00:00Z'); // 17:00 בישראל
+
+test('המשחק הקרוב שלא הימרו עליו - גם כשהימרו על משחק מוקדם יותר', () => {
+  const open = [{ id: 'a', at: T0 + 1 * H }, { id: 'b', at: T0 + 3 * H }, { id: 'c', at: T0 + 3 * H }];
+  assert.deepStrictEqual(nextMissing(open, new Set(['a'])), { deadline: T0 + 3 * H, ids: ['b', 'c'] });
+});
+
+test('הימר על המשחק הקרוב - התזכורת היא על הבא, לא עליו', () => {
+  const open = [{ id: 'a', at: T0 + 1 * H }, { id: 'b', at: T0 + 26 * H }];
+  assert.deepStrictEqual(nextMissing(open, new Set(['a'])), { deadline: T0 + 26 * H, ids: ['b'] });
+});
+
+test('כמה משחקים באותה שעה - רק אלה שלא הימר עליהם', () => {
+  const open = [{ id: 'a', at: T0 + H }, { id: 'b', at: T0 + H }, { id: 'c', at: T0 + H }];
+  assert.deepStrictEqual(nextMissing(open, new Set(['b'])), { deadline: T0 + H, ids: ['a', 'c'] });
+});
+
+test('הימר על הכל - אין תזכורת', () => {
+  assert.strictEqual(nextMissing([{ id: 'a', at: T0 + H }], new Set(['a'])), null);
+});
+
+test('נוסח: משחק אחד - בשם המשחק וכמה זמן נשאר', () => {
+  const t = matchReminderText({ missing: [{ team1: 'ארסנל', team2: "צ'לסי" }], deadline: T0 + 2 * H, now: new Date(T0) });
+  assert.strictEqual(t.title, "⏰ ארסנל - צ'לסי מתחיל בעוד שעתיים");
+  assert.match(t.body, /עוד לא הימרת על המשחק/);
+  assert.match(t.body, /19:00/);
+});
+
+test('נוסח: כמה משחקים באותה שעה', () => {
+  const t = matchReminderText({ missing: [{ team1: 'א', team2: 'ב' }, { team1: 'ג', team2: 'ד' }], deadline: T0 + H, now: new Date(T0) });
+  assert.strictEqual(t.title, '⏰ 2 משחקים מתחילים בעוד שעה');
+  assert.match(t.body, /א - ב וג - ד/);
+});
+
+test('נוסח: יותר משני משחקים - שניים בשם ו"ועוד"', () => {
+  const m = [1, 2, 3, 4].map((i) => ({ team1: `ק${i}`, team2: `י${i}` }));
+  const t = matchReminderText({ missing: m, deadline: T0 + 30 * 60 * 1000, now: new Date(T0) });
+  assert.strictEqual(t.title, '⏰ 4 משחקים מתחילים בעוד 30 דקות');
+  assert.match(t.body, /ק1 - י1, ק2 - י2 ועוד 2/);
+});
+
+test('נוסח: משחק ביום אחר - עם היום בשבוע', () => {
+  const t = matchReminderText({ missing: [{ team1: 'א', team2: 'ב' }], deadline: T0 + 20 * H, now: new Date(T0) });
+  assert.match(t.body, /יום/);
+});
+
+test('ניסוח "בעוד"', () => {
+  assert.strictEqual(inTime(45 * 60 * 1000), 'בעוד 45 דקות');
+  assert.strictEqual(inTime(H), 'בעוד שעה');
+  assert.strictEqual(inTime(5 * H), 'בעוד 5 שעות');
+});
