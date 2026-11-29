@@ -68,6 +68,9 @@ const connectMongoDB = async () => {
 
     // McCannkey 🐒 - השחקן הממוחשב (services/mccannkey.js). אחרי ה-seed,
     // כדי שהעתקה מחדש בסביבת הניסוי לא תמחק אותו
+    // ליגות פרטיות: כל מה שקיים עובר ל"ליגה הראשית" (services/leagueMigration)
+    await require('./services/leagueMigration').runLeagueMigration().catch((e) => console.error('❌ [leagues] הסבה:', e.message));
+
     const mccannkey = require('./services/mccannkey');
     await mccannkey.ensureBot().catch((e) => console.error('❌ [mccannkey] ensureBot:', e.message));
     setTimeout(() => mccannkey.runMcCannkey().catch((e) => console.error('❌ [mccannkey]', e.message)), 30000);

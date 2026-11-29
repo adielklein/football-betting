@@ -6,6 +6,8 @@ const auditLogSchema = new mongoose.Schema({
   action: { type: String, required: true },
   details: { type: String },
   metadata: { type: mongoose.Schema.Types.Mixed },
+  // הליגה הפרטית (models/PrivateLeague.js)
+  privateLeagueId: { type: mongoose.Schema.Types.ObjectId, ref: 'PrivateLeague', default: null, index: true },
   createdAt: { type: Date, default: Date.now }
 });
 

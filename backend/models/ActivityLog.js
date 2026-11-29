@@ -14,6 +14,8 @@ const activityLogSchema = new mongoose.Schema({
   matchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Match' },
   weekId: { type: mongoose.Schema.Types.ObjectId, ref: 'Week' },
   meta: { type: mongoose.Schema.Types.Mixed },
+  // הליגה הפרטית (models/PrivateLeague.js)
+  privateLeagueId: { type: mongoose.Schema.Types.ObjectId, ref: 'PrivateLeague', default: null, index: true },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });

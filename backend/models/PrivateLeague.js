@@ -1,0 +1,29 @@
+const mongoose = require('mongoose');
+
+// ליגה פרטית: חבורה סגורה שמהמרת יחד. הכל מופרד לפיה - שבועות (ואיתם
+// משחקים, הימורים וניקוד), משתתפים חודשיים, הודעות ויומנים. מי חבר ובאיזה
+// תפקיד - models/Membership.js. שם המודל באנגלית PrivateLeague כדי לא
+// להתבלבל עם League, שהיא ליגת כדורגל (פרמייר ליג וכו').
+const privateLeagueSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, minlength: 2, maxlength: 40 },
+  // בלי תמונה: אימוג'י על רקע צבע
+  emoji: { type: String, default: '⚽', maxlength: 8 },
+  color: { type: String, default: '#1f8a4c', match: /^#[0-9A-Fa-f]{6}$/ },
+  // התמונה עצמה ב-LeagueImage (כדי שרשימת ליגות לא תסחב אותה). המספר
+  // משתנה בכל העלאה, ונכנס לכתובת - כך הדפדפן לא מציג תמונה ישנה מהמטמון
+  imageVersion: { type: Number, default: 0 },
+  // הליגה המקורית - כל מה שהיה במערכת לפני הליגות הפרטיות
+  isMain: { type: Boolean, default: false },
+  // McCannkey 🐒 מהמר בליגה ומופיע בטבלה שלה
+  mccannkey: { type: Boolean, default: false },
+  // הצטרפות בקישור הזמנה. קוד חדש מבטל את הקודם
+  inviteCode: { type: String, default: null },
+  inviteOpen: { type: Boolean, default: true },
+  active: { type: Boolean, default: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  createdAt: { type: Date, default: Date.now }
+});
+
+privateLeagueSchema.index({ inviteCode: 1 }, { unique: true, partialFilterExpression: { inviteCode: { $type: 'string' } } });
+
+module.exports = mongoose.model('PrivateLeague', privateLeagueSchema);

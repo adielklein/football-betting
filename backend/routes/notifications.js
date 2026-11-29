@@ -415,7 +415,7 @@ router.post('/send-to-all', requireAdmin, async (req, res) => {
     }
 
     // שמירה כהתראה in-app
-    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined });
+    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: await require('../services/leagueMigration').mainLeagueId() });
 
     const result = await sendNotificationToAll(title, body, data, imageUrl); // ✅ העברת imageUrl
 
@@ -445,7 +445,7 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
     }
 
     // שמירה כהתראה in-app
-    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined });
+    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: await require('../services/leagueMigration').mainLeagueId() });
 
     const result = await sendNotificationToUsers(userIds, title, body, data, imageUrl); // ✅ העברת imageUrl
 

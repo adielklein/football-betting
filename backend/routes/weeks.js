@@ -51,11 +51,14 @@ router.post('/', requireAdmin, async (req, res) => {
       return res.status(400).json({ message: 'Month is required' });
     }
     
+    const { mainLeagueId } = require('../services/leagueMigration');
     const week = new Week({ 
       name, 
       month: parseInt(month),
       season: season || '2026-27',
-      lockMode: 'match'
+      lockMode: 'match',
+      // בינתיים כל שבוע חדש בליגה הראשית. הבחירה בליגה תגיע עם מסכי הניהול
+      privateLeagueId: await mainLeagueId()
     });
     await week.save();
     
@@ -172,7 +175,8 @@ router.patch('/:id/activate', requireAdmin, async (req, res) => {
         await InAppNotification.create({
           title: notificationTitle || '🏆 שבוע חדש הופעל!',
           body: notificationBody || `${week.name} נפתח להימורים!`,
-          imageUrl: imageUrl || undefined
+          imageUrl: imageUrl || undefined,
+          privateLeagueId: week.privateLeagueId || null
         });
       } catch (e) {
         console.warn('שמירת התראה בתוך האפליקציה נכשלה:', e.message);

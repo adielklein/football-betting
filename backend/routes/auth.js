@@ -179,6 +179,15 @@ router.post('/users', requireAdmin, async (req, res) => {
       theme
     });
     await user.save();
+    // שחקן חדש - חבר בליגה הראשית (בחירת ליגה תגיע עם מסכי הניהול)
+    if (user.role === 'player') {
+      const { mainLeagueId } = require('../services/leagueMigration');
+      await require('../models/Membership').updateOne(
+        { userId: user._id, privateLeagueId: await mainLeagueId() },
+        { $setOnInsert: { role: 'player', active: true, joinedAt: new Date() } },
+        { upsert: true }
+      ).catch((e) => console.warn('⚠️ [leagues] חברות לשחקן חדש:', e.message));
+    }
     
     console.log('User created successfully:', user);
 
@@ -438,6 +447,7 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
     await require('../models/Bet').deleteMany({ userId: req.params.id });
     // Delete all user's scores
     await require('../models/Score').deleteMany({ userId: req.params.id });
+    await require('../models/Membership').deleteMany({ userId: req.params.id });
     
     console.log('User deleted successfully');
     res.json({ message: 'User deleted successfully' });

@@ -84,7 +84,8 @@ router.get('/week/:weekId', async (req, res) => {
 router.get('/usage', async (req, res) => {
   try {
     const { dbUsage, serverUsage } = require('../services/dbUsage');
-    res.json({ db: await dbUsage(), server: serverUsage(), now: new Date() });
+    const { leagueHealth } = require('../services/leagueMigration');
+    res.json({ db: await dbUsage(), server: serverUsage(), leagues: await leagueHealth().catch(() => null), now: new Date() });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

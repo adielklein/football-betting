@@ -30,9 +30,10 @@ router.get('/', async (req, res) => {
 router.post('/', requireAdmin, async (req, res) => {
   try {
     const { userId, month, season } = req.body;
+    const privateLeagueId = await require('../services/leagueMigration').mainLeagueId();
     await MonthExclusion.findOneAndUpdate(
-      { userId, month, season },
-      { userId, month, season, excludedAt: new Date() },
+      { userId, month, season, privateLeagueId },
+      { userId, month, season, privateLeagueId, excludedAt: new Date() },
       { upsert: true }
     );
     res.json({ message: 'User excluded' });
@@ -45,7 +46,8 @@ router.post('/', requireAdmin, async (req, res) => {
 router.delete('/', requireAdmin, async (req, res) => {
   try {
     const { userId, month, season } = req.body;
-    await MonthExclusion.findOneAndDelete({ userId, month, season });
+    const privateLeagueId = await require('../services/leagueMigration').mainLeagueId();
+    await MonthExclusion.findOneAndDelete({ userId, month, season, privateLeagueId });
     res.json({ message: 'User included' });
   } catch (error) {
     res.status(500).json({ message: error.message });

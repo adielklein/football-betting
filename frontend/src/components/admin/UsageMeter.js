@@ -7,7 +7,8 @@ const mb = (b) => (b == null ? '—' : b < 1024 * 1024 ? `${Math.max(1, Math.rou
 const NAMES = {
   bets: 'הימורים', matches: 'משחקים', users: 'משתמשים', weeks: 'שבועות', scores: 'ניקוד', apicaches: 'נתוני 365 שמורים',
   activitylogs: 'יומן פעילות', auditlogs: 'יומן פעולות', leagues: 'ליגות', monthexclusions: 'משתתפים חודשיים',
-  inappnotifications: 'הודעות באפליקציה'
+  inappnotifications: 'הודעות באפליקציה', privateleagues: 'ליגות פרטיות', memberships: 'חברויות בליגות',
+  leagueimages: 'תמונות ליגות', migrations: 'הסבות'
 };
 const awake = (s) => (s < 3600 ? `${Math.round(s / 60)} דק'` : `${Math.round(s / 3600)} שע'`);
 
@@ -36,7 +37,7 @@ export default function UsageMeter() {
   if (error) return <div style={card}><strong>📦 שימוש</strong><div style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad-fg, #b3261e)', marginTop: 4 }}>{error}</div></div>;
   if (!data) return <div style={card}><strong>📦 שימוש</strong><div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3, #888)', marginTop: 4 }}>טוען...</div></div>;
 
-  const { db, server } = data;
+  const { db, server, leagues: lg } = data;
   const memPct = Math.round((server.rssBytes / server.memoryLimitBytes) * 100);
   return (
     <div style={card}>
@@ -53,6 +54,16 @@ export default function UsageMeter() {
         {bar(memPct)}
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)' }}>ער ברצף כבר {awake(server.uptimeSeconds)}</div>
       </div>
+
+      {lg && (
+        <div style={{ marginTop: 12, fontSize: 'var(--fs-xs)', color: 'var(--text-2, #4b5563)', background: 'var(--surface-2, #f8f9fc)', borderRadius: 10, padding: '6px 8px' }}>
+          🏟️ ליגות פרטיות: {lg.leagues} · חברים {lg.memberships} מתוך {lg.players} שחקנים
+          {lg.weeksWithout || lg.exclusionsWithout
+            ? <b style={{ color: 'var(--bad-fg, #b3261e)' }}> · בלי ליגה: {lg.weeksWithout} שבועות, {lg.exclusionsWithout} החרגות</b>
+            : <span> · הכל משויך ✓</span>}
+          {!lg.migratedAt && <b style={{ color: 'var(--bad-fg, #b3261e)' }}> · ההסבה עוד לא רצה</b>}
+        </div>
+      )}
 
       <button type="button" onClick={() => setOpen((v) => !v)} style={{ marginTop: 10, border: 'none', background: 'none', color: 'var(--theme-primary-text, #2563eb)', fontWeight: 700, fontSize: 'var(--fs-sm)', cursor: 'pointer', padding: 0, fontFamily: 'inherit' }}>
         {open ? '▲ להסתיר פירוט' : '▼ מה תופס הכי הרבה'}

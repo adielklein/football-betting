@@ -56,6 +56,8 @@ const weekSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
   }],
+  // הליגה הפרטית (models/PrivateLeague.js)
+  privateLeagueId: { type: mongoose.Schema.Types.ObjectId, ref: 'PrivateLeague', default: null, index: true },
   createdAt: {
     type: Date,
     default: Date.now
