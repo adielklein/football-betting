@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { API_URL } from '../../config';
 import { toast } from '../../services/toast';
-import { LeagueBadge, InviteShare } from '../player/LeagueSheets';
+import { LeagueBadge, InviteShare, Sheet } from '../player/LeagueSheets';
+import { LeagueTab } from '../player/ManageView';
 
 // 🏟️ ליגות פרטיות - למנהל הראשי: כל הליגות (חברים, מנהלים, שבוע אחרון),
 // פתיחת ליגה, מינוי מנהל וצירוף שחקן, השהיה, ומי רשאי לפתוח ליגות.
@@ -106,6 +107,7 @@ function DeletionSettings() {
 
 function LeagueRow({ lg, users, reload }) {
   const [panel, setPanel] = useState(null); // 'appoint' | 'invite'
+  const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState('');
   const [role, setRole] = useState('manager');
   const deleted = !!lg.deletedAt;
@@ -153,6 +155,7 @@ function LeagueRow({ lg, users, reload }) {
       ) : (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+            <button type="button" style={action()} onClick={() => setEditing(true)}>✏️ עריכה</button>
             <button type="button" style={action(panel === 'appoint')} onClick={() => toggle('appoint')} aria-expanded={panel === 'appoint'}>👤 מינוי מנהל / צירוף</button>
             {!lg.isMain && <button type="button" style={action(panel === 'invite')} onClick={() => toggle('invite')} aria-expanded={panel === 'invite'}>🔗 הזמנה</button>}
             {!lg.isMain && <button type="button" style={action()} onClick={() => call(`/private-leagues/${lg._id}`, 'PATCH', { active: !lg.active }, lg.active ? 'הליגה הושהתה' : 'הליגה פעילה שוב')}>{lg.active ? '⏸️ השהיה' : '▶️ הפעלה'}</button>}
@@ -175,6 +178,11 @@ function LeagueRow({ lg, users, reload }) {
             </div>
           )}
           {panel === 'invite' && <InviteShare league={lg} />}
+          {editing && (
+            <Sheet title={`✏️ ${lg.name}`} sub="שם, תמונה, הזמנה ו-McCannkey" onClose={() => { setEditing(false); reload(); }}>
+              <div style={{ marginTop: '0.6rem' }}><LeagueTab league={lg} hideDelete /></div>
+            </Sheet>
+          )}
         </>
       )}
     </div>

@@ -195,7 +195,8 @@ async function sendNotification(subscription, payload, errorSink = null) {
 /**
  * 🔧 שליחת התראה לכל המשתמשים - תומך בשני המבנים + תמונות ✅
  */
-async function sendNotificationToAll(title, body, data = {}, imageUrl = null) {
+// onlyUserIds: רק המשתמשים האלה (חברי ליגה פרטית). בלי - כל המשתמשים
+async function sendNotificationToAll(title, body, data = {}, imageUrl = null, onlyUserIds = null) {
   try {
     console.log('📢 [PUSH] ========================================');
     console.log('📢 [PUSH] sendNotificationToAll');
@@ -217,6 +218,7 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null) {
     }
     
     const users = await User.find({
+      ...(onlyUserIds ? { _id: { $in: onlyUserIds } } : {}),
       'pushSettings.enabled': true,
       $or: [
         { 'pushSettings.subscriptions.0': { $exists: true } },

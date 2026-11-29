@@ -414,13 +414,20 @@ router.get('/admin', requireAdmin, async (req, res) => {
 
     const MonthExclusion = require('../models/MonthExclusion');
 
+    // הליגה שנבחרה בפאנל ("עובדים על"), או כל המערכת
+    const { leagueFilter, memberIds } = require('../services/leagueScope');
+    const lf = leagueFilter(req);
+    const scoped = !req.league?.all;
+    const lgWeekIds = scoped ? await Week.find(lf).distinct('_id') : null;
+    const inWeeks = scoped ? { weekId: { $in: lgWeekIds } } : {};
+    const usersQ = scoped ? { $or: [{ _id: { $in: await memberIds(req.league.id) } }, { role: 'admin' }] } : {};
     const [allUsers, allWeeks, allMatches, allBets, allScores, allExclusions] = await Promise.all([
-      User.find({}).lean(),
-      Week.find({}).sort({ createdAt: 1 }).lean(),
-      Match.find({}).lean(),
-      Bet.find({}).populate('matchId').populate('weekId').lean(),
-      Score.find({}).populate('weekId').populate('userId').lean(),
-      MonthExclusion.find({}, 'userId month season').lean(),
+      User.find(usersQ).lean(),
+      Week.find(lf).sort({ createdAt: 1 }).lean(),
+      Match.find(inWeeks).lean(),
+      Bet.find(inWeeks).populate('matchId').populate('weekId').lean(),
+      Score.find(inWeeks).populate('weekId').populate('userId').lean(),
+      MonthExclusion.find(lf, 'userId month season').lean(),
     ]);
 
     const players = allUsers.filter(u => u.role !== 'admin');

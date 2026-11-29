@@ -414,10 +414,16 @@ router.post('/send-to-all', requireAdmin, async (req, res) => {
       console.log('🖼️ With image');
     }
 
-    // שמירה כהתראה in-app
-    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: await require('../services/leagueMigration').mainLeagueId() });
+    // ליגות פרטיות: לליגה שנבחרה בפאנל ("עובדים על"), או לכל הליגות -
+    // כשלא נבחרה ליגה, או כשביקשו במפורש allLeagues
+    const leagueId = !req.body.allLeagues && !req.league?.all ? req.league?.id : null;
+    const members = leagueId ? await require('../services/leagueScope').memberIds(leagueId) : null;
 
-    const result = await sendNotificationToAll(title, body, data, imageUrl); // ✅ העברת imageUrl
+    // שמירה כהתראה in-app (בלי ליגה = מופיעה בכל הליגות)
+    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: leagueId || null });
+
+    const result = await sendNotificationToAll(title, body, data, imageUrl, members);
+    result.scope = leagueId ? 'league' : 'all';
 
     res.json(result);
   } catch (error) {
@@ -444,8 +450,8 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
       console.log('🖼️ With image');
     }
 
-    // שמירה כהתראה in-app
-    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: await require('../services/leagueMigration').mainLeagueId() });
+    // ההודעה בתוך האפליקציה - בליגה שנבחרה בפאנל (אחרת בכל הליגות)
+    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: req.league?.all ? null : req.league?.id || null });
 
     const result = await sendNotificationToUsers(userIds, title, body, data, imageUrl); // ✅ העברת imageUrl
 

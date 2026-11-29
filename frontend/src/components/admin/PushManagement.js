@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getLeague } from '../../services/leagueStore';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
 
@@ -141,18 +142,28 @@ function PushManagement() {
     setSelectedUsers(prev => prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]);
   };
 
+  // ליגות פרטיות: למי ההודעה - לליגה שנבחרה ב"עובדים על", או לכל הליגות
+  const [league, setLeagueInfo] = useState(null);
+  const [allLeagues, setAllLeagues] = useState(false);
+  useEffect(() => {
+    const id = getLeague();
+    if (!id) return;
+    fetch(`${API_URL}/private-leagues`).then((r) => (r.ok ? r.json() : [])).then((l) => setLeagueInfo((Array.isArray(l) ? l : []).find((x) => String(x._id) === String(id)) || null)).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const targetName = league && !allLeagues ? `חברי "${league.name}"` : 'כל המשתמשים בכל הליגות';
+
   const sendToAll = async () => {
     if (!notificationForm.title || !notificationForm.body) { toast.warning('נא למלא כותרת ותוכן'); return; }
-    if (!window.confirm('שלח התראה לכל המשתמשים?')) return;
+    if (!window.confirm(`לשלוח התראה ל${targetName}?`)) return;
     setLoading(true);
     try {
       const response = await fetch(`${API_URL}/notifications/send-to-all`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: notificationForm.title, body: notificationForm.body, imageUrl: notificationImage || undefined, data: { type: 'admin_message' } })
+        body: JSON.stringify({ title: notificationForm.title, body: notificationForm.body, imageUrl: notificationImage || undefined, data: { type: 'admin_message' }, allLeagues: !league || allLeagues })
       });
       if (!response.ok) throw new Error('Failed');
       const result = await response.json();
-      let msg = `התראה נשלחה ל-${result.users} משתמשים`;
+      let msg = `התראה נשלחה ל-${result.users} משתמשים${result.scope === 'league' && league ? ` ב"${league.name}"` : ''}`;
       if (result.usersFailed > 0) msg += `\nנכשלה ל-${result.usersFailed} משתמשים`;
       toast.info(msg);
       setNotificationForm({ title: '', body: '' });
@@ -364,6 +375,18 @@ function PushManagement() {
           <h3 style={{ fontSize: 'var(--fs-sm)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>
             📢 שלח התראה לכולם
           </h3>
+          {/* למי: לליגה שנבחרה, או לכל הליגות */}
+          {league && (
+            <div style={{ display: 'flex', gap: 6, marginBottom: '0.6rem' }}>
+              {[[false, `רק ל"${league.emoji || ''} ${league.name}"`], [true, '🌐 לכל הליגות']].map(([v, label]) => (
+                <button key={String(v)} type="button" onClick={() => setAllLeagues(v)} aria-pressed={allLeagues === v} style={{
+                  flex: 1, padding: '0.5rem', borderRadius: 10, fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit',
+                  border: allLeagues === v ? '2px solid var(--theme-primary, #a50044)' : '1.5px solid var(--border, #e5e7eb)',
+                  background: allLeagues === v ? 'var(--surface-2, #f8f9fc)' : 'var(--surface, #fff)', color: 'var(--text, #23272f)'
+                }}>{label}</button>
+              ))}
+            </div>
+          )}
           {notificationFormFields}
           <button onClick={sendToAll}
             disabled={loading || !notificationForm.title || !notificationForm.body}
@@ -375,7 +398,7 @@ function PushManagement() {
               boxShadow: loading ? 'none' : '0 2px 8px rgba(40,167,69,0.3)',
               WebkitAppearance: 'none', touchAction: 'manipulation'
             }}>
-            {loading ? '⏳ שולח...' : '📢 שלח לכל המשתמשים'}
+            {loading ? '⏳ שולח...' : `📢 לשלוח ל${targetName}`}
           </button>
         </div>
       )}
