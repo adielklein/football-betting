@@ -71,6 +71,9 @@ const connectMongoDB = async () => {
     const mccannkey = require('./services/mccannkey');
     await mccannkey.ensureBot().catch((e) => console.error('❌ [mccannkey] ensureBot:', e.message));
     setTimeout(() => mccannkey.runMcCannkey().catch((e) => console.error('❌ [mccannkey]', e.message)), 30000);
+
+    // נתוני 365 שנשמרו במסד לפני שהיה להם תאריך מחיקה (services/persistedCache)
+    require('./services/persistedCache').backfillExpiry();
     
   } catch (error) {
     console.error('❌ MongoDB connection error:', error.message);

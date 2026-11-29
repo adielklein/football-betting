@@ -11,6 +11,10 @@
 // תקלה ב-365) - מוגש בלי לשמור, והצופה הבא ינסה שוב.
 const mongoose = require('mongoose');
 
+// כמה זמן רשומה נשארת במסד אחרי השמירה האחרונה. משחק שנגמר לא מתעדכן
+// יותר, ולכן נמחק 30 יום אחרי שנגמר; משחק עתידי מתרענן ונשמר מחדש
+const KEEP_MS = 30 * 24 * 3600 * 1000;
+
 let Model = null;
 const model = () => {
   if (Model) return Model;
@@ -19,7 +23,10 @@ const model = () => {
     // JSON כמחרוזת: מפתחות כמו שמות קבוצות או מזהים יכולים להכיל נקודות,
     // ש-Mongo לא מקבל כשמות שדות
     json: { type: String, required: true },
-    savedAt: { type: Date, required: true }
+    savedAt: { type: Date, required: true },
+    // נמחק לבד (אינדקס TTL של Mongo) כשמגיע הזמן - כדי שהמסד לא יתמלא
+    // בנתונים של משחקים ישנים. מי שיפתח שוב משחק כזה פשוט יחכה לשליפה
+    expireAt: { type: Date, index: { expireAfterSeconds: 0 } }
   }));
   return Model;
 };
@@ -39,7 +46,7 @@ const mongoStore = {
   async save(key, value, savedAt) {
     if (mongoose.connection.readyState !== 1) return;
     try {
-      await model().updateOne({ key }, { $set: { json: JSON.stringify(value), savedAt: new Date(savedAt) } }, { upsert: true });
+      await model().updateOne({ key }, { $set: { json: JSON.stringify(value), savedAt: new Date(savedAt), expireAt: new Date(savedAt + KEEP_MS) } }, { upsert: true });
     } catch (err) {
       console.warn(`⚠️ [cache] שמירה במסד נכשלה (${key}):`, err.message);
     }
@@ -86,4 +93,20 @@ const createPersistedCache = ({ store = mongoStore, now = () => Date.now() } = {
   };
 };
 
-module.exports = { createPersistedCache };
+// רשומות שנשמרו לפני שהיה תאריך מחיקה - מקבלות אחד (30 יום מהשמירה).
+// בלי זה משחקים שנגמרו לפני השינוי היו נשארים במסד לתמיד. רץ פעם אחת
+// בעליית השרת, ומדלג על מה שכבר מסודר
+const backfillExpiry = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    const r = await model().updateMany(
+      { expireAt: { $exists: false } },
+      [{ $set: { expireAt: { $add: ['$savedAt', KEEP_MS] } } }]
+    );
+    if (r.modifiedCount) console.log(`🧹 [cache] ${r.modifiedCount} רשומות 365 ישנות קיבלו תאריך מחיקה`);
+  } catch (err) {
+    console.warn('⚠️ [cache] השלמת תאריכי מחיקה נכשלה:', err.message);
+  }
+};
+
+module.exports = { createPersistedCache, backfillExpiry, KEEP_MS };

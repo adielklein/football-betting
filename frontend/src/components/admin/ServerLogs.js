@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from '../../services/toast';
 import ScoreAudit from './ScoreAudit';
+import UsageMeter from './UsageMeter';
 import { API_URL as API_BASE } from '../../config';
 
 const API_URL = API_BASE;
@@ -168,6 +169,7 @@ function ServerLogs() {
   return (
     <div>
       <h2>לוגים</h2>
+      <UsageMeter />
 
       <ScoreAudit />
 

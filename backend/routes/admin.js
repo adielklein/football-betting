@@ -80,4 +80,14 @@ router.get('/week/:weekId', async (req, res) => {
   }
 });
 
+// 📦 שימוש במסד ובשרת מול התקרות של המסלול החינמי (services/dbUsage.js)
+router.get('/usage', async (req, res) => {
+  try {
+    const { dbUsage, serverUsage } = require('../services/dbUsage');
+    res.json({ db: await dbUsage(), server: serverUsage(), now: new Date() });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;
