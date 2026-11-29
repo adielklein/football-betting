@@ -428,6 +428,43 @@ const weekLeagueOf = async (weekId) => {
   return id;
 };
 
+// התראה אישית למי שהפעיל "דרמה בדקה ה-90": הגול הפך את ההימור שלו (הצלה או
+// שבר). נתפסת פעם אחת למשחק ולאירוע, ופעם אחת למשתמש בסבב (גם בכמה ליגות)
+const notifyLateDrama = async (match, prev, event, key, sentInThisPoll) => {
+  const { dramaFor, dramaText } = require('./services/lateDrama');
+  const Bet = require('./models/Bet');
+  const User = require('./models/User');
+  const before = { team1Goals: prev?.team1Goals, team2Goals: prev?.team2Goals };
+  const after = { team1Goals: event.team1Goals, team2Goals: event.team2Goals };
+  if (before.team1Goals == null || before.team2Goals == null) return;
+  const bets = await Bet.find({ matchId: match._id }, 'userId prediction').lean();
+  if (!bets.length) return;
+  const wanting = new Set((await User.find(
+    { _id: { $in: bets.map((b) => b.userId) }, 'pushSettings.enabled': true, 'pushSettings.lateDramaAlerts': true }, '_id'
+  ).lean()).map((u) => String(u._id)));
+  const todo = bets
+    .filter((b) => wanting.has(String(b.userId)) && !sentInThisPoll.has(`late|${match.externalId}|${key}|${b.userId}`))
+    .map((b) => ({ b, d: dramaFor(b.prediction, before, after) }))
+    .filter((x) => x.d);
+  if (!todo.length) return;
+  const claim = await Match.updateOne({ _id: match._id, notifiedEvents: { $ne: `late:${key}` } }, { $addToSet: { notifiedEvents: `late:${key}` } });
+  if (claim.modifiedCount === 0) return;
+  const { sendNotificationToUsers } = require('./services/pushNotifications');
+  let n = 0;
+  for (const { b, d } of todo) {
+    sentInThisPoll.add(`late|${match.externalId}|${key}|${b.userId}`);
+    const t = dramaText(d, match, after, n);
+    await sendNotificationToUsers([b.userId], t.title, t.body, {
+      type: d.kind === 'win' ? 'late_win' : 'late_loss',
+      matchId: String(match._id),
+      url: `/#/allbets?week=${match.weekId}&match=${match._id}`,
+      dedupeKey: `late:${match._id}:${key}`
+    });
+    n++;
+  }
+  console.log(`🎭 [LIVE] דקה 90: ${match.team1} - ${match.team2} → ${n} התראות`);
+};
+
 const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
   const User = require('./models/User');
   const { sendNotificationToUsers } = require('./services/pushNotifications');
@@ -511,6 +548,12 @@ const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
       // כבר ידוע כמה נקודות כל אחד הרוויח ומי קלע בול. שליחה גם כאן הייתה
       // מייצרת התראה כפולה, ובלי הניקוד
       if (event.type === 'end') continue;
+
+      // דרמה בדקה ה-90: גול מאוחר ששינה את מצב ההימור (services/lateDrama)
+      if (event.type === 'goal' && require('./services/lateDrama').isLate(live.minute)) {
+        await notifyLateDrama(match, prev, event, eventKey(event), sentInThisPoll)
+          .catch((e) => console.warn('🎭 [LIVE] התראת דקה 90 נכשלה:', e.message));
+      }
 
       const setting = SETTING_BY_EVENT[event.type];
       if (!setting) continue;

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../../config';
-import GoliSprite from '../GoliSprite';
 import { leagueImageUrl, switchLeague, inviteLink, clearPendingJoin } from '../../services/leagueStore';
+import { resizeImage } from '../../services/imageResize';
 
 // ליגות פרטיות אצל השחקן: הסמל של ליגה, בורר הליגות, הצטרפות בקוד ופתיחת
 // ליגה. הכל בחלונות מלמטה, באותו עיצוב של שאר האפליקציה.
@@ -175,9 +175,25 @@ export function CreateLeagueSheet({ onClose }) {
     return (
       <Sheet title="🎉 הליגה נפתחה!" sub="עכשיו מזמינים את החברים" onClose={() => switchLeague(created._id)}>
         <div style={{ textAlign: 'center', marginTop: '0.6rem' }}>
-          <GoliSprite mood="celebrate" size={84} talk={false} />
-          <div style={{ fontWeight: 900, fontSize: 'var(--fs-lg, 1.2rem)' }}>{created.name}</div>
+          <LeagueBadge league={created} size={84} />
+          <div style={{ fontWeight: 900, fontSize: 'var(--fs-lg, 1.2rem)', marginTop: 6 }}>{created.name}</div>
+          {/* תמונה לליגה - אפשר עכשיו, ואפשר גם אחר כך מ"ניהול" */}
+          <label style={{ ...ghostBtn, display: 'inline-block', width: 'auto', padding: '0.5rem 1rem', cursor: 'pointer' }}>
+            📷 {created.imageVersion ? 'החלפת תמונה' : 'להוסיף תמונה לליגה'}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file) return;
+              try {
+                const dataUrl = await resizeImage(file);
+                const r = await fetch(`${API_URL}/private-leagues/${created._id}/image`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl }) });
+                const j = await r.json();
+                if (!r.ok) throw new Error(j.message || 'ההעלאה נכשלה');
+                setCreated((c) => ({ ...c, ...j }));
+              } catch (err) { setError(err.message); }
+            }} />
+          </label>
         </div>
+        {error && <div role="alert" style={errStyle}>{error}</div>}
         <InviteShare league={created} />
         <button type="button" style={ghostBtn} onClick={() => switchLeague(created._id)}>למעבר לליגה ←</button>
       </Sheet>

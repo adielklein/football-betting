@@ -107,7 +107,8 @@ router.get('/admin/overview', requireAdmin, async (req, res) => {
           goalAlerts: !!ps.goalAlerts,
           redCardAlerts: !!ps.redCardAlerts,
           matchStartAlerts: !!ps.matchStartAlerts,
-          matchEndAlerts: !!ps.matchEndAlerts
+          matchEndAlerts: !!ps.matchEndAlerts,
+          lateDramaAlerts: !!ps.lateDramaAlerts
         },
         devices: subs.map(describeSubscription)
       };
@@ -347,7 +348,8 @@ router.get('/settings/:userId', requireSelfOrAdmin((req) => req.params.userId), 
       goalAlerts: !!ps.goalAlerts,
       redCardAlerts: !!ps.redCardAlerts,
       matchStartAlerts: !!ps.matchStartAlerts,
-      matchEndAlerts: !!ps.matchEndAlerts
+      matchEndAlerts: !!ps.matchEndAlerts,
+      lateDramaAlerts: !!ps.lateDramaAlerts
     });
   } catch (error) {
     console.error('Error loading settings:', error);
@@ -372,7 +374,7 @@ router.patch('/settings', requireSelfOrAdmin((req) => req.body?.userId), async (
 
     // התראות אירועים במשחק חי. נשמרות רק כשנשלחו במפורש, כך שעדכון חלקי
     // של הגדרה אחרת לא מכבה אותן בטעות
-    for (const key of ['goalAlerts', 'redCardAlerts', 'matchStartAlerts', 'matchEndAlerts']) {
+    for (const key of ['goalAlerts', 'redCardAlerts', 'matchStartAlerts', 'matchEndAlerts', 'lateDramaAlerts']) {
       if (req.body[key] !== undefined) {
         updateFields[`pushSettings.${key}`] = !!req.body[key];
       }

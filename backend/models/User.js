@@ -110,6 +110,11 @@ const userSchema = new mongoose.Schema({
       default: false
     }
   },
+    // דרמה בדקה ה-90: גול מאוחר שהציל או שבר את ההימור (services/lateDrama)
+    lateDramaAlerts: {
+      type: Boolean,
+      default: false
+    },
   createdAt: {
     type: Date,
     default: Date.now

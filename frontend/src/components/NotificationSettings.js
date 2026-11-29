@@ -47,7 +47,8 @@ const MATCH_EVENT_ALERTS = [
   { key: 'goalAlerts', label: '⚽ שערים', hint: 'כל שער במשחקי השבוע, וגם שער שבוטל' },
   { key: 'redCardAlerts', label: '🟥 כרטיסים אדומים', hint: 'התראה על הרחקה' },
   { key: 'matchStartAlerts', label: '🏁 תחילת משחק', hint: 'שריקת פתיחה' },
-  { key: 'matchEndAlerts', label: '🔚 סיום משחק', hint: 'שריקת סיום והתוצאה' }
+  { key: 'matchEndAlerts', label: '🔚 סיום משחק', hint: 'שריקת סיום והתוצאה' },
+  { key: 'lateDramaAlerts', label: '🎭 דרמה בדקה ה-90', hint: 'גול מאוחר שהציל את ההימור שלך - או שבר אותו 😅' }
 ];
 
 function NotificationSettings({ user, embedded = false }) {
@@ -58,7 +59,7 @@ function NotificationSettings({ user, embedded = false }) {
   // ברירת המחדל כאן זהה לזו שבמסד: כבוי. כך משתמש שטרם בחר לא רואה מתג
   // דלוק שמבטיח התראות שלא יגיעו
   const [eventAlerts, setEventAlerts] = useState({
-    goalAlerts: false, redCardAlerts: false, matchStartAlerts: false, matchEndAlerts: false
+    goalAlerts: false, redCardAlerts: false, matchStartAlerts: false, matchEndAlerts: false, lateDramaAlerts: false
   });
   const [loading, setLoading] = useState(false);
   const [showSettings, setShowSettings] = useState(embedded);
@@ -100,7 +101,8 @@ function NotificationSettings({ user, embedded = false }) {
             goalAlerts: !!saved.goalAlerts,
             redCardAlerts: !!saved.redCardAlerts,
             matchStartAlerts: !!saved.matchStartAlerts,
-            matchEndAlerts: !!saved.matchEndAlerts
+            matchEndAlerts: !!saved.matchEndAlerts,
+            lateDramaAlerts: !!saved.lateDramaAlerts
           });
         }
       }

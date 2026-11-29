@@ -62,7 +62,7 @@ const logActivity = async ({ user, action, details, matchId, weekId, meta, merge
 // שינויים בהגדרות ההתראות, בעברית - רק מה שבאמת השתנה
 const PUSH_LABELS = {
   soundEnabled: 'צליל', exactScoreAlerts: 'התראת בול', goalAlerts: 'גולים', redCardAlerts: 'כרטיס אדום',
-  matchStartAlerts: 'פתיחת משחק', matchEndAlerts: 'סיום משחק'
+  matchStartAlerts: 'פתיחת משחק', matchEndAlerts: 'סיום משחק', lateDramaAlerts: 'דרמה בדקה ה-90'
 };
 const pushSettingsDiff = (before = {}, body = {}) => {
   const out = [];

@@ -193,6 +193,7 @@ router.get('/users', async (req, res) => {
         redCardAlerts: !!ps?.redCardAlerts,
         matchStartAlerts: !!ps?.matchStartAlerts,
         matchEndAlerts: !!ps?.matchEndAlerts,
+        lateDramaAlerts: !!ps?.lateDramaAlerts,
         deviceCount: subs.length,
         // כמה מהמכשירים הם של אפל. מסך שליחת ההתראות משתמש בזה כדי
         // להזהיר שהתמונה לא תוצג להם - WebKit לא מממש את image.

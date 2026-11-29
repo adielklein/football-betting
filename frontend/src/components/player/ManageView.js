@@ -8,6 +8,7 @@ import { toast } from '../../services/toast';
 import { LeagueBadge, InviteShare, primaryBtn, inputStyle, Sheet } from './LeagueSheets';
 import { setLeague } from '../../services/leagueStore';
 import StoryViewer from './StoryViewer';
+import { resizeImage } from '../../services/imageResize';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
 // שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
@@ -455,24 +456,6 @@ function MembersTab({ league }) {
 }
 
 // ── לשונית ליגה ────────────────────────────────────────────────────
-// התמונה מוקטנת בטלפון ל-256×256 (חיתוך למרכז) לפני ההעלאה
-const resizeImage = (file) => new Promise((resolve, reject) => {
-  const img = new Image();
-  img.onload = () => {
-    const S = 256;
-    const c = document.createElement('canvas');
-    c.width = S; c.height = S;
-    const side = Math.min(img.width, img.height);
-    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
-    let url = c.toDataURL('image/webp', 0.82);
-    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.82);
-    resolve(url);
-    URL.revokeObjectURL(img.src);
-  };
-  img.onerror = reject;
-  img.src = URL.createObjectURL(file);
-});
-
 export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
   const [lg, setLg] = useState(null);
   const [name, setName] = useState(initial.name);
@@ -497,6 +480,12 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
           <span style={{ position: 'absolute', bottom: 0, left: 0, background: 'var(--surface, #fff)', borderRadius: '50%', width: 30, height: 30, display: 'grid', placeItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>📷</span>
           <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => upload(e.target.files && e.target.files[0])} />
         </label>
+        <div>
+          <label style={{ ...soft, display: 'inline-block', marginTop: 8, cursor: 'pointer' }}>
+            📷 {lg.imageVersion > 0 ? 'החלפת תמונה' : 'העלאת תמונה לליגה'}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => upload(e.target.files && e.target.files[0])} />
+          </label>
+        </div>
         {lg.imageVersion > 0 && (
           <div><button type="button" style={{ ...soft, marginTop: 6, padding: '0.3rem 0.7rem', fontSize: 'var(--fs-xs)' }} onClick={async () => { try { const x = await send(`/private-leagues/${initial._id}/image`, 'DELETE'); setLg((p) => ({ ...p, ...x })); onChanged && onChanged(x); } catch (e) { toast.error(e.message); } }}>להסיר תמונה</button></div>
         )}
