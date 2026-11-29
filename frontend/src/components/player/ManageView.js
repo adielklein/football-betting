@@ -5,7 +5,8 @@ import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import TeamLogo from '../TeamLogo';
 import GoliSprite from '../GoliSprite';
 import { toast } from '../../services/toast';
-import { LeagueBadge, InviteShare, primaryBtn, inputStyle } from './LeagueSheets';
+import { LeagueBadge, InviteShare, primaryBtn, inputStyle, Sheet } from './LeagueSheets';
+import { setLeague } from '../../services/leagueStore';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
 // שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
@@ -406,7 +407,49 @@ function LeagueTab({ league: initial, onChanged }) {
       <div style={card}>
         <Toggle on={lg.mccannkey} onChange={(v) => patch({ mccannkey: v }, v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה')} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקה, ומופיע בטבלה בלי מקום" />
       </div>
+
+      {!lg.isMain && <DeleteLeague league={lg} />}
     </div>
+  );
+}
+
+// מחיקת הליגה: אזהרה, ואז הקלדת שם הליגה לאישור. מחיקה רכה - הליגה נעלמת
+// לכולם, והמנהל הראשי יכול לשחזר אותה בתקופת החסד
+function DeleteLeague({ league }) {
+  const [step, setStep] = useState(0);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const del = async () => {
+    setBusy(true);
+    try {
+      await send(`/private-leagues/${league._id}`, 'DELETE', { confirmName: typed });
+      setLeague(null);
+      window.location.reload();
+    } catch (e) { toast.error(e.message); setBusy(false); }
+  };
+  return (
+    <>
+      <button type="button" onClick={() => setStep(1)} style={{ ...soft, width: '100%', color: 'var(--bad-fg, #b3261e)', borderColor: 'var(--bad-fg, #f3b4b0)', marginBottom: '1rem' }}>🗑️ מחיקת הליגה</button>
+      {step > 0 && (
+        <Sheet title="🗑️ למחוק את הליגה?" onClose={() => { setStep(0); setTyped(''); }}>
+          <div style={{ textAlign: 'center', margin: '0.6rem 0' }}><GoliSprite mood="sad" size={70} talk={false} /></div>
+          <div style={{ fontSize: 'var(--fs-sm)', lineHeight: 1.6 }}>
+            הליגה <b>"{league.name}"</b> תיעלם מיד לכל החברים - השבועות, ההימורים, הטבלאות והסטטיסטיקה שלה.
+            <br />אם זו טעות, אפשר לבקש מהמנהל הראשי לשחזר אותה בתקופה הקרובה.
+          </div>
+          {step === 1 && <button type="button" style={{ ...primaryBtn, background: '#b3261e' }} onClick={() => setStep(2)}>כן, אני רוצה למחוק</button>}
+          {step === 2 && (
+            <>
+              <label style={{ display: 'block', fontSize: 'var(--fs-sm)', fontWeight: 700, marginTop: '0.8rem' }}>
+                לאישור, מקלידים את שם הליגה: <b>{league.name}</b>
+                <input value={typed} onChange={(e) => setTyped(e.target.value)} style={{ ...inputStyle, marginTop: 6 }} aria-label="שם הליגה לאישור" />
+              </label>
+              <button type="button" style={{ ...primaryBtn, background: '#b3261e' }} disabled={busy || typed.trim() !== league.name} onClick={del}>{busy ? 'רגע...' : '🗑️ למחוק את הליגה'}</button>
+            </>
+          )}
+        </Sheet>
+      )}
+    </>
   );
 }
 

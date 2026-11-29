@@ -22,7 +22,7 @@ export default function AdminLeaguePicker() {
         ליגה:
         <select value={sel ? sel._id : ''} onChange={(e) => change(e.target.value)} style={{ flex: 1, padding: '0.4rem 0.5rem', borderRadius: 10, border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontFamily: 'inherit', fontSize: 'var(--fs-sm)' }}>
           <option value="">🌐 כל הליגות</option>
-          {leagues.map((l) => <option key={l._id} value={l._id}>{l.emoji} {l.name}{l.active ? '' : ' (מושהית)'}</option>)}
+          {leagues.map((l) => <option key={l._id} value={l._id}>{l.emoji} {l.name}{l.deletedAt ? ' (נמחקה)' : l.active ? '' : ' (מושהית)'}</option>)}
         </select>
       </label>
     </div>

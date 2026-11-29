@@ -6,7 +6,10 @@
 //         'all'      - כל שחקן
 //   והמגבלות ששומרות על המסלול החינמי
 const DEFAULTS = {
-  leagueCreation: { mode: 'off', maxPerCreator: 2, maxMembers: 40, maxLeagues: 15, idleDays: 60 }
+  leagueCreation: { mode: 'off', maxPerCreator: 2, maxMembers: 40, maxLeagues: 15, idleDays: 60 },
+  // מחיקת ליגה: כמה ימים היא נשמרת לשחזור, והאם מחיקה סופית רק באישור
+  // המנהל הראשי (אז היא לא נמחקת לבד אף פעם)
+  leagueDeletion: { graceDays: 30, requireApproval: false }
 };
 const TTL_MS = 30 * 1000;
 const cache = new Map();
@@ -41,6 +44,15 @@ const sanitizeLeagueCreation = (v = {}) => {
   };
 };
 
+const sanitizeLeagueDeletion = (v = {}) => {
+  const d = DEFAULTS.leagueDeletion;
+  const n = Math.round(Number(v.graceDays));
+  return {
+    graceDays: Number.isFinite(n) ? Math.min(365, Math.max(1, n)) : d.graceDays,
+    requireApproval: v.requireApproval === undefined ? d.requireApproval : !!v.requireApproval
+  };
+};
+
 const setSetting = async (key, value) => {
   const AppSetting = require('../models/AppSetting');
   await AppSetting.updateOne({ key }, { $set: { value, updatedAt: new Date() } }, { upsert: true });
@@ -60,4 +72,4 @@ const canCreateLeague = ({ user, settings, ownedCount, totalLeagues }) => {
   return { ok: true };
 };
 
-module.exports = { getSetting, setSetting, sanitizeLeagueCreation, canCreateLeague, DEFAULTS };
+module.exports = { getSetting, setSetting, sanitizeLeagueCreation, sanitizeLeagueDeletion, canCreateLeague, DEFAULTS };

@@ -76,12 +76,54 @@ function CreationSettings({ users }) {
   );
 }
 
+function DeletionSettings() {
+  const [s, setS] = useState(null);
+  useEffect(() => { fetch(`${API_URL}/private-leagues/settings/deletion`).then(json).then(setS).catch(() => {}); }, []);
+  if (!s) return null;
+  const save = async (patch) => {
+    try { setS(await send('/private-leagues/settings/deletion', 'PATCH', patch)); toast.success('נשמר'); } catch (e) { toast.error(e.message); }
+  };
+  return (
+    <div style={card}>
+      <strong style={{ fontSize: 'var(--fs-md)' }}>🗑️ מחיקת ליגות</strong>
+      <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)', margin: '2px 0 8px' }}>ליגה שנמחקה נעלמת מיד לכולם, ונשמרת לשחזור לפני מחיקה סופית</div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.4rem 0', cursor: 'pointer' }}>
+        <span style={{ flex: 1 }}>
+          <b style={{ fontSize: 'var(--fs-sm)' }}>מחיקה סופית רק באישור שלי</b>
+          <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)' }}>ליגה שנמחקה לא תימחק סופית אף פעם בלי שתאשר כאן</span>
+        </span>
+        <input type="checkbox" checked={!!s.requireApproval} onChange={(e) => save({ requireApproval: e.target.checked })} style={{ width: 22, height: 22 }} />
+      </label>
+      {!s.requireApproval && (
+        <label style={{ fontSize: 'var(--fs-xs)', fontWeight: 700 }}>
+          תקופת חסד (ימים)
+          <input type="number" min={1} max={365} defaultValue={s.graceDays} onBlur={(e) => Number(e.target.value) !== s.graceDays && save({ graceDays: Number(e.target.value) })} style={{ ...input, width: '100%', marginTop: 3 }} />
+        </label>
+      )}
+    </div>
+  );
+}
+
 function LeagueRow({ lg, users, reload }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState('');
   const [role, setRole] = useState('manager');
   const add = async () => {
     try { await send(`/private-leagues/${lg._id}/members/${pick}`, 'PUT', { role }); toast.success(role === 'manager' ? 'מונה מנהל' : 'צורף לליגה'); setPick(''); reload(); } catch (e) { toast.error(e.message); }
+  };
+  const deleted = !!lg.deletedAt;
+  const call = async (url, method, body, ok) => {
+    try { await send(url, method, body); if (ok) toast.success(ok); reload(); } catch (e) { toast.error(e.message); }
+  };
+  const purgeNow = () => {
+    const typed = window.prompt(`מחיקה סופית - בלי דרך חזרה. לאישור מקלידים את שם הליגה: ${lg.name}`);
+    if (typed === null) return;
+    call(`/private-leagues/${lg._id}/purge`, 'DELETE', { confirmName: typed }, 'הליגה נמחקה סופית');
+  };
+  const softDelete = () => {
+    const typed = window.prompt(`למחוק את "${lg.name}"? היא תיעלם לכל החברים ותישמר לשחזור. לאישור מקלידים את שם הליגה:`);
+    if (typed === null) return;
+    call(`/private-leagues/${lg._id}`, 'DELETE', { confirmName: typed }, 'הליגה נמחקה (אפשר לשחזר)');
   };
   const pause = async (active) => {
     try { await send(`/private-leagues/${lg._id}`, 'PATCH', { active }); reload(); } catch (e) { toast.error(e.message); }
@@ -91,14 +133,25 @@ function LeagueRow({ lg, users, reload }) {
       <button type="button" onClick={() => setOpen((v) => !v)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'right', fontFamily: 'inherit', color: 'var(--text, #23272f)' }}>
         <LeagueBadge league={lg} size={42} />
         <span style={{ flex: 1, minWidth: 0 }}>
-          <b style={{ fontSize: 'var(--fs-md)' }}>{lg.name}</b>{lg.isMain && <span style={{ fontSize: 'var(--fs-xs)' }}> · הראשית</span>}{!lg.active && <b style={{ fontSize: 'var(--fs-xs)', color: 'var(--bad-fg, #b3261e)' }}> · מושהית</b>}
+          <b style={{ fontSize: 'var(--fs-md)' }}>{lg.name}</b>{lg.isMain && <span style={{ fontSize: 'var(--fs-xs)' }}> · הראשית</span>}
+          {deleted
+            ? <b style={{ fontSize: 'var(--fs-xs)', color: 'var(--bad-fg, #b3261e)' }}> · 🗑️ נמחקה{lg.purgeAt ? ` · סופית ב-${new Date(lg.purgeAt).toLocaleDateString('he-IL')}` : ' · ממתינה לאישורך'}</b>
+            : !lg.active && <b style={{ fontSize: 'var(--fs-xs)', color: 'var(--bad-fg, #b3261e)' }}> · מושהית</b>}
           <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)' }}>
             {lg.members} חברים · {lg.managers.length ? `מנהל: ${lg.managers.map((m) => m.name).join(', ')}` : 'בלי מנהל'}{lg.lastWeek ? ` · ${lg.lastWeek.name}` : ''}
           </span>
         </span>
         <span aria-hidden="true">{open ? '▲' : '▼'}</span>
       </button>
-      {open && (
+      {open && deleted && (
+        <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <button type="button" style={btn} onClick={() => call(`/private-leagues/${lg._id}/restore`, 'POST', null, 'הליגה שוחזרה')}>♻️ לשחזר</button>
+          <button type="button" style={btn} onClick={() => call(`/private-leagues/${lg._id}/purge`, 'PATCH', { days: 30 }, 'נדחה ב-30 יום')}>⏳ עוד 30 יום</button>
+          {lg.purgeAt && <button type="button" style={btn} onClick={() => call(`/private-leagues/${lg._id}/purge`, 'PATCH', { never: true }, 'לא תימחק בלי אישורך')}>✋ רק באישור שלי</button>}
+          <button type="button" style={{ ...btn, color: 'var(--bad-fg, #b3261e)' }} onClick={purgeNow}>🗑️ מחיקה סופית עכשיו</button>
+        </div>
+      )}
+      {open && !deleted && (
         <div style={{ marginTop: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <select value={pick} onChange={(e) => setPick(e.target.value)} style={{ ...input, flex: 1, minWidth: 140 }} aria-label="בחירת שחקן">
@@ -113,7 +166,10 @@ function LeagueRow({ lg, users, reload }) {
           </div>
           {!lg.isMain && <InviteShare league={lg} />}
           {!lg.isMain && (
-            <button type="button" style={{ ...btn, marginTop: 8 }} onClick={() => pause(!lg.active)}>{lg.active ? '⏸️ להשהות את הליגה' : '▶️ להפעיל מחדש'}</button>
+            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+              <button type="button" style={btn} onClick={() => pause(!lg.active)}>{lg.active ? '⏸️ להשהות את הליגה' : '▶️ להפעיל מחדש'}</button>
+              <button type="button" style={{ ...btn, color: 'var(--bad-fg, #b3261e)' }} onClick={softDelete}>🗑️ מחיקה</button>
+            </div>
           )}
         </div>
       )}
@@ -146,6 +202,7 @@ export default function PrivateLeaguesAdmin() {
       {leagues === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #6b7280)' }}>טוען...</div>}
       {(leagues || []).map((lg) => <LeagueRow key={lg._id} lg={lg} users={users} reload={load} />)}
       <CreationSettings users={users} />
+      <DeletionSettings />
     </div>
   );
 }

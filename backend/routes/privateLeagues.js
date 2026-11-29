@@ -13,7 +13,7 @@ const Membership = require('../models/Membership');
 const User = require('../models/User');
 const { requireUser, requireAdmin } = require('../middleware/requireAdmin');
 const { requireLeagueManager, fromLeagueParam } = require('../middleware/leagueManager');
-const { getSetting, setSetting, sanitizeLeagueCreation, canCreateLeague } = require('../services/appSettings');
+const { getSetting, setSetting, sanitizeLeagueCreation, sanitizeLeagueDeletion, canCreateLeague } = require('../services/appSettings');
 const { logAdminAction } = require('../services/auditService');
 
 const router = express.Router();
@@ -34,7 +34,10 @@ const publicLeague = (lg) => ({
   isMain: !!lg.isMain, mccannkey: !!lg.mccannkey, active: lg.active !== false
 });
 // מה שמנהל הליגה רואה (כולל ההזמנה)
-const managerLeague = (lg) => ({ ...publicLeague(lg), inviteCode: lg.inviteCode, inviteOpen: lg.inviteOpen !== false, createdAt: lg.createdAt });
+const managerLeague = (lg) => ({
+  ...publicLeague(lg), inviteCode: lg.inviteCode, inviteOpen: lg.inviteOpen !== false, createdAt: lg.createdAt,
+  deletedAt: lg.deletedAt || null, purgeAt: lg.purgeAt || null
+});
 
 // ── הליגות שלי ─────────────────────────────────────────────────────
 router.get('/mine', requireUser, async (req, res) => {
@@ -222,6 +225,21 @@ router.patch('/creators/:userId', requireAdmin, async (req, res) => {
   }
 });
 
+router.get('/settings/deletion', requireAdmin, async (req, res) => {
+  try { res.json(await getSetting('leagueDeletion')); } catch (err) { res.status(500).json({ message: err.message }); }
+});
+
+router.patch('/settings/deletion', requireAdmin, async (req, res) => {
+  try {
+    const value = sanitizeLeagueDeletion({ ...(await getSetting('leagueDeletion')), ...(req.body || {}) });
+    const saved = await setSetting('leagueDeletion', value);
+    logAdminAction(req.authUser._id, 'הגדרות מחיקת ליגות', value.requireApproval ? 'מחיקה סופית רק באישור' : `תקופת חסד ${value.graceDays} ימים`);
+    res.json(saved);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // ── תמונה (פתוחה: נטענת ב-<img>, שלא שולח טוקן) ───────────────────
 router.get('/:id/image', async (req, res) => {
   try {
@@ -314,6 +332,70 @@ router.post('/:id/invite', manager, async (req, res) => {
     if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
     logAdminAction(req.authUser._id, 'קישור הזמנה חדש', lg.name, { privateLeagueId: lg._id });
     res.json(managerLeague(lg));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ── מחיקת ליגה (services/leagueDelete.js) ─────────────────────────
+// מנהל הליגה או המנהל הראשי. אישור: שם הליגה כפי שהוקלד. מחיקה רכה - הליגה
+// נעלמת לכולם ונשמרת לשחזור עד purgeAt (או עד אישור, לפי ההגדרות)
+router.delete('/:id', manager, async (req, res) => {
+  try {
+    const lg = await PrivateLeague.findById(req.params.id).lean();
+    if (!lg || lg.deletedAt) return res.status(404).json({ message: 'הליגה לא נמצאה' });
+    if (lg.isMain) return res.status(400).json({ message: 'את הליגה הראשית אי אפשר למחוק' });
+    if (cleanName(req.body?.confirmName) !== lg.name) return res.status(400).json({ message: 'השם שהוקלד לא תואם לשם הליגה' });
+    const { softDelete } = require('../services/leagueDelete');
+    const purgeAt = await softDelete(lg, req.authUser._id);
+    logAdminAction(req.authUser._id, 'מחיקת ליגה', `${lg.name}${purgeAt ? ` · תימחק סופית ב-${purgeAt.toLocaleDateString('he-IL')}` : ' · ממתינה לאישור מחיקה סופית'}`, { privateLeagueId: lg._id });
+    res.json({ ok: true, purgeAt });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// המנהל הראשי: שחזור, דחיית המחיקה הסופית / "רק באישורי", ומחיקה סופית עכשיו
+router.post('/:id/restore', requireAdmin, async (req, res) => {
+  try {
+    const lg = await require('../services/leagueDelete').restore(req.params.id);
+    if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
+    logAdminAction(req.authUser._id, 'שחזור ליגה', lg.name, { privateLeagueId: lg._id });
+    res.json(managerLeague(lg));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// { days } - להאריך את תקופת החסד בעוד X ימים מהמועד הנוכחי (או מהיום),
+// { never: true } - לא למחוק סופית בלי אישור
+router.patch('/:id/purge', requireAdmin, async (req, res) => {
+  try {
+    const lg = await PrivateLeague.findById(req.params.id);
+    if (!lg || !lg.deletedAt) return res.status(404).json({ message: 'הליגה לא נמחקה' });
+    if (req.body?.never) {
+      lg.purgeAt = null;
+    } else {
+      const days = Math.min(365, Math.max(1, Math.round(Number(req.body?.days) || 30)));
+      const base = Math.max(Date.now(), lg.purgeAt ? lg.purgeAt.getTime() : Date.now());
+      lg.purgeAt = new Date(base + days * 86400000);
+    }
+    await lg.save();
+    logAdminAction(req.authUser._id, 'דחיית מחיקה סופית', `${lg.name} · ${lg.purgeAt ? lg.purgeAt.toLocaleDateString('he-IL') : 'רק באישור'}`, { privateLeagueId: lg._id });
+    res.json(managerLeague(lg.toObject()));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.delete('/:id/purge', requireAdmin, async (req, res) => {
+  try {
+    const lg = await PrivateLeague.findById(req.params.id).lean();
+    if (!lg || !lg.deletedAt) return res.status(400).json({ message: 'קודם מוחקים את הליגה (מחיקה רגילה)' });
+    if (cleanName(req.body?.confirmName) !== lg.name) return res.status(400).json({ message: 'השם שהוקלד לא תואם לשם הליגה' });
+    const r = await require('../services/leagueDelete').purge(lg._id);
+    logAdminAction(req.authUser._id, 'מחיקה סופית של ליגה', `${lg.name}: ${r?.weeks || 0} שבועות, ${r?.bets || 0} הימורים`);
+    res.json({ ok: true, ...r });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

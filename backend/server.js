@@ -371,6 +371,8 @@ const runResultsSync = async () => {
 cron.schedule('17 * * * *', runResultsSync, { timezone: 'Asia/Jerusalem' });
 // 💤 ליגות פרטיות נטושות מושהות פעם ביום, בצהריים - בלילה השרת ישן (services/leagueIdle)
 cron.schedule('23 12 * * *', () => require('./services/leagueIdle').pauseIdleLeagues().catch((e) => console.warn('💤 [leagues] השהיה נכשלה:', e.message)), { timezone: 'Asia/Jerusalem' });
+// 🗑️ ליגות שנמחקו והגיע מועד המחיקה הסופית שלהן (services/leagueDelete)
+cron.schedule('27 12 * * *', () => require('./services/leagueDelete').purgeDue().catch((e) => console.warn('🗑️ [leagues] מחיקה סופית נכשלה:', e.message)), { timezone: 'Asia/Jerusalem' });
 console.log('🕐 Cron registered: sync-results every hour at minute 17');
 
 // 📺 ערוצי שידור מ-365: כל שלוש שעות, ופעם אחת דקה וחצי אחרי עליית השרת -

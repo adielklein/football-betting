@@ -20,6 +20,11 @@ const privateLeagueSchema = new mongoose.Schema({
   inviteCode: { type: String, default: null },
   inviteOpen: { type: Boolean, default: true },
   active: { type: Boolean, default: true },
+  // מחיקה רכה: הליגה נעלמת מיד לכולם, ונמחקת סופית ב-purgeAt. purgeAt=null
+  // אחרי מחיקה = לא נמחקת סופית בלי אישור של המנהל הראשי (services/leagueDelete.js)
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  purgeAt: { type: Date, default: null },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   createdAt: { type: Date, default: Date.now }
 });

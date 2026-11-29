@@ -10,7 +10,7 @@ const PRIMARY_ADMIN_USERNAME = 'adielklein';
  * תיעוד פעולת אדמין + שליחת התראה לאדמין הראשי אם מישהו אחר ביצע
  */
 // פעולות שגם מנהל זוטר מקפיץ עליהן התראה למנהל הראשי
-const SENSITIVE = new Set(['מחיקת שבוע', 'מחיקת משחק', 'הוצאת חבר מליגה']);
+const SENSITIVE = new Set(['מחיקת שבוע', 'מחיקת משחק', 'הוצאת חבר מליגה', 'מחיקת ליגה']);
 
 async function logAdminAction(adminId, action, details, metadata = {}) {
   try {
