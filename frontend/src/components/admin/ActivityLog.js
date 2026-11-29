@@ -6,10 +6,10 @@ import { API_URL } from '../../config';
 // תגובות, צפיות (סיפור, סיכום, נתוני משחק, יומן) ושינויי הגדרות. נשמר 90 יום.
 const KINDS = [
   { key: '', label: 'הכל' },
-  { key: 'bet_new,bet_change', label: 'הימורים' },
+  { key: 'bet_new,bet_change,bets_import', label: 'הימורים' },
   { key: 'bet_blocked', label: 'נחסמו' },
   { key: 'reaction_add,reaction_remove', label: 'תגובות' },
-  { key: 'app_open,login', label: 'כניסות' },
+  { key: 'app_open,login,register,league_join', label: 'כניסות' },
   { key: 'story_view,wrapped_view,stats_view,calendar_add', label: 'צפיות' },
   { key: 'theme_change,profile_change,password_change,push_on,push_off,push_settings', label: 'הגדרות' },
   { key: 'login_failed', label: 'כניסות שנכשלו' }
@@ -18,14 +18,15 @@ const ICON = {
   app_open: '📱', login: '🔑', bet_new: '🎯', bet_change: '✏️', bet_blocked: '🔒',
   reaction_add: '💬', reaction_remove: '↩️', story_view: '📖', wrapped_view: '🎁',
   stats_view: '📊', calendar_add: '📅', theme_change: '🎨', profile_change: '👤', password_change: '🔐',
-  push_on: '🔔', push_off: '🔕', push_settings: '⚙️', login_failed: '⛔'
+  push_on: '🔔', push_off: '🔕', push_settings: '⚙️', login_failed: '⛔',
+  league_join: '🏟️', register: '🆕', bets_import: '📥'
 };
 const LABEL = {
   app_open: 'פתיחת האפליקציה', login: 'התחברות', bet_new: 'הימור חדש', bet_change: 'שינוי הימור', bet_blocked: 'ניסיון להמר אחרי הסגירה',
   reaction_add: 'תגובה', reaction_remove: 'ביטול תגובה', story_view: 'צפייה בסיפור השבוע', wrapped_view: 'צפייה בסיכום',
   stats_view: 'נתוני משחק', calendar_add: 'הוספה ליומן', theme_change: 'החלפת קבוצה', profile_change: 'שינוי פרופיל',
   password_change: 'שינוי סיסמה', push_on: 'הפעלת התראות', push_off: 'כיבוי התראות', push_settings: 'הגדרות התראות',
-  login_failed: 'ניסיון כניסה עם סיסמה שגויה'
+  login_failed: 'ניסיון כניסה עם סיסמה שגויה', league_join: 'הצטרפות לליגה', register: 'הרשמה בהזמנה', bets_import: 'ייבוא הימורים'
 };
 
 const when = (d) => {

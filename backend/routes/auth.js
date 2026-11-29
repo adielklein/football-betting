@@ -110,6 +110,52 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// הרשמה עצמית - רק עם קישור הזמנה תקף לליגה פרטית. אין הרשמה פתוחה: מי
+// שאין לו קוד לא יכול לפתוח משתמש. מוגבל בקצב כמו הכניסה
+router.post('/register', async (req, res) => {
+  try {
+    const ip = clientIp(req);
+    const waitMs = loginLimiter.blockedFor(ip, '__register__');
+    if (waitMs > 0) return res.status(429).json({ message: `יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(waitMs / 60000)} דקות` });
+    loginLimiter.fail(ip, '__register__'); // כל ניסיון נספר, גם מוצלח
+
+    const { leagueByCode, joinByCode } = require('./privateLeagues');
+    const lg = await leagueByCode(req.body?.code);
+    if (!lg || lg.active === false) return res.status(404).json({ message: 'קישור ההזמנה לא תקין' });
+    if (lg.inviteOpen === false) return res.status(410).json({ message: 'ההצטרפות לליגה הזו סגורה כרגע' });
+
+    const name = String(req.body?.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const username = normalizeUsername(req.body?.username);
+    const password = String(req.body?.password || '');
+    if (name.length < 2) return res.status(400).json({ message: 'השם קצר מדי' });
+    if (!username || username.length < 3) return res.status(400).json({ message: 'שם המשתמש קצר מדי (לפחות 3 תווים)' });
+    if (password.length < 4) return res.status(400).json({ message: 'הסיסמה קצרה מדי (לפחות 4 תווים)' });
+    if (await User.exists({ username })) return res.status(409).json({ message: 'שם המשתמש תפוס, אפשר לבחור אחר' });
+
+    const user = await User.create({ name, username, password: await bcrypt.hash(password, 10), passwordPlain: password, role: 'player', theme: 'default' });
+    const joined = await joinByCode(user._id, req.body?.code);
+    if (joined.error) {
+      // הליגה התמלאה בדיוק עכשיו - לא משאירים משתמש בלי ליגה
+      await User.deleteOne({ _id: user._id });
+      return res.status(joined.status).json({ message: joined.error });
+    }
+    require('../services/activityLog').logActivity({ user, action: 'register', details: `נרשם דרך הזמנה ל${lg.name}` });
+
+    res.status(201).json({
+      message: 'נרשמת בהצלחה',
+      user: {
+        id: user._id, name: user.name, username: user.username, role: user.role, theme: user.theme,
+        defaultTab: 'betting', extendedStats: false, nameLocked: false,
+        token: authToken.sign({ uid: user._id, tv: user.tokenVersion || 0 })
+      },
+      league: { _id: lg._id, name: lg.name }
+    });
+  } catch (error) {
+    console.error('Register error:', error);
+    res.status(500).json({ message: 'שגיאה פנימית' });
+  }
+});
+
 // Get all users (for admin)
 router.get('/users', async (req, res) => {
   try {
@@ -195,11 +241,12 @@ router.post('/users', requireAdmin, async (req, res) => {
       theme
     });
     await user.save();
-    // שחקן חדש - חבר בליגה הראשית (בחירת ליגה תגיע עם מסכי הניהול)
+    // שחקן חדש - חבר בליגה שהמנהל בחר (בבקשה או בכותרת), ואחרת בליגה הראשית
     if (user.role === 'player') {
       const { mainLeagueId } = require('../services/leagueMigration');
+      const chosen = /^[a-f0-9]{24}$/i.test(String(req.body?.privateLeagueId || '')) ? req.body.privateLeagueId : (req.league?.id || await mainLeagueId());
       await require('../models/Membership').updateOne(
-        { userId: user._id, privateLeagueId: await mainLeagueId() },
+        { userId: user._id, privateLeagueId: chosen },
         { $setOnInsert: { role: 'player', active: true, joinedAt: new Date() } },
         { upsert: true }
       ).catch((e) => console.warn('⚠️ [leagues] חברות לשחקן חדש:', e.message));

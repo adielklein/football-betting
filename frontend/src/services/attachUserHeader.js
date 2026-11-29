@@ -9,6 +9,7 @@
 
 import { getToken, setToken, signalExpired } from './authSession';
 import { reportOffline, reportOnline } from './connectivity';
+import { getLeague } from './leagueStore';
 
 const originalFetch = window.fetch.bind(window);
 
@@ -20,11 +21,20 @@ window.fetch = async (input, init = {}) => {
   if (!isApiRequest(url)) return originalFetch(input, init);
 
   const token = getToken();
+  const league = getLeague();
   let request = init;
-  if (token) {
+  if (token || league) {
     const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined));
-    headers.set('Authorization', `Bearer ${token}`);
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    // הליגה הפרטית הנוכחית - השרת מסנן לפיה (ובודק שאני חבר בה)
+    if (league) headers.set('X-League', league);
     request = { ...init, headers };
+  }
+  // הליגה גם בכתובת של קריאות GET: התשובות נשמרות במטמון לפי כתובת (לשימוש
+  // בלי קליטה), ובלי זה תשובה של ליגה אחת הייתה מוגשת בליגה אחרת
+  const method = String(request.method || (typeof input !== 'string' ? input.method : '') || 'GET').toUpperCase();
+  if (league && method === 'GET' && typeof input === 'string') {
+    input = input + (input.includes('?') ? '&' : '?') + 'lg=' + encodeURIComponent(league);
   }
 
   let response;

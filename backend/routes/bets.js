@@ -63,6 +63,87 @@ router.get('/week/:weekId', async (req, res) => {
   }
 });
 
+// ── ייבוא הימורים מליגה אחרת ──────────────────────────────────────
+// אותו משחק אמיתי יכול להיות בכמה ליגות פרטיות. מי שכבר הימר עליו בליגה
+// אחת יכול להעתיק את ההימור לליגה אחרת שלו - רק למשחקים שעוד פתוחים ושעוד
+// אין לו עליהם הימור (אלא אם ביקש לדרוס). אחרי ההעתקה כל הימור עצמאי.
+// זיהוי משחק: מזהה 365, ואם אין - שמות הקבוצות והתאריך.
+const sameRealMatch = (a, b) => (a.externalId && b.externalId
+  ? String(a.externalId) === String(b.externalId)
+  : a.team1 === b.team1 && a.team2 === b.team2 && String(a.date || '') === String(b.date || ''));
+
+const findImportable = async (user, week) => {
+  const Membership = require('../models/Membership');
+  const PrivateLeague = require('../models/PrivateLeague');
+  const mine = await Membership.find({ userId: user._id, active: true }, 'privateLeagueId').lean();
+  const otherLeagues = mine.map((m) => m.privateLeagueId).filter((id) => String(id) !== String(week.privateLeagueId));
+  if (!otherLeagues.length) return [];
+
+  const weekMatches = await Match.find({ weekId: week._id }).lean();
+  const open = [];
+  for (const m of weekMatches) if (!(await closedReason(week, m))) open.push(m);
+  if (!open.length) return [];
+  const myHere = new Set((await Bet.find({ userId: user._id, weekId: week._id }, 'matchId').lean()).map((b) => String(b.matchId)));
+
+  // ההימורים שלי בליגות האחרות, על משחקים באותם ימים
+  const otherWeeks = await Week.find({ privateLeagueId: { $in: otherLeagues } }, '_id privateLeagueId').lean();
+  const weekLeague = new Map(otherWeeks.map((w) => [String(w._id), String(w.privateLeagueId)]));
+  const myBets = await Bet.find({ userId: user._id, weekId: { $in: otherWeeks.map((w) => w._id) } }).populate('matchId').lean();
+  const leagues = await PrivateLeague.find({ _id: { $in: otherLeagues } }, 'name emoji').lean();
+  const lgBy = new Map(leagues.map((l) => [String(l._id), l]));
+
+  const bySource = new Map();
+  for (const target of open) {
+    for (const b of myBets) {
+      if (!b.matchId || !sameRealMatch(target, b.matchId)) continue;
+      const lid = weekLeague.get(String(b.weekId));
+      if (!bySource.has(lid)) bySource.set(lid, { leagueId: lid, name: lgBy.get(lid)?.name || '', emoji: lgBy.get(lid)?.emoji || '', items: [] });
+      bySource.get(lid).items.push({
+        matchId: String(target._id), team1: target.team1, team2: target.team2,
+        prediction: b.prediction, hasBet: myHere.has(String(target._id))
+      });
+      break;
+    }
+  }
+  return [...bySource.values()].filter((s) => s.items.length);
+};
+
+router.get('/importable/:weekId', requireUser, async (req, res) => {
+  try {
+    const week = await weekInScope(req, req.params.weekId);
+    if (!week || !req.authUser || req.authUser.role === 'admin') return res.json({ sources: [] });
+    const sources = await findImportable(req.authUser, week);
+    res.json({ sources: sources.map((s) => ({ ...s, newCount: s.items.filter((i) => !i.hasBet).length })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/import/:weekId', requireUser, async (req, res) => {
+  try {
+    const week = await weekInScope(req, req.params.weekId);
+    if (!week || !req.authUser || req.authUser.role === 'admin') return res.status(404).json({ message: 'השבוע לא נמצא' });
+    if (!(await isMember(req.authUser._id, week.privateLeagueId))) return res.status(404).json({ message: 'השבוע לא נמצא' });
+    const overwrite = !!req.body?.overwrite;
+    const src = (await findImportable(req.authUser, week)).find((s) => s.leagueId === String(req.body?.fromLeagueId || ''));
+    if (!src) return res.json({ imported: 0 });
+    let imported = 0;
+    for (const it of src.items) {
+      if (it.hasBet && !overwrite) continue;
+      await Bet.findOneAndUpdate(
+        { userId: req.authUser._id, matchId: it.matchId },
+        { prediction: { team1Goals: it.prediction.team1Goals, team2Goals: it.prediction.team2Goals }, weekId: week._id, updatedAt: new Date() },
+        { upsert: true }
+      );
+      imported++;
+    }
+    if (imported) logActivity({ user: req.authUser, action: 'bets_import', details: `${imported} הימורים מ${src.name}`, weekId: week._id });
+    res.json({ imported });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // POST /api/bets/:id/react { emoji } - תגובה על הימור של מישהו אחר. רק אחרי
 // שהמשחק ננעל (לפני כן ההימור מוסתר), ולא על הימור של עצמך. אותו אימוג'י
 // שוב מבטל. בעל ההימור מקבל התראה - פעם אחת לכל מגיב על כל הימור

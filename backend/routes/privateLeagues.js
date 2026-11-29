@@ -110,6 +110,62 @@ router.post('/', requireUser, async (req, res) => {
   }
 });
 
+// ── הצטרפות בקישור הזמנה ───────────────────────────────────────────
+// תצוגה מקדימה של ליגה לפי קוד (פתוח - גם למי שעוד לא רשום, כדי להראות לו
+// לאן הוזמן). מחזיר רק שם ותמונה
+const leagueByCode = async (code) => {
+  const c = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z2-9]{6,12}$/.test(c)) return null;
+  return PrivateLeague.findOne({ inviteCode: c }).lean();
+};
+
+router.get('/invite/:code', async (req, res) => {
+  try {
+    const lg = await leagueByCode(req.params.code);
+    if (!lg || lg.active === false) return res.status(404).json({ message: 'הקישור לא תקין' });
+    if (lg.inviteOpen === false) return res.status(410).json({ message: 'ההצטרפות לליגה הזו סגורה כרגע' });
+    const members = await Membership.countDocuments({ privateLeagueId: lg._id, active: true });
+    res.json({ ...publicLeague(lg), members });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// מצרף משתמש לליגה לפי קוד. מחזיר { league } או { error, status }
+const joinByCode = async (userId, code) => {
+  const lg = await leagueByCode(code);
+  if (!lg || lg.active === false) return { status: 404, error: 'הקישור לא תקין' };
+  if (lg.inviteOpen === false) return { status: 410, error: 'ההצטרפות לליגה הזו סגורה כרגע' };
+  const existing = await Membership.findOne({ userId, privateLeagueId: lg._id }).lean();
+  if (existing && existing.active) return { league: lg, already: true };
+  // מי שהמנהל הוציא לא חוזר לבד דרך הקישור
+  if (existing && existing.removedAt) return { status: 403, error: 'הוצאת מהליגה הזו. אפשר לפנות למנהל שלה' };
+  const settings = await getSetting('leagueCreation');
+  const members = await Membership.countDocuments({ privateLeagueId: lg._id, active: true });
+  if (members >= settings.maxMembers) return { status: 409, error: 'הליגה מלאה' };
+  await Membership.updateOne(
+    { userId, privateLeagueId: lg._id },
+    { $set: { active: true, role: 'player', removedAt: null }, $setOnInsert: { joinedAt: new Date() } },
+    { upsert: true }
+  );
+  await User.updateOne({ _id: userId }, { $set: { lastLeagueId: lg._id } });
+  return { league: lg };
+};
+
+router.post('/join', requireUser, async (req, res) => {
+  try {
+    if (req.authUser.role === 'admin' || req.authUser.role === 'bot') return res.status(400).json({ message: 'המנהל הראשי רואה את כל הליגות ממילא' });
+    const r = await joinByCode(req.authUser._id, req.body?.code);
+    if (r.error) return res.status(r.status).json({ message: r.error });
+    if (!r.already) {
+      require('../services/activityLog').logActivity({ user: req.authUser, action: 'league_join', details: r.league.name, meta: { privateLeagueId: r.league._id } });
+    }
+    res.json({ league: publicLeague(r.league), already: !!r.already });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // ── כל הליגות (מנהל ראשי) ──────────────────────────────────────────
 router.get('/', requireAdmin, async (req, res) => {
   try {
@@ -318,3 +374,5 @@ router.put('/:id/members/:userId', requireAdmin, async (req, res) => {
 
 module.exports = router;
 module.exports.newInviteCode = newInviteCode;
+module.exports.joinByCode = joinByCode;
+module.exports.leagueByCode = leagueByCode;

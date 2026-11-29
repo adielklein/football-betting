@@ -5,8 +5,9 @@ import ColorSchemeToggle from '../ColorSchemeToggle';
 import { HeaderCrest } from '../StadiumDecor';
 import { SCORES_UPDATED } from '../../services/scoresVersion';
 import HotCoin from './HotCoin';
+import { LeagueBadge } from './LeagueSheets';
 
-function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOpen }) {
+function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOpen, league = null, showLeague = false, onOpenLeagues }) {
   // נגיעות בסמל מחממות אותו (HotCoin)
   const [coin, setCoin] = useState({ heat: 0, away: false });
 
@@ -61,6 +62,18 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
             }}>
               שלום {user.name}!
             </h1>
+            {/* הליגה הפרטית הנוכחית - למי שיש כמה (או שרשאי לפתוח). לחיצה פותחת בורר */}
+            {showLeague && league && (
+              <button type="button" onClick={onOpenLeagues} className="header-league" aria-label={`ליגה: ${league.name}. החלפת ליגה`} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', margin: '3px 0 1px', padding: '2px 10px 2px 3px',
+                borderRadius: 999, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.16)', color: '#fff',
+                fontWeight: 800, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit'
+              }}>
+                <LeagueBadge league={league} size={20} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{league.name}</span>
+                <span aria-hidden="true" style={{ opacity: 0.8 }}>▾</span>
+              </button>
+            )}
             <p style={{
               color: '#fff',
               opacity: 0.85,

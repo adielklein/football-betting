@@ -23,6 +23,7 @@ import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import CalendarSheet from './CalendarSheet';
 import GoliHome from './GoliHome';
+import ImportBetsBanner from './ImportBetsBanner';
 import { goliPop } from '../../services/goliPop';
 
 // קבוצה לחיצה - פותחת את חלון הנתונים. חולצה ומתחתיה השם, באותם גדלים
@@ -107,7 +108,7 @@ const describeSaveError = (serverMessage) => {
 // לפני שסוגרים את האפליקציה.
 const AUTOSAVE_DELAY = 900;
 
-function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onOpenAllBets, active = true }) {
+function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onOpenAllBets, onBetsImported, active = true }) {
   const [insightsFor, setInsightsFor] = useState(null);
   const [localBets, setLocalBets] = useState({});
   // מצב שמירה לכל משחק: 'saving' בזמן שליחה, 'error' אחרי כישלון
@@ -583,6 +584,9 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           );
         })()}
       </div>
+
+      {/* אותם משחקים כבר הומרו בליגה פרטית אחרת - אפשר להעתיק */}
+      <ImportBetsBanner weekId={selectedWeek?._id} onImported={onBetsImported} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         {openMatches.map((match, index) => {

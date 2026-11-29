@@ -32,6 +32,13 @@ function SettingsView({ user, onThemeChange, onProfileChange }) {
         <p style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #888)', margin: '0.35rem 0 0' }}>
           ההגדרות נשמרות למשתמש שלך ומופיעות בכל מכשיר שתתחבר ממנו.
         </p>
+        {/* ליגות פרטיות: החלפה, הצטרפות בקוד ופתיחה (החלונות עצמם ב-PlayerView) */}
+        <div style={{ display: 'flex', gap: 8, marginTop: '0.7rem' }}>
+          <button type="button" className="btn" onClick={() => window.dispatchEvent(new CustomEvent('open-league-sheet', { detail: 'switch' }))}
+            style={{ flex: 1, padding: '0.55rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontWeight: 700, fontSize: 'var(--fs-sm)', margin: 0 }}>🏟️ הליגות שלי</button>
+          <button type="button" className="btn" onClick={() => window.dispatchEvent(new CustomEvent('open-league-sheet', { detail: 'join' }))}
+            style={{ flex: 1, padding: '0.55rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontWeight: 700, fontSize: 'var(--fs-sm)', margin: 0 }}>🔗 הצטרפות לליגה</button>
+        </div>
       </div>
 
       {/* אותו סרגל לשוניות של שאר המסכים, כדי שההגדרות לא ירגישו מסך זר */}

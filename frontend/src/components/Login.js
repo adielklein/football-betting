@@ -5,8 +5,42 @@ import { hapticError } from '../services/haptics';
 import { play, reducedMotion } from '../services/motion';
 import { createGoalScene } from './goalScene';
 import { API_URL as API_BASE } from '../config';
+import { LeagueBadge } from './player/LeagueSheets';
+import { clearPendingJoin } from '../services/leagueStore';
 
-function Login({ onLogin, notice = null }) {
+function Login({ onLogin, notice = null, inviteCode = null }) {
+  // הזמנה לליגה פרטית: מי שחדש נרשם כאן בעצמו (רק עם קוד תקף), ומי שכבר
+  // רשום מתחבר - והחלון "להצטרף לליגה?" נפתח מיד אחרי
+  const [invite, setInvite] = useState(null);
+  const [inviteError, setInviteError] = useState('');
+  const [mode, setMode] = useState(inviteCode ? 'register' : 'login');
+  useEffect(() => {
+    if (!inviteCode) return;
+    fetch(`${API_BASE}/private-leagues/invite/${encodeURIComponent(inviteCode)}`)
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.message || 'הקישור לא תקין'); return j; })
+      .then(setInvite)
+      .catch((e) => { setInviteError(e.message); setMode('login'); clearPendingJoin(); });
+  }, [inviteCode]);
+  const [reg, setReg] = useState({ name: '', username: '', password: '' });
+  const register = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage('');
+    try {
+      const r = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: inviteCode, ...reg })
+      });
+      const j = await r.json();
+      if (!r.ok) { fail(j.message || 'ההרשמה נכשלה'); return; }
+      clearPendingJoin();
+      onLogin({ ...j.user, leagueId: j.league?._id });
+    } catch (err) {
+      fail('שגיאה בחיבור לשרת');
+    } finally {
+      setLoading(false);
+    }
+  };
   const [usernameState, setUsername] = useState('');
   const [passwordState, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -255,6 +289,53 @@ function Login({ onLogin, notice = null }) {
           </div>
         )}
 
+        {inviteError && (
+          <div role="alert" style={{ marginBottom: '0.8rem', padding: '0.6rem 0.8rem', borderRadius: 12, background: 'var(--bad-bg, #fee2e2)', color: 'var(--bad-fg, #991b1b)', fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
+            {inviteError}
+          </div>
+        )}
+        {invite && (
+          <div style={{ marginBottom: '0.9rem', padding: '0.7rem', borderRadius: 14, background: 'var(--surface-2, #f8f9fc)', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <LeagueBadge league={invite} size={46} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>הוזמנת לליגה</div>
+              <b style={{ fontSize: 'var(--fs-md)' }}>{invite.name}</b>
+            </div>
+          </div>
+        )}
+        {invite && (
+          <div role="tablist" style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 12, background: 'var(--surface-3, #eef0f3)', marginBottom: '0.8rem' }}>
+            {[['register', 'משתמש חדש'], ['login', 'כבר יש לי משתמש']].map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => { setMode(k); setMessage(''); }} style={{
+                flex: 1, padding: '0.45rem', borderRadius: 10, border: 'none', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
+                background: mode === k ? 'var(--surface, #fff)' : 'transparent', color: mode === k ? 'var(--text, #23272f)' : 'var(--text-3, #5f6670)'
+              }}>{label}</button>
+            ))}
+          </div>
+        )}
+
+        {invite && mode === 'register' && (
+          <form onSubmit={register}>
+            {[
+              ['name', 'השם שיופיע בטבלה', 'text', 'name'],
+              ['username', 'שם משתמש (לכניסה)', 'text', 'username'],
+              ['password', 'סיסמה', 'password', 'new-password']
+            ].map(([k, label, type, ac]) => (
+              <div key={k} style={{ marginBottom: '0.65rem' }}>
+                <label style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 600, fontSize: 'var(--fs-sm)', color: 'var(--text-2, #555)' }}>{label}</label>
+                <input type={type} value={reg[k]} onChange={(e) => setReg((r) => ({ ...r, [k]: e.target.value }))} autoComplete={ac}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} className="input" required
+                  style={{ width: '100%', padding: '0.7rem 0.85rem', borderRadius: '12px', border: '1.5px solid #e5e7eb', fontSize: 'var(--fs-md)', backgroundColor: 'var(--surface-2, #f8f9fc)' }} />
+              </div>
+            ))}
+            <button type="submit" disabled={loading} style={{
+              width: '100%', height: 52, fontSize: 'var(--fs-md)', fontWeight: 700, color: '#fff', border: 'none', borderRadius: 14, cursor: loading ? 'wait' : 'pointer',
+              background: loading ? '#9aa3af' : 'linear-gradient(135deg, var(--theme-primary, #007bff), var(--theme-secondary, #6c757d))', marginTop: '0.3rem'
+            }}>{loading ? 'רגע...' : '🚀 להירשם ולהצטרף'}</button>
+          </form>
+        )}
+
+        {mode === 'login' && (
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '0.75rem' }}>
             <label style={{
@@ -361,6 +442,7 @@ function Login({ onLogin, notice = null }) {
             ) : 'התחבר'}
           </button>
         </form>
+        )}
 
         {message && (
           <div style={{
@@ -380,12 +462,14 @@ function Login({ onLogin, notice = null }) {
           </div>
         )}
 
+        {!invite && (
         <p style={{
           textAlign: 'center', margin: '0.85rem 0 0',
           color: 'var(--text-2, #4a505c)', fontSize: 'var(--fs-xs)', lineHeight: 1.6
         }}>
           פנה למנהל המערכת לקבלת פרטי התחברות
         </p>
+        )}
       </div>
 
       {playing && (

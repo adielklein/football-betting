@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import Login from './components/Login';
+import { takeJoinCodeFromUrl, setLeague, getPendingJoin } from './services/leagueStore';
 import PlayerView from './components/player/PlayerView';
 import { applyTheme } from './themes'; // 🎨 יבוא פונקציית ערכות הנושא
 import UpdateBanner from './components/UpdateBanner';
@@ -21,6 +22,10 @@ import { BallLoader } from './components/Motifs';
 // מסכי הניהול נטענים בנפרד: שחקן לא מוריד את הקוד שלהם בכלל, וזה מקצר
 // את הטעינה בטלפון. רק אדמין שנכנס מוריד אותם, פעם אחת.
 const AdminView = lazyWithReload(() => import('./components/admin/AdminView'));
+
+// קישור הזמנה לליגה פרטית (‎/?join=CODE) - נקלט פעם אחת בטעינה, ונשמר עד
+// שמשתמשים בו (גם אם צריך קודם להתחבר או להירשם)
+takeJoinCodeFromUrl();
 
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -207,7 +212,9 @@ function App() {
 
   const handleLogin = (loggedIn) => {
     // הטוקן נשמר בנפרד מהמשתמש - ראו services/authSession
-    const { token, ...user } = loggedIn;
+    const { token, leagueId, ...user } = loggedIn;
+    // משתמש חדש במכשיר: הליגה נקבעת מחדש (בהרשמה - הליגה שהוזמן אליה)
+    setLeague(leagueId || null);
     setToken(token);
     setLoginNotice(null);
     console.log('✅ התחברות מוצלחת:', user.name);
@@ -236,6 +243,7 @@ function App() {
       if ('caches' in window) caches.delete('gamball-api-v1').catch(() => {});
       clearToken();
       localStorage.removeItem('football_betting_user');
+      setLeague(null);
       setCurrentUser(null);
       
       // 🎨 החזר לערכת בסיסית אחרי התנתקות
@@ -302,7 +310,7 @@ function App() {
       <ErrorBoundary name="app" fullScreen>
       <div className="App" style={justLoggedIn ? { animation: 'appEnter .45s ease-out both' } : undefined}>
       {!currentUser ? (
-        <Login onLogin={handleLogin} notice={loginNotice} />
+        <Login onLogin={handleLogin} notice={loginNotice} inviteCode={getPendingJoin()} />
       ) : currentUser.role === 'admin' ? (
         <Suspense fallback={<div className="loading" style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--text-3, #5f6670)' }}><BallLoader size={48} /><div style={{ marginTop: '0.6rem' }}>טוען...</div></div>}>
           <AdminView user={currentUser} onLogout={handleLogout} />

@@ -23,6 +23,8 @@ import GoliSprite from '../GoliSprite';
 import GoliWeeklySummary from './GoliWeeklySummary';
 import HolidayGreeting from './HolidayGreeting';
 import { reportActivity } from '../../services/activity';
+import { LeagueSwitcherSheet, JoinLeagueSheet, CreateLeagueSheet } from './LeagueSheets';
+import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
@@ -35,6 +37,29 @@ const markTourSeen = (uid) => { try { localStorage.setItem(TOUR_KEY(uid), '1'); 
 
 function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const [weeks, setWeeks] = useState([]);
+  // ליגות פרטיות: הליגות שלי, הנוכחית, והחלונות (בורר / הצטרפות / פתיחה)
+  const [leagueInfo, setLeagueInfo] = useState(null);
+  const [leagueSheet, setLeagueSheet] = useState(() => (getPendingJoin() ? 'join' : null));
+  useEffect(() => {
+    let alive = true;
+    fetch(`${API_BASE}/private-leagues/mine`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        // תשובה לא צפויה (שרת ישן, תקלה) - ממשיכים בלי ליגות, כמו קודם
+        if (!alive || !j || !Array.isArray(j.leagues)) return;
+        setLeagueInfo(j);
+        // הליגה שהשרת בחר - נשמרת במכשיר, כדי שכל בקשה תישא אותה
+        if (j.current && getLeague() !== String(j.current)) setLeague(j.current);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    const open = (e) => setLeagueSheet(e.detail || 'switch');
+    window.addEventListener('open-league-sheet', open);
+    return () => window.removeEventListener('open-league-sheet', open);
+  }, []);
+  const currentLeague = leagueInfo?.leagues?.find((l) => String(l._id) === String(leagueInfo.current)) || null;
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
   const [bets, setBets] = useState({});
@@ -275,6 +300,32 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
   ];
 
+  const leagueSheets = (
+    <>
+      {leagueSheet === 'switch' && leagueInfo && (
+        <LeagueSwitcherSheet leagues={leagueInfo.leagues} current={leagueInfo.current} canCreate={leagueInfo.canCreate}
+          onClose={() => setLeagueSheet(null)} onJoin={() => setLeagueSheet('join')} onCreate={() => setLeagueSheet('create')} />
+      )}
+      {leagueSheet === 'join' && <JoinLeagueSheet initialCode={getPendingJoin() || ''} onClose={() => setLeagueSheet(null)} />}
+      {leagueSheet === 'create' && <CreateLeagueSheet onClose={() => setLeagueSheet(null)} />}
+    </>
+  );
+
+  // לא חבר באף ליגה (למשל הוצא מהליגה היחידה שלו) - אפשר להצטרף בקוד
+  if (leagueInfo && leagueInfo.leagues.length === 0) {
+    return (
+      <div style={{ padding: '2rem 1.2rem', textAlign: 'center', minHeight: '70vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
+        <GoliSprite mood="sad" talk={false} size={96} />
+        <h2 style={{ margin: '0.6rem 0 0.2rem', fontSize: 'var(--fs-lg, 1.2rem)' }}>עוד אין לך ליגה</h2>
+        <p style={{ margin: 0, color: 'var(--text-3, #5f6670)', fontSize: 'var(--fs-sm)' }}>קיבלת קוד או קישור מחבר? אפשר להצטרף כאן</p>
+        <button type="button" onClick={() => setLeagueSheet('join')} style={{ marginTop: '1rem', padding: '0.8rem 1.4rem', borderRadius: 14, border: 'none', fontWeight: 800, color: '#fff', background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))', cursor: 'pointer', fontFamily: 'inherit' }}>🔗 הצטרפות לליגה</button>
+        {leagueInfo.canCreate && <button type="button" onClick={() => setLeagueSheet('create')} style={{ marginTop: '0.5rem', padding: '0.7rem 1.2rem', borderRadius: 14, border: '1.5px solid var(--border, #e5e7eb)', fontWeight: 700, background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', cursor: 'pointer', fontFamily: 'inherit' }}>➕ פתיחת ליגה חדשה</button>}
+        <button type="button" onClick={onLogout} style={{ marginTop: '1.2rem', border: 'none', background: 'none', color: 'var(--text-3, #5f6670)', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>יציאה</button>
+        {leagueSheets}
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div style={{
@@ -299,7 +350,11 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     <div style={{ overflowX: 'clip' }}>
       {/* דשא (מצב יום) וזרקורים על כל המסך */}
       <StadiumBackdrop />
+      {leagueSheets}
       <PlayerHeader
+        league={currentLeague}
+        showLeague={!!leagueInfo && (leagueInfo.leagues.length > 1 || leagueInfo.canCreate)}
+        onOpenLeagues={() => setLeagueSheet('switch')}
         user={user}
         selectedWeek={selectedWeek}
         onLogout={onLogout}
@@ -323,6 +378,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               onBetUpdate={handleBetUpdate}
               onBetSaved={handleBetSaved}
               onOpenAllBets={() => goTab('allbets')}
+              onBetsImported={() => selectedWeek && loadWeekData(selectedWeek._id)}
               active={activeTab === 'betting'}
             />
           ))}
