@@ -205,9 +205,16 @@ function TeamHeader({ team, shirt, crestSrc }) {
   );
 }
 
+// נתונים שכבר נטענו נשמרים לכל משך הפתיחה של האפליקציה: פתיחה חוזרת של
+// אותו משחק מוצגת מיד, בלי טעינה. אם עברו יותר מ-10 דקות - מוצג מה שיש,
+// ומתרענן בשקט ברקע. (גם השרת שומר אותם במסד - services/persistedCache.js)
+const SEEN = new Map(); // matchId -> { data, at }
+const SEEN_EXT = new Map();
+const STALE_MS = 10 * 60 * 1000;
+
 function MatchInsightsModal({ match, onClose }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => SEEN.get(match._id)?.data || null);
+  const [loading, setLoading] = useState(() => !SEEN.has(match._id));
   const [error, setError] = useState(null);
 
   // הכושר האחרון של שתי הקבוצות פתוח כברירת מחדל - נכנסו לחלון כדי לראות
@@ -216,18 +223,29 @@ function MatchInsightsModal({ match, onClose }) {
   useEffect(() => { setOpenForm({ 1: true, 2: true }); }, [match._id]);
   const toggleForm = (n) => setOpenForm((prev) => ({ ...prev, [n]: !prev[n] }));
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async ({ force = false } = {}) => {
+    const seen = SEEN.get(match._id);
+    if (seen && !force) {
+      setData(seen.data);
+      setLoading(false);
+      setError(null);
+      if (Date.now() - seen.at < STALE_MS) return;
+    } else {
+      if (!seen) setData(null);
+      setLoading(true);
+      setError(null);
+    }
+    const quiet = !!seen && !force; // רענון ברקע - בלי מסך טעינה ובלי הודעת שגיאה
     try {
       const res = await fetch(`${API_URL}/external/insights/${match._id}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.reason || json.message || 'שגיאה בטעינת הנתונים');
+      SEEN.set(match._id, { data: json, at: Date.now() });
       setData(json);
     } catch (err) {
-      setError(err.message);
+      if (!quiet) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [match._id]);
 
@@ -238,14 +256,19 @@ function MatchInsightsModal({ match, onClose }) {
   const extendedOn = (() => {
     try { return !!JSON.parse(localStorage.getItem('football_betting_user') || '{}').extendedStats; } catch (e) { return false; }
   })();
-  const [ext, setExt] = useState(null);
+  const [ext, setExt] = useState(() => SEEN_EXT.get(match._id)?.data || null);
   useEffect(() => {
-    setExt(null);
+    const seen = SEEN_EXT.get(match._id);
+    setExt(seen ? seen.data : null);
     if (!extendedOn) return undefined;
+    if (seen && Date.now() - seen.at < STALE_MS) return undefined;
     let alive = true;
     fetch(`${API_URL}/external/insights/${match._id}/extended`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive) setExt(j); })
+      .then((j) => {
+        if (j) SEEN_EXT.set(match._id, { data: j, at: Date.now() });
+        if (alive && (j || !seen)) setExt(j);
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [match._id, extendedOn]);
@@ -345,7 +368,7 @@ function MatchInsightsModal({ match, onClose }) {
               <div style={{ fontSize: '26px', marginBottom: '0.5rem' }}>🔍</div>
               <div style={{ color: 'var(--text-3, #6b7280)', fontSize: 'var(--fs-sm)', marginBottom: '0.9rem' }}>{error}</div>
               <button
-                onClick={load}
+                onClick={() => load({ force: true })}
                 style={{
                   border: 'none', borderRadius: '10px', padding: '0.5rem 1.1rem',
                   background: 'var(--surface-3, #eef2f8)', color: 'var(--theme-primary-text, #3b6fd4)', fontWeight: 700, fontSize: 'var(--fs-sm)', cursor: 'pointer'

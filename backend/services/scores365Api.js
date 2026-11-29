@@ -7,6 +7,11 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const cache = new Map();
 
+// חלון הנתונים של משחק נשמר גם במסד (services/persistedCache.js): השרת נרדם
+// ומתאתחל, ובלי זה כל פתיחה אחרי שינה חיכתה שוב לשליפה מלאה מ-365
+const { createPersistedCache } = require('./persistedCache');
+const persisted = createPersistedCache();
+
 const isConfigured = () => true;
 
 const cacheGet = (key) => {
@@ -573,18 +578,20 @@ const impliedProbabilities = (odds) => {
 // התחזית עצמה - services/matchPredictor.js (טבלה, כושר מתוקנן ליריבה ויחסים)
 
 // אוסף את כל התובנות למשחק אחד. externalId בפורמט "365_12345"
+// טרי: שש שעות, או לתמיד אחרי שהמשחק נגמר - נתוני טרום-משחק כבר לא משתנים
+const insightsFresh = (v, age) => (v && v.statusGroup === 4) || age < CACHE_TTL_MS;
+
 const fetchTeamInsights = async (externalId, { refresh = false, formSize = 5 } = {}) => {
   if (!externalId) return null;
   const id = externalId.startsWith('365_') ? externalId.slice(4) : externalId;
   const cacheKey = `365_insights_${id}_${formSize}`;
-  if (!refresh) {
-    const hit = cacheGet(cacheKey);
-    if (hit) return hit;
-  }
+  return persisted(cacheKey, { refresh, isFresh: insightsFresh }, () => buildTeamInsights(externalId, id, { refresh, formSize }));
+};
 
+const buildTeamInsights = async (externalId, id, { refresh, formSize }) => {
   const gameJson = await apiGet(`/game/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&gameId=${id}`);
   const game = gameJson.game;
-  if (!game) return null;
+  if (!game) return { value: null, save: false };
 
   const homeC = game.homeCompetitor;
   const awayC = game.awayCompetitor;
@@ -672,10 +679,8 @@ const fetchTeamInsights = async (externalId, { refresh = false, formSize = 5 } =
 
   if (partial) {
     console.warn(`⚠️ [365] insights ${id}: חסר חלק בגלל תקלה ב-365 - מוצג בלי לשמור, הצופה הבא ינסה שוב`);
-  } else {
-    cacheSet(cacheKey, insights);
   }
-  return insights;
+  return { value: insights, save: !partial };
 };
 
 // ── נתונים מורחבים (הגדרה "נתונים מורחבים" אצל המשתמש) ─────────────────
@@ -726,13 +731,14 @@ const extendedTeam = (competitor, membersById) => {
 const fetchExtendedInsights = async (externalId) => {
   if (!externalId) return null;
   const id = externalId.startsWith('365_') ? externalId.slice(4) : externalId;
-  const cacheKey = `365_extended_${id}`;
-  const hit = cacheGet(cacheKey);
-  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+  const wrapped = await persisted(`365_extended_${id}`, { isFresh: (w, age) => !!w && age < w.ttl }, () => buildExtendedInsights(id));
+  return wrapped ? wrapped.value : null;
+};
 
+const buildExtendedInsights = async (id) => {
   const gameJson = await apiGet(`/game/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&gameId=${id}`);
   const g = gameJson.game;
-  if (!g) return null;
+  if (!g) return { value: null, save: false };
   const membersById = new Map((g.members || []).map((m) => [m.id, m]));
   const homeId = g.homeCompetitor?.id;
   const awayId = g.awayCompetitor?.id;
@@ -788,9 +794,10 @@ const fetchExtendedInsights = async (externalId) => {
     venue: g.venue ? { name: g.venue.name || null, capacity: g.venue.capacity || null } : null
   };
   const msToKick = g.startTime ? new Date(g.startTime).getTime() - Date.now() : Infinity;
-  const ttl = msToKick < 3 * 3600e3 ? 10 * 60e3 : 60 * 60e3;
-  cacheSet(cacheKey, { value, at: Date.now(), ttl });
-  return value;
+  // אחרי שהמשחק נגמר שום דבר כאן לא משתנה - שומרים לתמיד
+  const finished = g.statusGroup === 4;
+  const ttl = finished ? Infinity : msToKick < 3 * 3600e3 ? 10 * 60e3 : 60 * 60e3;
+  return { value: { value, ttl: finished ? Number.MAX_SAFE_INTEGER : ttl }, save: true };
 };
 
 // ── חיפוש תחרויות ─────────────────────────────────────────────────
