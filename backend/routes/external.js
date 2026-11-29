@@ -835,7 +835,8 @@ router.get('/insights/:matchId', async (req, res) => {
     const forceRefresh = refresh === 'true' || refresh === '1';
 
     const match = await Match.findById(req.params.matchId).populate('leagueId');
-    if (!match) return res.status(404).json({ message: 'המשחק לא נמצא' });
+    const { matchInScope } = require('../services/leagueScope');
+    if (!match || !(await matchInScope(req, req.params.matchId))) return res.status(404).json({ message: 'המשחק לא נמצא' });
 
     // אין מזהה של 365 - ננסה לאתר ולשמור (עלות חד-פעמית). מכסה גם משחק
     // שאין לו מזהה כלל וגם משחק שיובא דרך ספק גיבוי
@@ -914,7 +915,8 @@ router.get('/insights/:matchId', async (req, res) => {
 router.get('/insights/:matchId/extended', async (req, res) => {
   try {
     const match = await Match.findById(req.params.matchId);
-    if (!match) return res.status(404).json({ message: 'המשחק לא נמצא' });
+    const { matchInScope } = require('../services/leagueScope');
+    if (!match || !(await matchInScope(req, req.params.matchId))) return res.status(404).json({ message: 'המשחק לא נמצא' });
     if (!match.externalId) return res.status(404).json({ message: 'למשחק אין מזהה 365' });
     const data = await scores365Api.fetchExtendedInsights(match.externalId);
     if (!data) return res.status(404).json({ message: 'לא הוחזרו נתונים מ-365scores' });
@@ -940,14 +942,19 @@ router.get('/live-table/:weekId', async (req, res) => {
     const Week = require('../models/Week');
     const { buildLiveTable } = require('../services/liveTable');
 
-    const week = await Week.findById(weekId).lean();
+    const { weekInScope, playersFilter } = require('../services/leagueScope');
+    const week = await weekInScope(req, weekId);
     if (!week) return res.status(404).json({ message: 'השבוע לא נמצא' });
 
+    // השחקנים - של הליגה של השבוע (גם כשמנהל ראשי מסתכל בלי ליגה נבחרת)
+    const playersQ = week.privateLeagueId
+      ? await playersFilter({ league: { id: week.privateLeagueId, all: false } })
+      : { role: { $nin: ['admin', 'bot'] } };
     const [matches, players, bets, exclusions] = await Promise.all([
       Match.find({ weekId }, 'team1 team2 result odds externalId fullDate').lean(),
-      User.find({ role: { $nin: ['admin', 'bot'] } }, 'name').lean(),
+      User.find(playersQ, 'name').lean(),
       Bet.find({ weekId }, 'userId matchId prediction').lean(),
-      MonthExclusion.find({ month: week.month, season: week.season }, 'userId').lean()
+      MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean()
     ]);
 
     // מוחרגים מהחודש אינם בתחרות השבוע הזה, בדיוק כמו בטבלה הרגילה
@@ -976,6 +983,8 @@ router.get('/live-table/:weekId', async (req, res) => {
 // מתורגמים לבקשה אחת ל-365, לא לבקשה לכל אחד.
 router.get('/live/:weekId', async (req, res) => {
   try {
+    const { weekInScope } = require('../services/leagueScope');
+    if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json({ games: [], live: false });
     // השמות נחוצים לזיהוי משחק שאצלנו בסדר הפוך מזה של 365
     const matches = await Match.find({ weekId: req.params.weekId }, 'externalId fullDate team1 team2');
     if (matches.length === 0) return res.json({ games: [], live: false });

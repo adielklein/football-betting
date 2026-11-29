@@ -27,7 +27,7 @@ async function authenticate(req, res, next) {
   }
 
   try {
-    const user = await User.findById(data.uid).select('name role tokenVersion');
+    const user = await User.findById(data.uid).select('name role tokenVersion lastLeagueId');
     // גרסת טוקנים שעלתה (החלפת סיסמה) מבטלת את כל מה שהונפק לפני
     if (!user || (user.tokenVersion || 0) !== (data.tv || 0)) {
       req.authError = 'revoked';

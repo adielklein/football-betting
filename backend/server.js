@@ -25,7 +25,7 @@ app.use(cors({
       ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-User-Id', 'X-Internal-Token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-User-Id', 'X-Internal-Token', 'X-League'],
   // טוקן מחודש, וסיבת 401 - הלקוח צריך לקרוא את שתיהן
   exposedHeaders: ['X-Auth-Token', 'X-Auth-Status']
 }));
@@ -33,6 +33,8 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' })); 
 // מי מבקש - לפי טוקן חתום בלבד. לפני כל הנתיבים, כדי שכולם יראו את אותה זהות
 app.use(authenticate);
+// באיזו ליגה פרטית הבקשה, וכל קריאת נתונים מסוננת לפיה (services/leagueScope)
+app.use(require('./services/leagueScope').leagueContext);
 app.use('/api/notifications', notificationRoutes);
 
 // חיבור למונגו

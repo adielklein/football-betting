@@ -286,7 +286,8 @@ router.get('/audit', requireAdmin, async (req, res) => {
 // שאילתה זעירה (שדה אחד, מסמך אחד), כדי שבדיקה תכופה לא תעמיס
 router.get('/version', async (req, res) => {
   try {
-    const w = await Week.findOne({ scoresCalculatedAt: { $ne: null } }, 'scoresCalculatedAt')
+    const { leagueFilter } = require('../services/leagueScope');
+    const w = await Week.findOne({ scoresCalculatedAt: { $ne: null }, ...leagueFilter(req) }, 'scoresCalculatedAt')
       .sort({ scoresCalculatedAt: -1 }).lean();
     res.set('Cache-Control', 'no-store');
     res.json({ v: w?.scoresCalculatedAt ? new Date(w.scoresCalculatedAt).getTime() : 0 });
@@ -297,7 +298,13 @@ router.get('/version', async (req, res) => {
 
 router.get('/leaderboard', async (req, res) => {
   try {
+    // רק שבועות הליגה ורק חבריה (services/leagueScope)
+    const { leagueWeekIds, playersFilter } = require('../services/leagueScope');
+    const scoped = !req.league?.all;
+    const weekIds = scoped ? await leagueWeekIds(req) : null;
+    const players = scoped ? await User.find(await playersFilter(req, { includeBot: true }), '_id').lean() : null;
     const scores = await Score.aggregate([
+      ...(scoped ? [{ $match: { weekId: { $in: weekIds }, userId: { $in: players.map((p) => p._id) } } }] : []),
       {
         $group: {
           _id: '$userId',
@@ -337,14 +344,16 @@ router.get('/leaderboard', async (req, res) => {
 router.get('/standing/:userId', async (req, res) => {
   try {
     const { computeStanding } = require('../services/standing');
-    const weeks = await Week.find({ active: true }, 'month season createdAt active').lean();
+    const { leagueFilter, playersFilter } = require('../services/leagueScope');
+    const scope = leagueFilter(req);
+    const weeks = await Week.find({ active: true, ...scope }, 'month season createdAt active').lean();
     if (weeks.length === 0) return res.json(null);
     const peek = computeStanding({ weeks, scores: [], userId: req.params.userId });
     const [players, exclusions, scores] = await Promise.all([
-      // רק שחקנים קיימים: הטבלה מדלגת על ניקוד של משתמש שנמחק ועל מנהלים
-      User.find({ role: { $nin: ['admin', 'bot'] } }, '_id').lean(),
-      MonthExclusion.find({ month: peek.month, season: peek.season }, 'userId').lean(),
-      Score.find({}, 'userId weekId weeklyScore').lean()
+      // רק שחקני הליגה: הטבלה מדלגת על ניקוד של משתמש שנמחק ועל מנהלים
+      User.find(await playersFilter(req), '_id').lean(),
+      MonthExclusion.find({ month: peek.month, season: peek.season, ...scope }, 'userId').lean(),
+      Score.find(req.league?.all ? {} : { weekId: { $in: await Week.find(scope).distinct('_id') } }, 'userId weekId weeklyScore').lean()
     ]);
     const playerIds = new Set(players.map((a) => String(a._id)));
     res.json(computeStanding({
@@ -361,7 +370,12 @@ router.get('/standing/:userId', async (req, res) => {
 // Get detailed scores - חדש!
 router.get('/detailed', async (req, res) => {
   try {
-    const scores = await Score.find()
+    const { leagueWeekIds, playersFilter } = require('../services/leagueScope');
+    const q = req.league?.all ? {} : {
+      weekId: { $in: await leagueWeekIds(req) },
+      userId: { $in: (await User.find(await playersFilter(req, { includeBot: true }), '_id').lean()).map((p) => p._id) }
+    };
+    const scores = await Score.find(q)
       .populate('userId', 'name email role')
       .populate('weekId', 'name month')
       .sort({ 'weekId.month': 1, 'weekId.createdAt': 1 });

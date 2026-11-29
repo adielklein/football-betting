@@ -44,7 +44,7 @@ router.get('/vapid-public-key', (req, res) => {
 });
 
 // סטטיסטיקות - תומך בשני המבנים
-router.get('/stats', async (req, res) => {
+router.get('/stats', requireAdmin, async (req, res) => {
   try {
     const totalUsers = await User.countDocuments();
     
@@ -121,7 +121,7 @@ router.get('/admin/overview', requireAdmin, async (req, res) => {
 });
 
 // קבל רשימת משתמשים עם התראות
-router.get('/users', async (req, res) => {
+router.get('/users', requireAdmin, async (req, res) => {
   try {
     const users = await User.find(
       { 
@@ -142,7 +142,7 @@ router.get('/users', async (req, res) => {
 });
 
 // קבל את כל המשתמשים
-router.get('/all-users', async (req, res) => {
+router.get('/all-users', requireAdmin, async (req, res) => {
   try {
     const users = await User.find({}, 'name username pushSettings');
     
@@ -459,7 +459,9 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
 // קבלת ההתראה האחרונה (in-app)
 router.get('/latest', async (req, res) => {
   try {
-    const latest = await InAppNotification.findOne().sort({ createdAt: -1 });
+    // ההודעה האחרונה של הליגה של הבקשה, או הודעה לכל הליגות (בלי ליגה)
+    const scope = req.league?.all ? {} : { privateLeagueId: { $in: [req.league?.id || null, null] } };
+    const latest = await InAppNotification.findOne(scope).sort({ createdAt: -1 });
     res.json(latest || null);
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -9,6 +9,7 @@ const { buildNearMissReport } = require('../services/nearMissReport');
 const { buildLuckTable } = require('../services/luckTable');
 const { buildCourageTable } = require('../services/courageTable');
 const { buildParticipation } = require('../services/participation');
+const { requireAdmin } = require('../middleware/requireAdmin');
 const { buildWeeklyTimeline } = require('../services/weeklyTimeline');
 const { buildBettingTwins } = require('../services/bettingTwins');
 const { computeStreaks } = require('../services/streaks');
@@ -26,13 +27,15 @@ router.get('/wrapped/:userId', async (req, res) => {
     const season = String(req.query.season || '');
     const month = req.query.month ? Number(req.query.month) : null;
     if (!season) return res.status(400).json({ message: 'חסרה עונה' });
-    const weeks = await Week.find({ season, ...(month ? { month } : {}) }, '_id').lean();
+    // רק הליגה של הבקשה (services/leagueScope)
+    const { leagueFilter, playersFilter } = require('../services/leagueScope');
+    const weeks = await Week.find({ season, ...(month ? { month } : {}), ...leagueFilter(req) }, '_id').lean();
     const weekIds = weeks.map((w) => w._id);
     if (!weekIds.length) return res.json(null);
     const [matches, bets, users] = await Promise.all([
       Match.find({ weekId: { $in: weekIds } }, 'weekId team1 team2 result odds').lean(),
       Bet.find({ weekId: { $in: weekIds } }, 'userId matchId weekId prediction points').lean(),
-      User.find({ role: { $ne: 'admin' } }, 'name role').lean()
+      User.find(await playersFilter(req, { base: { role: { $ne: 'admin' } }, includeBot: true }), 'name role').lean()
     ]);
     const roster = users.map((u) => ({ ...u, role: u.role || 'player' }));
     res.json(buildWrapped({ matches, bets, users: roster, userId: req.params.userId }));
@@ -46,9 +49,21 @@ router.get('/user/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
 
+    // ליגות פרטיות: רק שבועות הליגה של הבקשה, ורק שחקן שחבר בה
+    const { leagueFilter, leagueWeekIds, playersFilter, memberIds } = require('../services/leagueScope');
+    const scopedLeague = !req.league?.all;
+    const lgWeekIds = scopedLeague ? await leagueWeekIds(req) : null;
+    const lgMembers = scopedLeague ? (await memberIds(req.league?.id)).map(String) : null;
+    if (scopedLeague && !lgMembers.includes(String(userId))) {
+      // McCannkey אינו חבר רשמי, אבל מופיע בטבלה של ליגה שמפעילה אותו
+      const target = await User.findById(userId, 'role').lean().catch(() => null);
+      if (target?.role !== 'bot') return res.status(404).json({ message: 'השחקן לא נמצא' });
+    }
+    const inLeague = scopedLeague ? { weekId: { $in: lgWeekIds } } : {};
+
     // שליפת כל ההימורים של המשתמש עם פרטי משחק
-    const bets = await Bet.find({ userId }).populate('matchId').populate('weekId');
-    const scores = await Score.find({ userId }).populate('weekId');
+    const bets = await Bet.find({ userId, ...inLeague }).populate('matchId').populate('weekId');
+    const scores = await Score.find({ userId, ...inLeague }).populate('weekId');
 
     // סינון הימורים עם משחקים שיש להם תוצאות
     const completedBets = bets.filter(bet => {
@@ -168,7 +183,7 @@ router.get('/user/:userId', async (req, res) => {
 
     const rivalScores = weekIds.length
       ? await Score.find(
-          { weekId: { $in: weekIds }, userId: { $nin: [userId, ...adminIds] } },
+          { weekId: { $in: weekIds }, userId: { $nin: [userId, ...adminIds], ...(scopedLeague ? { $in: lgMembers } : {}) } },
           'weekId weeklyScore'
         ).lean()
       : [];
@@ -201,7 +216,7 @@ router.get('/user/:userId', async (req, res) => {
       ? [[], []]
       : await Promise.all([
           Bet.find({ matchId: { $in: closedMatchIds }, userId: { $ne: userId } }, 'userId matchId prediction').lean(),
-          User.find({ role: { $ne: 'admin' }, _id: { $ne: userId } }, 'name').lean(),
+          User.find({ ...(await playersFilter(req, { base: { role: { $ne: 'admin' } } })), ...(scopedLeague ? { _id: { $in: lgMembers.filter((x) => x !== String(userId)) } } : { _id: { $ne: userId } }) }, 'name').lean(),
         ]);
     const bettingTwins = buildBettingTwins(
       closedBets.map((b) => ({ matchId: b.matchId._id, prediction: b.prediction })),
@@ -253,14 +268,14 @@ router.get('/user/:userId', async (req, res) => {
       const season = latestScored.weekId.season;
       // אותם כללים כמו הטבלה העונתית: רק שבועות פעילים, ושחקן שהוחרג
       // מחודש מסוים לא נספר בשבועות של אותו חודש
-      const seasonWeeks = (await Week.find({ season, active: true }, 'name month lockTime createdAt').lean())
+      const seasonWeeks = (await Week.find({ season, active: true, ...leagueFilter(req) }, 'name month lockTime createdAt').lean())
         .sort((a, b) => weekTime(a) - weekTime(b));
       const [seasonScores, exclusions] = await Promise.all([
         Score.find(
-          { weekId: { $in: seasonWeeks.map((w) => w._id) }, userId: { $nin: adminIds } },
+          { weekId: { $in: seasonWeeks.map((w) => w._id) }, userId: { $nin: adminIds, ...(scopedLeague ? { $in: lgMembers } : {}) } },
           'userId weekId weeklyScore'
         ).lean(),
-        MonthExclusion.find({ season }, 'userId month').lean(),
+        MonthExclusion.find({ season, ...leagueFilter(req) }, 'userId month').lean(),
       ]);
       const excluded = new Set(exclusions.map((e) => `${e.userId}:${e.month}`));
       const monthOf = new Map(seasonWeeks.map((w) => [String(w._id), w.month || new Date(w.createdAt).getMonth() + 1]));
@@ -312,19 +327,24 @@ router.get('/user/:userId', async (req, res) => {
 //
 // טבלה אחת לכל הליגה, ולכן היא מחושבת פעם אחת ומוגשת מהזיכרון לכולם.
 // בלי הקאש כל שחקן שנכנס ללשונית היה גורר שליפה של כל ההימורים במסד.
-let luckCache = { at: 0, rows: null };
+const luckCache = new Map();
 const LUCK_TTL_MS = 5 * 60 * 1000;
 
 router.get('/luck-table', async (req, res) => {
   try {
-    if (luckCache.rows && Date.now() - luckCache.at < LUCK_TTL_MS) {
-      return res.json(luckCache.rows);
+    // טבלה לכל ליגה פרטית - ומטמון לכל ליגה
+    const ck = req.league?.all ? 'all' : String(req.league?.id || 'none');
+    const hit = luckCache.get(ck);
+    if (hit && Date.now() - hit.at < LUCK_TTL_MS) {
+      return res.json(hit.rows);
     }
 
+    const { leagueWeekIds, playersFilter } = require('../services/leagueScope');
+    const inLeague = req.league?.all ? {} : { weekId: { $in: await leagueWeekIds(req) } };
     const [players, bets, matches] = await Promise.all([
-      User.find({ role: { $nin: ['admin', 'bot'] } }, 'name').lean(),
-      Bet.find({}, 'userId matchId prediction').lean(),
-      Match.find({}, 'result odds').lean()
+      User.find(await playersFilter(req), 'name').lean(),
+      Bet.find(inLeague, 'userId matchId prediction').lean(),
+      Match.find(inLeague, 'result odds').lean()
     ]);
 
     const matchById = new Map(matches.map((m) => [String(m._id), m]));
@@ -337,7 +357,7 @@ router.get('/luck-table', async (req, res) => {
       players
     );
 
-    luckCache = { at: Date.now(), rows };
+    luckCache.set(ck, { at: Date.now(), rows });
     res.json(rows);
   } catch (error) {
     console.error('luck-table error:', error);
@@ -349,18 +369,22 @@ router.get('/luck-table', async (req, res) => {
 //
 // כמו טבלת חוסר המזל: טבלה אחת לכל הליגה, ולכן מחושבת פעם אחת ומוגשת
 // מהזיכרון לכולם במקום שליפה מלאה לכל כניסה
-let courageCache = { at: 0, rows: null };
+const courageCache = new Map();
 
 router.get('/courage-table', async (req, res) => {
   try {
-    if (courageCache.rows && Date.now() - courageCache.at < LUCK_TTL_MS) {
-      return res.json(courageCache.rows);
+    const ck = req.league?.all ? 'all' : String(req.league?.id || 'none');
+    const hit = courageCache.get(ck);
+    if (hit && Date.now() - hit.at < LUCK_TTL_MS) {
+      return res.json(hit.rows);
     }
 
+    const { leagueWeekIds, playersFilter } = require('../services/leagueScope');
+    const inLeague = req.league?.all ? {} : { weekId: { $in: await leagueWeekIds(req) } };
     const [players, bets, matches] = await Promise.all([
-      User.find({ role: { $nin: ['admin', 'bot'] } }, 'name').lean(),
-      Bet.find({}, 'userId matchId prediction points').lean(),
-      Match.find({}, 'result odds').lean()
+      User.find(await playersFilter(req), 'name').lean(),
+      Bet.find(inLeague, 'userId matchId prediction points').lean(),
+      Match.find(inLeague, 'result odds').lean()
     ]);
 
     const matchById = new Map(matches.map((m) => [String(m._id), m]));
@@ -374,7 +398,7 @@ router.get('/courage-table', async (req, res) => {
       players
     );
 
-    courageCache = { at: Date.now(), rows };
+    courageCache.set(ck, { at: Date.now(), rows });
     res.json(rows);
   } catch (error) {
     console.error('courage-table error:', error);
@@ -383,7 +407,7 @@ router.get('/courage-table', async (req, res) => {
 });
 
 // GET /api/stats/admin - סטטיסטיקות מקיפות לאדמין
-router.get('/admin', async (req, res) => {
+router.get('/admin', requireAdmin, async (req, res) => {
   try {
     const User = require('../models/User');
     const League = require('../models/League');

@@ -11,7 +11,9 @@ const router = express.Router();
 // Get all weeks
 router.get('/', async (req, res) => {
   try {
-    const weeks = await Week.find().sort({ createdAt: 1 });
+    // רק השבועות של הליגה הפרטית של הבקשה (services/leagueScope)
+    const { leagueFilter } = require('../services/leagueScope');
+    const weeks = await Week.find(leagueFilter(req)).sort({ createdAt: 1 });
     res.json(weeks);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -22,7 +24,8 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const week = await Week.findById(req.params.id);
-    if (!week) {
+    const { weekInScope } = require('../services/leagueScope');
+    if (!week || !(await weekInScope(req, req.params.id, '_id privateLeagueId'))) {
       return res.status(404).json({ message: 'Week not found' });
     }
     

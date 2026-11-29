@@ -11,14 +11,17 @@ router.get('/', async (req, res) => {
       return res.status(400).json({ message: 'season is required' });
     }
 
+    const { leagueFilter } = require('../services/leagueScope');
+    const scope = leagueFilter(req);
     if (!month) {
-      const exclusions = await MonthExclusion.find({ season });
+      const exclusions = await MonthExclusion.find({ season, ...scope });
       return res.json(exclusions.map(e => ({ userId: e.userId.toString(), month: e.month })));
     }
 
     const exclusions = await MonthExclusion.find({
       month: parseInt(month),
-      season
+      season,
+      ...scope
     });
     res.json(exclusions.map(e => e.userId.toString()));
   } catch (error) {

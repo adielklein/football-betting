@@ -68,6 +68,8 @@ router.get('/live-log', requireAdmin, async (req, res) => {
 // Get all matches for a week
 router.get('/week/:weekId', async (req, res) => {
   try {
+    const { weekInScope } = require('../services/leagueScope');
+    if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
     const matches = await Match.find({ weekId: req.params.weekId })
       .populate('leagueId');
 

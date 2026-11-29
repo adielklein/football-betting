@@ -5,6 +5,7 @@ const Week = require('../models/Week');
 const User = require('../models/User'); // 🆕 נוסף לבדיקת תפקיד משתמש
 const { logAdminAction } = require('../services/auditService');
 const { logActivity, logBet } = require('../services/activityLog');
+const { weekInScope, isMember } = require('../services/leagueScope');
 const { requireUser } = require('../middleware/requireAdmin');
 const { isMatchOpen, redactBets, lockModeOf } = require('../services/betLock');
 const router = express.Router();
@@ -36,6 +37,7 @@ const closedReason = async (week, match) => {
 // Get user bets for a week
 router.get('/user/:userId/week/:weekId', async (req, res) => {
   try {
+    if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
     const bets = await Bet.find({ 
       userId: req.params.userId, 
       weekId: req.params.weekId 
@@ -50,6 +52,7 @@ router.get('/user/:userId/week/:weekId', async (req, res) => {
 // Get all bets for a week (admin view)
 router.get('/week/:weekId', async (req, res) => {
   try {
+    if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
     const bets = await Bet.find({ weekId: req.params.weekId })
       .populate('userId', 'name email role')
       .populate('matchId');
@@ -78,6 +81,10 @@ router.post('/:id/react', requireUser, async (req, res) => {
       Match.findById(bet.matchId).lean(),
       Match.find({ weekId: bet.weekId }, 'fullDate').lean()
     ]);
+    // רק חבר בליגה של השבוע מגיב
+    if (week && week.privateLeagueId && !(await isMember(me._id, week.privateLeagueId))) {
+      return res.status(404).json({ message: 'ההימור לא נמצא' });
+    }
     if (!week || !match || !isMatchLocked(week, match, weekMatches)) {
       return res.status(400).json({ message: 'אפשר להגיב רק אחרי שהמשחק התחיל' });
     }
@@ -144,6 +151,11 @@ router.post('/', requireUser, async (req, res) => {
     const week = await Week.findById(match.weekId || weekId);
     if (!week) {
       return res.status(404).json({ message: 'Week not found' });
+    }
+
+    // מהמרים רק בליגה שחברים בה - לפי הליגה של השבוע, לא לפי מה שהלקוח שלח
+    if (!isAdmin && week.privateLeagueId && !(await isMember(requesterUser._id, week.privateLeagueId))) {
+      return res.status(404).json({ message: 'Match not found' });
     }
 
     // אדמין מחורג מכל בדיקות הנעילה
@@ -223,6 +235,10 @@ router.patch('/:id', requireUser, async (req, res) => {
     
     console.log(`🔍 עדכון הימור: בעלים ${betOwner?.name}, מבקש ${requesterUser?.name}, תפקיד מבקש: ${requesterUser?.role}, אדמין: ${isAdmin}`);
     
+    if (!isAdmin && week?._id && week.privateLeagueId && !(await isMember(requesterUser._id, week.privateLeagueId))) {
+      return res.status(404).json({ message: 'Bet not found' });
+    }
+
     // אדמין מחורג מכל בדיקות הנעילה
     if (!isAdmin) {
       const match = await Match.findById(existingBet.matchId).lean();

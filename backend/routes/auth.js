@@ -113,7 +113,18 @@ router.post('/login', async (req, res) => {
 // Get all users (for admin)
 router.get('/users', async (req, res) => {
   try {
-    const users = await User.find()
+    // ליגות פרטיות: שחקן רואה רק את חברי הליגה שלו (ו-McCannkey אם הליגה
+    // מפעילה אותו), ואת עצמו. מנהל ראשי בלי ליגה נבחרת - את כולם
+    const { playersFilter } = require('../services/leagueScope');
+    const all = !!req.league?.all;
+    let query = {};
+    if (!all) {
+      const f = await playersFilter(req, { base: {}, includeBot: true });
+      const ids = [...(f._id?.$in || [])];
+      if (req.authUser) ids.push(req.authUser._id);
+      query = { _id: { $in: ids } };
+    }
+    const users = await User.find(query)
       .select('name username role theme pushSettings nameLocked defaultTab extendedStats')
       .lean();
 
@@ -143,7 +154,12 @@ router.get('/users', async (req, res) => {
       };
     };
 
-    res.json(users.map((u) => ({ ...u, pushSettings: summarize(u.pushSettings) })));
+    // שחקן לא צריך את שם המשתמש ואת הגדרות ההתראות של אחרים - רק של עצמו
+    const me = String(req.authUser?._id || '');
+    const isAdminReq = req.authUser?.role === 'admin';
+    res.json(users.map((u) => (isAdminReq || String(u._id) === me
+      ? { ...u, pushSettings: summarize(u.pushSettings) }
+      : { _id: u._id, name: u.name, role: u.role, theme: u.theme })));
   } catch (error) {
     console.error('Error getting users:', error);
     res.status(500).json({ message: error.message });
