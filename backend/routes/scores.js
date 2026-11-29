@@ -33,16 +33,30 @@ router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
     // הכל נשלף בשלוש שאילתות ומחושב בזיכרון. הגרסה הקודמת שלפה הימור אחד
     // בכל פעם בתוך לולאה כפולה (משתמשים x משחקים) והגיעה ל-~240 סיבובים
     // למסד, כ-30 שניות לשבוע אחד - מספיק קרוב ל-timeout כדי להיכשל.
-    const [allWeekMatches, users] = await Promise.all([
-      Match.find({ weekId }),
-      User.find()
-    ]);
+    const allWeekMatches = await Match.find({ weekId });
 
     const hasResult = (m) => m.result && m.result.team1Goals != null && m.result.team2Goals != null;
     const playedMatches = allWeekMatches.filter(hasResult);
     const matchById = new Map(allWeekMatches.map((m) => [m._id.toString(), m]));
 
     const bets = await Bet.find({ matchId: { $in: allWeekMatches.map((m) => m._id) } });
+
+    // מי מקבל ניקוד בשבוע הזה: חברי הליגה הפרטית של השבוע, McCannkey אם
+    // הליגה מפעילה אותו, וכל מי שהימר בו (גם מי שהוצא מאז מהליגה - ההיסטוריה
+    // שלו נשמרת). בלי זה כל שחקן בכל ליגה היה מקבל 0 בכל שבוע של ליגה אחרת
+    const leagueId = week?.privateLeagueId || null;
+    const { memberIds } = require('../services/leagueScope');
+    const PrivateLeague = require('../models/PrivateLeague');
+    const lg = leagueId ? await PrivateLeague.findById(leagueId, 'mccannkey').lean() : null;
+    const eligible = new Set([
+      ...(leagueId ? (await memberIds(leagueId)).map(String) : []),
+      ...bets.map((b) => String(b.userId))
+    ]);
+    const users = await User.find(leagueId
+      ? { $or: [{ _id: { $in: [...eligible] } }, ...(lg?.mccannkey ? [{ role: 'bot' }] : [])] }
+      : {});
+    // השבועות של אותה ליגה - לסכום המצטבר
+    const leagueWeekIdList = leagueId ? await Week.find({ privateLeagueId: leagueId }).distinct('_id') : null;
 
     const betOps = [];
     const weeklyByUser = new Map();
@@ -121,13 +135,16 @@ router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
     if (scoreOps.length > 0) await Score.bulkWrite(scoreOps);
 
     // סכום מצטבר לכל משתמש - אגרגציה אחת במקום שאילתה לכל משתמש
+    // הסכום המצטבר - בתוך הליגה בלבד: מי שמשחק בשתי ליגות מקבל סכום נפרד לכל אחת
+    const inLeague = leagueWeekIdList ? { weekId: { $in: leagueWeekIdList } } : {};
     const totals = await Score.aggregate([
+      ...(leagueWeekIdList ? [{ $match: inLeague }] : []),
       { $group: { _id: '$userId', total: { $sum: '$weeklyScore' } } }
     ]);
     if (totals.length > 0) {
       await Score.bulkWrite(
         totals.map((t) => ({
-          updateMany: { filter: { userId: t._id }, update: { $set: { totalScore: round1(t.total) } } }
+          updateMany: { filter: { userId: t._id, ...inLeague }, update: { $set: { totalScore: round1(t.total) } } }
         }))
       );
     }
@@ -139,7 +156,7 @@ router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
 
     // מוחרגים מהחודש אינם בתחרות, ולכן אינם מקבלים אף התראת תוצאה
     const excludedIds = week
-      ? (await MonthExclusion.find({ month: week.month, season: week.season })).map((e) => e.userId.toString())
+      ? (await MonthExclusion.find({ month: week.month, season: week.season, ...(leagueId ? { privateLeagueId: leagueId } : {}) })).map((e) => e.userId.toString())
       : [];
 
     // מי שהתראת הבול באמת יצאה אליו. רק עבורו ההתראה הזו "מכסה" את המשחק,
@@ -169,12 +186,12 @@ router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
             ? `/#/allbets?week=${weekId}&match=${single.matchId}`
             : `/#/allbets?week=${weekId}`;
 
-          await sendNotificationToUsers([eu.userId], title, body, {
+          await require('../services/leagueNotify').sendToLeagueUsers(leagueId, [eu.userId], title, body, {
             type: 'exact_score',
             url,
             // חישוב ניקוד שרץ שוב על אותן תוצאות לא יוסיף התראה שנייה
             // על המכשיר, אלא יחליף את הקיימת
-            dedupeKey: `exact:${eu.exactMatches.map((m) => `${m.team1}${m.score}${m.team2}`).join('|')}`
+            dedupeKey: `exact:${leagueId || ''}:${eu.exactMatches.map((m) => `${m.team1}${m.score}${m.team2}`).join('|')}`
           });
           exactNotifiedUserIds.add(eu.userId.toString());
         }
@@ -214,12 +231,12 @@ router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
             points
           };
           const text = describeEvent(event, match.team1, match.team2);
-          await sendNotificationToUsers([userId], text.title, text.body, {
+          await require('../services/leagueNotify').sendToLeagueUsers(leagueId, [userId], text.title, text.body, {
             type: 'match_end',
             matchId: String(match._id),
             // אותו היגיון: סוף משחק עם הניקוד מוביל למשחק עצמו
             url: `/#/allbets?week=${weekId}&match=${String(match._id)}`,
-            dedupeKey: `${match.externalId || match._id}:${eventKey(event)}`
+            dedupeKey: `${leagueId || ''}:${match.externalId || match._id}:${eventKey(event)}`
           });
         }
         if (recipients.length > 0) {

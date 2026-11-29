@@ -543,9 +543,10 @@ const loadPending = async (weekId) => {
 
   const [matches, players, bets, exclusions] = await Promise.all([
     Match.find({ weekId }, '_id fullDate team1 team2').lean(),
-    User.find({ role: { $nin: ['admin', 'bot'] } }, 'name pushSettings').lean(),
+    // רק חברי הליגה הפרטית של השבוע
+    User.find({ role: { $nin: ['admin', 'bot'] }, ...(week.privateLeagueId ? { _id: { $in: await require('../services/leagueScope').memberIds(week.privateLeagueId) } } : {}) }, 'name pushSettings').lean(),
     Bet.find({ weekId }, 'userId matchId').lean(),
-    MonthExclusion.find({ month: week.month, season: week.season }, 'userId').lean()
+    MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean()
   ]);
 
   // נעילה לפי משחק: הבדיקה היא על המשחק הקרוב בשבוע (או המשחקים, כשכמה
@@ -636,12 +637,14 @@ router.post('/nudge/:weekId', requireAdmin, async (req, res) => {
       const { title, body } = data.slot
         ? matchReminderText({ missing: row.missingIds.map((id) => data.matchesById.get(id)).filter(Boolean), deadline: data.slot.at })
         : nudgeMessage(data.week, row);
-      const result = await sendNotificationToUsers(
-        [row.userId], title, body,
+      // מי שחבר בכמה ליגות - עם שם הליגה בכותרת
+      const results = await require('../services/leagueNotify').sendToLeagueUsers(
+        data.week.privateLeagueId || null, [row.userId], title, body,
         { type: 'nudge', weekId: String(data.week._id), url: '/#/betting' }
       );
-      sent += result?.sent || 0;
-      if ((result?.sent || 0) > 0) reached++;
+      const got = results.reduce((n, r) => n + (r?.sent || 0), 0);
+      sent += got;
+      if (got > 0) reached++;
     }
 
     const { logAdminAction } = require('../services/auditService');
@@ -660,6 +663,6 @@ router.post('/nudge/:weekId', requireAdmin, async (req, res) => {
 });
 
 // Route לבדיקה
-router.get('/check', checkRoute);
+router.get('/check', requireAdmin, checkRoute);
 
 module.exports = router;

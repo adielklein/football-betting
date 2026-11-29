@@ -21,7 +21,9 @@ const { lockModeOf, matchLockAt } = require('./betLock');
 
 // שירות הפוש נטען בזמן השליחה ולא בראש הקובץ: הוא זורק כשאין מפתחות VAPID,
 // ולכן טעינה מוקדמת שלו הייתה מונעת בדיקה של לוגיקת הבחירה בלי סביבת ייצור.
-const sendToUsers = (...args) => require('./pushNotifications').sendNotificationToUsers(...args);
+// לפי הליגה של השבוע: מי שחבר בכמה ליגות מקבל את שם הליגה בכותרת
+const sendToUsers = (ids, title, body, data, week) => require('./leagueNotify').sendToLeagueUsers(week?.privateLeagueId || null, ids, title, body, data);
+const leagueMembers = (leagueId) => require('./leagueScope').memberIds(leagueId);
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -117,13 +119,15 @@ const selectRecipients = async (week, now = new Date()) => {
   const [candidates, exclusions, bets] = await Promise.all([
     User.find({
       role: { $nin: ['admin', 'bot'] },
+      // רק חברי הליגה הפרטית של השבוע
+      ...(week.privateLeagueId ? { _id: { $in: await leagueMembers(week.privateLeagueId) } } : {}),
       'pushSettings.enabled': true,
       $or: [
         { 'pushSettings.subscriptions.0': { $exists: true } },
         { 'pushSettings.subscription': { $exists: true, $ne: null } }
       ]
     }, 'name pushSettings.hoursBeforeLock').lean(),
-    MonthExclusion.find({ month: week.month, season: week.season }, 'userId').lean(),
+    MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean(),
     Bet.find({ weekId: week._id }, 'userId matchId').lean()
   ]);
 
@@ -169,13 +173,15 @@ const selectMatchModeRecipients = async (week, now = new Date()) => {
   const [candidates, exclusions, bets] = await Promise.all([
     User.find({
       role: { $nin: ['admin', 'bot'] },
+      // רק חברי הליגה הפרטית של השבוע
+      ...(week.privateLeagueId ? { _id: { $in: await leagueMembers(week.privateLeagueId) } } : {}),
       'pushSettings.enabled': true,
       $or: [
         { 'pushSettings.subscriptions.0': { $exists: true } },
         { 'pushSettings.subscription': { $exists: true, $ne: null } }
       ]
     }, 'name pushSettings.hoursBeforeLock').lean(),
-    MonthExclusion.find({ month: week.month, season: week.season }, 'userId').lean(),
+    MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean(),
     Bet.find({ weekId: week._id }, 'userId matchId').lean()
   ]);
   const excluded = new Set(exclusions.map((e) => String(e.userId)));
@@ -236,7 +242,7 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
         const { title, body } = matchReminderText({ missing, deadline, now });
         report.push({ week: week.name, sent: group.length, users: group.map((u) => ({ name: u.name })), title, body });
         if (dryRun) continue;
-        await sendToUsers(group.map((u) => u._id), title, body, { type: 'lock-reminder', weekId: String(week._id), url: '/' });
+        await sendToUsers(group.map((u) => u._id), title, body, { type: 'lock-reminder', weekId: String(week._id), url: '/' }, week);
         await Week.updateOne({ _id: week._id }, { $addToSet: { matchRemindersSent: { $each: group.map((u) => u.key) } } });
         console.log(`⏰ [REMINDER] ${week.name}: "${title}" → ${group.length} שחקנים`);
       }
@@ -282,7 +288,7 @@ const runLockReminders = async ({ dryRun = false, now = new Date() } = {}) => {
       byBody.get(b).push(u._id);
     }
     for (const [b, ids] of byBody) {
-      await sendToUsers(ids, title, b, { type: 'lock-reminder', weekId: String(week._id), url: '/' });
+      await sendToUsers(ids, title, b, { type: 'lock-reminder', weekId: String(week._id), url: '/' }, week);
     }
 
     // הסימון נשמר מיד אחרי השליחה. במקרה הגרוע משתמש לא יקבל תזכורת

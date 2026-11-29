@@ -88,6 +88,8 @@ const finished = (m) => m.result && m.result.team1Goals != null && m.result.team
 const betWeek = async (weekId, { all = false, refreshDue = false, now = new Date() } = {}) => {
   const week = await Week.findById(weekId).lean();
   if (!isOpen(week, now)) return 0;
+  // מהמר רק בליגות פרטיות שהפעילו אותו
+  if (!(await playsInLeague(week.privateLeagueId))) return 0;
   const uid = await botId();
   const allMatches = await Match.find({ weekId: week._id }).lean();
   // רק משחקים שעוד אפשר להמר עליהם (בנעילה לפי משחק - שעוד לא התחילו)
@@ -122,6 +124,14 @@ const betWeek = async (weekId, { all = false, refreshDue = false, now = new Date
 
 // רץ כל כמה דקות: משלים הימורים חסרים בכל שבוע פתוח, ושעה ורבע לפני
 // הנעילה מעדכן את הכל פעם אחת (הסימון נשמר על השבוע ושורד הפעלה מחדש)
+// האם הליגה הפרטית מפעילה את McCannkey (שבוע ישן בלי ליגה - כן, כמו קודם)
+const playsInLeague = async (leagueId) => {
+  if (!leagueId) return true;
+  const PrivateLeague = require('../models/PrivateLeague');
+  const lg = await PrivateLeague.findById(leagueId, 'mccannkey').lean();
+  return !!lg?.mccannkey;
+};
+
 const runMcCannkey = async (now = new Date()) => {
   const weeks = await Week.find({ active: true, locked: false, lockTime: { $gt: now } }).lean();
   for (const w of weeks) {

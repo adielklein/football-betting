@@ -40,21 +40,25 @@ const loadWeekData = async (weeks) => {
       matches: weekMatches,
       bets: bets.filter((b) => matchIds.has(String(b.matchId))),
       scores: scores.filter((s) => String(s.weekId) === wid),
-      exclusions: exclusions.filter((e) => e.month === week.month && e.season === week.season)
+      exclusions: exclusions.filter((e) => e.month === week.month && e.season === week.season
+        && (!week.privateLeagueId || String(e.privateLeagueId) === String(week.privateLeagueId)))
     };
   });
 };
 
-const loadPeople = async () => {
-  const users = await User.find({}, 'name role pushSettings').lean();
+// leagueId: רק חברי הליגה הפרטית (ומנהלים, שלא נספרים כשחקנים ממילא)
+const loadPeople = async (leagueId = null) => {
+  const ids = leagueId ? await require('../services/leagueScope').memberIds(leagueId) : null;
+  const users = await User.find(ids ? { $or: [{ _id: { $in: ids } }, { role: 'admin' }] } : {}, 'name role pushSettings').lean();
   return { users, players: users.filter((u) => u.role !== 'admin' && u.role !== 'bot') };
 };
 
 // 📋 היום: מה צריך לעשות עכשיו
 router.get('/today', async (req, res) => {
   try {
-    const weeks = await Week.find().sort({ createdAt: -1 }).limit(RECENT_WEEKS).lean();
-    const [weekData, people] = await Promise.all([loadWeekData(weeks), loadPeople()]);
+    const { leagueFilter } = require('../services/leagueScope');
+    const weeks = await Week.find(leagueFilter(req)).sort({ createdAt: -1 }).limit(RECENT_WEEKS).lean();
+    const [weekData, people] = await Promise.all([loadWeekData(weeks), loadPeople(req.league?.all ? null : req.league?.id)]);
     res.json(buildToday({
       weekData,
       ...people,
@@ -72,7 +76,7 @@ router.get('/week/:weekId', async (req, res) => {
   try {
     const week = await Week.findById(req.params.weekId).lean();
     if (!week) return res.status(404).json({ message: 'השבוע לא נמצא' });
-    const [[data], people] = await Promise.all([loadWeekData([week]), loadPeople()]);
+    const [[data], people] = await Promise.all([loadWeekData([week]), loadPeople(week.privateLeagueId || null)]);
     res.json(buildWeekStatus({ ...data, ...people }));
   } catch (error) {
     console.error('❌ [admin/week] error:', error);

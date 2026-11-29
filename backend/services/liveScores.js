@@ -181,21 +181,42 @@ const toLiveEntry = (match, game) => {
 };
 
 // שליפה אחת עבור אוסף משחקים. מחזירה מפה מ-matchId לנתוני החי.
+// תשובות 365 לכל משחק אמיתי, לכמה שניות. אותו משחק יכול להיות בכמה
+// שבועות - גם בכמה ליגות פרטיות - ואז הוא נבדק מול 365 פעם אחת בסבב, ולא
+// פעם לכל שבוע. כך מספר הליגות לא מכפיל את הפניות ל-365
+const GAME_TTL_MS = 8 * 1000;
+const rawGames = new Map(); // gameId -> { at, game }
+
 const fetchLiveFor = async (matches) => {
   const withExternal = matches.filter((m) => is365Id(m.externalId));
   if (withExternal.length === 0) return [];
 
-  const byGameId = new Map(withExternal.map((m) => [String(stripPrefix(m.externalId)), m]));
-  const ids = [...byGameId.keys()].join(',');
+  const byGameId = new Map();
+  for (const m of withExternal) {
+    const gid = String(stripPrefix(m.externalId));
+    if (!byGameId.has(gid)) byGameId.set(gid, []);
+    byGameId.get(gid).push(m);
+  }
+  const now = Date.now();
+  const missing = [...byGameId.keys()].filter((gid) => !(rawGames.get(gid) && now - rawGames.get(gid).at < GAME_TTL_MS));
 
-  const json = await apiGet(`/games/current/?${COMMON_QUERY}&games=${ids}`);
+  if (missing.length) {
+    const json = await apiGet(`/games/current/?${COMMON_QUERY}&games=${missing.join(',')}`);
+    for (const game of json.games || []) rawGames.set(String(game.id), { at: Date.now(), game });
+    // ניקוי: לא לצבור משחקים ישנים בזיכרון
+    if (rawGames.size > 500) for (const [k, v] of rawGames) if (Date.now() - v.at > GAME_TTL_MS) rawGames.delete(k);
+  }
 
-  return (json.games || [])
-    .map((game) => {
-      const match = byGameId.get(String(game.id));
-      return match ? toLiveEntry(match, game) : null;
-    })
-    .filter(Boolean);
+  const out = [];
+  for (const [gid, list] of byGameId) {
+    const hit = rawGames.get(gid);
+    if (!hit) continue;
+    for (const match of list) {
+      const entry = toLiveEntry(match, hit.game);
+      if (entry) out.push(entry);
+    }
+  }
+  return out;
 };
 
 // ── נסיגה אחרי כישלון ─────────────────────────────────────────────

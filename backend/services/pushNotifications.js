@@ -447,10 +447,14 @@ async function sendWeekActivationNotification(week, options = {}) {
 
     // Filter out users excluded from this month
     const MonthExclusion = require('../models/MonthExclusion');
-    const exclusions = await MonthExclusion.find({ month: week.month, season: week.season });
+    const lgScope = week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {};
+    const exclusions = await MonthExclusion.find({ month: week.month, season: week.season, ...lgScope });
     const excludedIds = exclusions.map(e => e.userId.toString());
+    // רק חברי הליגה הפרטית של השבוע
+    const lgMembers = week.privateLeagueId ? await require('./leagueScope').memberIds(week.privateLeagueId) : null;
 
     const users = (await User.find({
+      ...(lgMembers ? { _id: { $in: lgMembers } } : {}),
       'pushSettings.enabled': true,
       $or: [
         { 'pushSettings.subscriptions.0': { $exists: true } },
@@ -517,13 +521,20 @@ async function sendWeekActivationNotification(week, options = {}) {
     let totalSent = 0;
     let usersReached = 0;
 
+    // מי שחבר בכמה ליגות - עם שם הליגה בכותרת
+    const { splitMultiLeague, leagueName, prefixed } = require('./leagueNotify');
+    const { multi } = await splitMultiLeague(users.map((u) => u._id));
+    const lgName = multi.size ? await leagueName(week.privateLeagueId) : null;
+    const multiPayload = { ...payload, title: prefixed(lgName, payload.title) };
+
     for (const user of users) {
       const subscriptions = getUserSubscriptions(user);
       const errors = [];
       let userSent = 0;
+      const userPayload = multi.has(String(user._id)) ? multiPayload : payload;
       
       for (const subscription of subscriptions) {
-        if (await sendNotification(subscription, payload, errors)) {
+        if (await sendNotification(subscription, userPayload, errors)) {
           userSent++;
           totalSent++;
         }

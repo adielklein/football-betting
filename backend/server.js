@@ -409,6 +409,18 @@ const {
 // sentInThisPoll מגיע מהסבב ולא נוצר כאן: אותו משחק יכול להיות שמור בשני
 // מסמכים, וגם בשני שבועות שונים - ואז אלה שתי קריאות נפרדות. זיכרון
 // משותף לכל הסבב הוא מה שהופך אותן לשליחה אחת
+// הליגה הפרטית של שבוע (לסבב אחד - ממוטמן לכמה דקות)
+const weekLeagueCache = new Map();
+const weekLeagueOf = async (weekId) => {
+  const k = String(weekId);
+  const hit = weekLeagueCache.get(k);
+  if (hit && Date.now() - hit.at < 5 * 60e3) return hit.id;
+  const w = await Week.findById(weekId, 'privateLeagueId').lean();
+  const id = w?.privateLeagueId || null;
+  weekLeagueCache.set(k, { id, at: Date.now() });
+  return id;
+};
+
 const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
   const User = require('./models/User');
   const { sendNotificationToUsers } = require('./services/pushNotifications');
@@ -498,19 +510,24 @@ const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
 
       const key = eventKey(event);
 
+      // אותו משחק אמיתי יכול להיות שמור בכמה שבועות - גם בכמה ליגות
+      // פרטיות. כל ליגה מקבלת את ההתראה לחבריה, אבל מי שחבר בשתי ליגות
+      // עם אותו משחק מקבל אותה פעם אחת (הזיכרון של הסבב הוא לפי משתמש)
       const sharedKey = `${match.externalId}|${key}`;
-      if (sentInThisPoll.has(sharedKey)) {
-        console.warn(`📣 [LIVE] ${event.type} כפול ל-${match.team1} - ${match.team2} (אותו משחק שמור פעמיים) - לא נשלח שוב`);
-        continue;
-      }
-      sentInThisPoll.add(sharedKey);
 
       try {
-        const recipients = await User.find(
-          { role: { $ne: 'admin' }, 'pushSettings.enabled': true, [`pushSettings.${setting}`]: true },
+        const leagueId = await weekLeagueOf(match.weekId);
+        const memberFilter = leagueId ? { _id: { $in: await require('./services/leagueScope').memberIds(leagueId) } } : {};
+        const recipients = (await User.find(
+          { role: { $ne: 'admin' }, ...memberFilter, 'pushSettings.enabled': true, [`pushSettings.${setting}`]: true },
           '_id'
-        );
-        if (recipients.length === 0) continue;
+        )).filter((u) => !sentInThisPoll.has(`${sharedKey}|${u._id}`));
+        if (recipients.length === 0) {
+          if (sentInThisPoll.has(sharedKey)) console.warn(`📣 [LIVE] ${event.type} ל-${match.team1} - ${match.team2}: כולם כבר קיבלו (אותו משחק שמור פעמיים)`);
+          continue;
+        }
+        sentInThisPoll.add(sharedKey);
+        recipients.forEach((u) => sentInThisPoll.add(`${sharedKey}|${u._id}`));
 
         // פרטי האירוע - מי כבש, באיזו דקה, והאם VAR פסל - מגיעים מנתיב
         // נפרד, ולכן נטענים רק כשיש אירוע ויש למי לשלוח. פעם אחת למשחק
@@ -604,13 +621,15 @@ const runLivePoll = async () => {
     // אותו משחק שמור בשני מסמכים - באותו שבוע או בשניים - הוא מקור להתראה
     // כפולה וגם לניקוד כפול, והוא לא נראה בשום מסך אחד. מדווח כאן כדי
     // שאפשר יהיה למצוא אותו במקום לנחש
+    // בתוך אותה ליגה פרטית בלבד: אותו משחק בשתי ליגות שונות זה תקין
     const copies = new Map();
+    const copyKey = async (m) => `${await weekLeagueOf(m.weekId)}|${m.externalId}`;
     for (const m of inWindow) {
-      const id = String(m.externalId);
+      const id = await copyKey(m);
       copies.set(id, (copies.get(id) || 0) + 1);
     }
     for (const m of inWindow) {
-      if (copies.get(String(m.externalId)) > 1) {
+      if (copies.get(await copyKey(m)) > 1) {
         console.warn(`⚠️ [LIVE] ${m.team1} - ${m.team2} שמור יותר מפעם אחת (שבוע ${m.weekId}, מסמך ${m._id})`);
       }
     }
