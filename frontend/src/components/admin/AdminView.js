@@ -13,7 +13,7 @@ import AdminStats from './AdminStats';
 import AuditLog from './AuditLog';
 import ActivityLog from './ActivityLog';
 import PrivateLeaguesAdmin from './PrivateLeaguesAdmin';
-import AdminLeaguePicker from './AdminLeaguePicker';
+import AdminLeagueBar, { ADMIN_LEAGUE_EVENT } from './AdminLeagueBar';
 import ServerLogs from './ServerLogs';
 import AdminToday from './AdminToday';
 import SubTabs from './SubTabs';
@@ -59,6 +59,16 @@ function AdminView({ user, onLogout }) {
   useEffect(() => {
     loadData();
   }, []);
+
+  // ליגות פרטיות: כשמחליפים ליגה בראש המסך - כל המסכים נטענים מחדש עליה
+  // (המפתח מרכיב אותם מחדש), בלי לטעון את האפליקציה כולה
+  const [leagueKey, setLeagueKey] = useState(0);
+  const [leaguesManager, setLeaguesManager] = useState(false);
+  useEffect(() => {
+    const onChange = () => { setLeaguesManager(false); setLeagueKey((k) => k + 1); loadData(); };
+    window.addEventListener(ADMIN_LEAGUE_EVENT, onChange);
+    return () => window.removeEventListener(ADMIN_LEAGUE_EVENT, onChange);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // גם מי שעובד רק במסך הניהול צריך שהמנוי שלו יסונכרן: זה מה שמרענן את
   // זיהוי המכשיר, וגם מה שנרשם מחדש כשהדפדפן ביטל את המנוי בשקט
@@ -177,7 +187,7 @@ function AdminView({ user, onLogout }) {
     { key: 'today', label: 'היום', icon: '📋' },
     { key: 'week', label: 'שבוע', icon: '📅' },
     { key: 'players', label: 'שחקנים', icon: '👥' },
-    { key: 'leagues', label: 'ליגות', icon: '🏆' },
+    { key: 'leagues', label: 'ליגות כדורגל', icon: '⚽' },
     { key: 'system', label: 'מערכת', icon: '⚙️' }
   ];
 
@@ -189,7 +199,6 @@ function AdminView({ user, onLogout }) {
       { key: 'logs', label: 'לוגים', icon: '📜' },
       { key: 'audit', label: 'פעולות', icon: '🔍', badge: auditCount },
       { key: 'activity', label: 'פעילות', icon: '🗂️' },
-      { key: 'privateLeagues', label: 'ליגות פרטיות', icon: '🏟️' },
       { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
     ] : [])
   ];
@@ -205,8 +214,17 @@ function AdminView({ user, onLogout }) {
       <AdminHeader user={user} onLogout={onLogout} />
 
       <div className="container">
-        {/* באיזו ליגה פרטית כל המסכים כאן עובדים (או כולן) */}
-        <AdminLeaguePicker />
+        {/* על איזו ליגה פרטית כל המסכים כאן עובדים - תמיד בראש המסך */}
+        {isPrimaryAdmin && <AdminLeagueBar onManage={() => setLeaguesManager(true)} />}
+
+        {/* ניהול הליגות הפרטיות - מסך מלא, עם חזרה */}
+        {leaguesManager && (
+          <ErrorBoundary name="admin:private-leagues">
+            <PrivateLeaguesAdmin onBack={() => setLeaguesManager(false)} />
+          </ErrorBoundary>
+        )}
+
+        <div key={leagueKey} style={{ display: leaguesManager ? 'none' : 'block' }}>
         {/* iOS-style segmented tab bar */}
         <div style={{
           display: 'grid',
@@ -291,13 +309,13 @@ function AdminView({ user, onLogout }) {
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
                   {sub === 'activity' && isPrimaryAdmin && <ActivityLog />}
-                  {sub === 'privateLeagues' && isPrimaryAdmin && <PrivateLeaguesAdmin />}
                   {sub === 'stats' && isPrimaryAdmin && <AdminStats />}
                 </>
               )}
             </SubTabs>
           )}
           </ErrorBoundary>
+        </div>
         </div>
 
         {/* חתימת הגרסה שרצה. אחרי דיפלוי, זו התשובה ל"האם אני כבר על

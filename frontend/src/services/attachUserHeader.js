@@ -23,17 +23,19 @@ window.fetch = async (input, init = {}) => {
   const token = getToken();
   const league = getLeague();
   let request = init;
+  let skipLeague = false;
   if (token || league) {
     const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined));
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    // הליגה הפרטית הנוכחית - השרת מסנן לפיה (ובודק שאני חבר בה)
-    if (league) headers.set('X-League', league);
+    // הליגה הפרטית הנוכחית - השרת מסנן לפיה (ובודק שאני חבר בה). קריאה
+    // שביקשה במפורש X-League ריק - בלי ליגה (מסך הניהול: "כל המשתמשים")
+    if (headers.has('X-League') && !headers.get('X-League')) { headers.delete('X-League'); skipLeague = true; } else if (league) headers.set('X-League', league);
     request = { ...init, headers };
   }
   // הליגה גם בכתובת של קריאות GET: התשובות נשמרות במטמון לפי כתובת (לשימוש
   // בלי קליטה), ובלי זה תשובה של ליגה אחת הייתה מוגשת בליגה אחרת
   const method = String(request.method || (typeof input !== 'string' ? input.method : '') || 'GET').toUpperCase();
-  if (league && method === 'GET' && typeof input === 'string') {
+  if (league && !skipLeague && method === 'GET' && typeof input === 'string') {
     input = input + (input.includes('?') ? '&' : '?') + 'lg=' + encodeURIComponent(league);
   }
 
