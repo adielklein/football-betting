@@ -85,6 +85,7 @@ router.post('/login', async (req, res) => {
     loginLimiter.succeed(ip, normalizeUsername(username));
 
     console.log(`התחברות מוצלחת: ${user.name} (${user.role}) - ערכת נושא: ${user.theme || 'default'}`);
+    require('../services/activityLog').logActivity({ user, action: 'login', details: 'התחברות' });
 
     res.json({
       message: 'התחברות מוצלחת',

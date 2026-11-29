@@ -11,6 +11,7 @@ import LeaguesManagement from './LeaguesManagement';
 import PushManagement from './PushManagement';
 import AdminStats from './AdminStats';
 import AuditLog from './AuditLog';
+import ActivityLog from './ActivityLog';
 import ServerLogs from './ServerLogs';
 import AdminToday from './AdminToday';
 import SubTabs from './SubTabs';
@@ -185,6 +186,7 @@ function AdminView({ user, onLogout }) {
     ...(isPrimaryAdmin ? [
       { key: 'logs', label: 'לוגים', icon: '📜' },
       { key: 'audit', label: 'פעולות', icon: '🔍', badge: auditCount },
+      { key: 'activity', label: 'פעילות', icon: '🗂️' },
       { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
     ] : [])
   ];
@@ -283,6 +285,7 @@ function AdminView({ user, onLogout }) {
                   {sub === 'push' && <PushManagement />}
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
+                  {sub === 'activity' && isPrimaryAdmin && <ActivityLog />}
                   {sub === 'stats' && isPrimaryAdmin && <AdminStats />}
                 </>
               )}

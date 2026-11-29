@@ -21,6 +21,7 @@ export function WrappedCard({ user, weeks }) {
   const uid = user?._id || user?.id;
   const cur = currentPeriod(weeks);
   const [open, setOpen] = useState(null);
+  const [openLabel, setOpenLabel] = useState('');
   const [busy, setBusy] = useState(false);
   if (!cur) return null;
   const show = async (p) => {
@@ -28,7 +29,7 @@ export function WrappedCard({ user, weeks }) {
     const w = await loadWrapped(uid, p);
     setBusy(false);
     const slides = wrappedSlides(w, periodLabel(p));
-    if (slides.length) setOpen(slides);
+    if (slides.length) { setOpenLabel(periodLabel(p)); setOpen(slides); }
   };
   const btn = {
     flex: 1, minHeight: 44, borderRadius: 12, border: 'none', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit', color: '#fff'
@@ -41,7 +42,7 @@ export function WrappedCard({ user, weeks }) {
         <button type="button" disabled={busy} onClick={() => show(cur)} style={{ ...btn, background: 'rgba(255,255,255,0.22)' }}>{MONTHS[cur.month - 1]}</button>
         <button type="button" disabled={busy} onClick={() => show({ season: cur.season })} style={{ ...btn, background: 'rgba(0,0,0,0.22)' }}>כל העונה</button>
       </div>
-      {open && <StoryViewer slides={open} onClose={() => setOpen(null)} labelledBy="wrapped-title" />}
+      {open && <StoryViewer slides={open} onClose={() => setOpen(null)} labelledBy="wrapped-title" track={{ kind: 'wrapped_view', ref: openLabel }} />}
     </div>
   );
 }
@@ -73,5 +74,5 @@ export function WrappedAuto({ user, weeks, blocked }) {
     return () => { alive = false; clearTimeout(t); };
   }, [uid, weeks, blocked]);
   if (!slides) return null;
-  return <StoryViewer slides={slides} onClose={() => setSlides(null)} labelledBy="wrapped-auto-title" key={period && period.month} />;
+  return <StoryViewer slides={slides} onClose={() => setSlides(null)} labelledBy="wrapped-auto-title" key={period && period.month} track={{ kind: 'wrapped_view', ref: period ? periodLabel(period) : '' }} />;
 }

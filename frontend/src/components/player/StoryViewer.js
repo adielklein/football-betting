@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import GoliSprite from '../GoliSprite';
 import { teamScarf } from '../goliScarf';
 import { reducedMotion } from '../../services/motion';
+import { reportActivity } from '../../services/activity';
 
 // מסכים מתחלפים בסגנון סטוריז: פסי התקדמות למעלה, מעבר אוטומטי, נגיעה בצד
 // שמאל = הבא ובצד ימין = הקודם (כמו בעברית), לחיצה ממושכת עוצרת.
@@ -89,12 +90,17 @@ function Slide({ s, still }) {
   );
 }
 
-export default function StoryViewer({ slides = [], onClose, actionLabel, onAction, labelledBy = 'story-title' }) {
+export default function StoryViewer({ slides = [], onClose, actionLabel, onAction, labelledBy = 'story-title', track }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const still = reducedMotion();
   const holdAt = useRef(0);
   const n = slides.length;
+
+  // יומן פעילות: מי צפה בסיפור / בסיכום (track = { kind, ref })
+  useEffect(() => {
+    if (track && n) reportActivity(track.kind, { ref: track.ref });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (paused || still || i >= n - 1) return undefined;

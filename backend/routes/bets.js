@@ -4,6 +4,7 @@ const Match = require('../models/Match');
 const Week = require('../models/Week');
 const User = require('../models/User'); // 🆕 נוסף לבדיקת תפקיד משתמש
 const { logAdminAction } = require('../services/auditService');
+const { logActivity, logBet } = require('../services/activityLog');
 const { requireUser } = require('../middleware/requireAdmin');
 const { isMatchOpen, redactBets, lockModeOf } = require('../services/betLock');
 const router = express.Router();
@@ -103,6 +104,15 @@ router.post('/:id/react', requireUser, async (req, res) => {
       }
     }
 
+    {
+      const owner = await User.findById(bet.userId, 'name').lean();
+      logActivity({
+        user: me, action: added ? 'reaction_add' : 'reaction_remove',
+        details: `${emoji} ${added ? 'על' : 'בוטל על'} ההימור של ${owner?.name || '?'} · ${match.team1} - ${match.team2}`,
+        matchId: match._id, weekId: bet.weekId, meta: { emoji, toUserId: bet.userId }
+      });
+    }
+
     res.json({ reactions: summarize(reactions, me._id) });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -141,6 +151,7 @@ router.post('/', requireUser, async (req, res) => {
       const reason = await closedReason(week, match);
       if (reason) {
         console.log(`🔒 Bet blocked - ${week.name} / ${match.team1}-${match.team2}: ${reason}`);
+        logActivity({ user: requesterUser, action: 'bet_blocked', details: `${match.team1} - ${match.team2}: ${reason}`, matchId: match._id, weekId: week._id });
         return res.status(400).json({ message: reason });
       }
     } else {
@@ -155,12 +166,20 @@ router.post('/', requireUser, async (req, res) => {
     // אם הגענו עד כאן - הדימור מורשה
     console.log(`✅ Bet allowed for user ${userId} on week ${week.name}${isAdmin ? ` (REQUESTED BY ADMIN: ${requesterUser.name})` : ''}`);
 
+    // מה היה קודם - ליומן הפעילות ("מ-1:1 ל-2:1")
+    const prevBet = await Bet.findOne({ userId, matchId }, 'prediction').lean();
+
     // Update existing bet or create new one
     const bet = await Bet.findOneAndUpdate(
       { userId, matchId },
       { prediction, weekId: week._id, updatedAt: new Date() },
       { upsert: true, new: true }
     );
+
+    // יומן פעילות - כשהשחקן מהמר בעצמו (עריכה של מנהל נרשמת ביומן הפעולות)
+    if (requestedByUserId === String(userId)) {
+      logBet({ user: requesterUser, match, weekId: week._id, prev: prevBet?.prediction, next: prediction });
+    }
 
     // Audit log - כשאדמין משנה הימור של שחקן אחר
     if (isAdmin && requestedByUserId && requestedByUserId !== userId) {
@@ -210,6 +229,7 @@ router.patch('/:id', requireUser, async (req, res) => {
       const reason = match ? await closedReason(week, match) : 'Match not found';
       if (reason) {
         console.log(`🔒 Bet update blocked - ${week.name}: ${reason}`);
+        logActivity({ user: requesterUser, action: 'bet_blocked', details: match ? `${match.team1} - ${match.team2}: ${reason}` : reason, matchId: existingBet.matchId, weekId: week?._id });
         return res.status(400).json({ message: reason });
       }
     } else {
@@ -226,6 +246,11 @@ router.patch('/:id', requireUser, async (req, res) => {
     );
     
     console.log(`✅ Bet update allowed for bet ${req.params.id}${isAdmin ? ` (REQUESTED BY ADMIN: ${requesterUser.name})` : ''}`);
+
+    if (String(betOwner?._id) === requestedByUserId) {
+      const m = await Match.findById(existingBet.matchId, 'team1 team2').lean();
+      logBet({ user: requesterUser, match: m, weekId: week?._id, prev: existingBet.prediction, next: prediction });
+    }
 
     // Audit log - כשאדמין מעדכן הימור
     if (isAdmin && requestedByUserId !== String(betOwner._id)) {

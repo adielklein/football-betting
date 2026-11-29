@@ -47,7 +47,7 @@ export default function GoliWeeklySummary({ weeks, user, blocked, onOpenTable })
           const s = Array.isArray(bets) ? buildWeeklyStory({ bets, userId: uid, weekName: week.name }) : null;
           if (!s) { markSeen(uid, week._id); continue; }
           // הכותרת העליונה של כל מסך: שם השבוע
-          setData({ slides: s.slides.map((sl) => ({ ...sl, kicker: `סיפור השבוע · ${week.name}` })), weekId: week._id });
+          setData({ slides: s.slides.map((sl) => ({ ...sl, kicker: `סיפור השבוע · ${week.name}` })), weekId: week._id, weekName: week.name });
           return;
         } catch (e) { /* ננסה בכניסה הבאה */ }
       }
@@ -60,6 +60,7 @@ export default function GoliWeeklySummary({ weeks, user, blocked, onOpenTable })
 
   return (
     <StoryViewer
+      track={{ kind: 'story_view', ref: data.weekName }}
       slides={data.slides}
       onClose={close}
       actionLabel="🏆 לטבלה"

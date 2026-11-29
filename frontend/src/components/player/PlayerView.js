@@ -22,6 +22,7 @@ import GoliPop from '../GoliPop';
 import GoliSprite from '../GoliSprite';
 import GoliWeeklySummary from './GoliWeeklySummary';
 import HolidayGreeting from './HolidayGreeting';
+import { reportActivity } from '../../services/activity';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
@@ -52,6 +53,15 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     preferredTab,
     { onBeforeChange: () => confirmLeave(), scrollToTop: false }
   );
+
+  // יומן פעילות: פתיחת האפליקציה וחזרה אליה מהרקע (השרת רושם פעם בשעה לכל היותר)
+  useEffect(() => {
+    const standalone = (() => { try { return window.matchMedia('(display-mode: standalone)').matches || !!window.navigator.standalone; } catch (e) { return false; } })();
+    reportActivity('app_open', { standalone });
+    const onVis = () => { if (document.visibilityState === 'visible') reportActivity('app_open', { standalone }); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // מאיפה נכנסנו להגדרות, כדי שגלגל השיניים יחזיר לשם. אין במסך הזה
   // כפתור חזרה, ולחיצה שנייה על אותו כפתור היא הדרך הטבעית לצאת
