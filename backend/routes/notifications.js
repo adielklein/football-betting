@@ -246,6 +246,11 @@ router.post('/subscribe', requireSelfOrAdmin((req) => req.body?.userId), async (
     
     console.log(`✅ Subscription saved for ${user.name} (${user.pushSettings.subscriptions.length} devices)`);
     
+    const selfAct = String(req.authUser?._id) === String(user._id);
+    if (!silent && selfAct) {
+      require('../services/activityLog').logActivity({ user, action: 'push_on', details: clientModel ? `הפעלת התראות · ${clientModel}` : 'הפעלת התראות' });
+    }
+
     if (silent) {
       return res.json({
         message: 'Subscription synced',
@@ -309,6 +314,9 @@ router.post('/unsubscribe', requireSelfOrAdmin((req) => req.body?.userId), async
     await user.save();
     
     console.log(`✅ Unsubscribed ${user.name}`);
+    if (String(req.authUser?._id) === String(user._id)) {
+      require('../services/activityLog').logActivity({ user, action: 'push_off', details: 'כיבוי התראות במכשיר' });
+    }
     res.json({ 
       message: 'Unsubscribed successfully',
       devicesRemaining: user.pushSettings.subscriptions?.length || 0
@@ -370,10 +378,18 @@ router.patch('/settings', requireSelfOrAdmin((req) => req.body?.userId), async (
       }
     }
 
+    const before = await User.findById(userId, 'pushSettings').lean();
     const user = await User.findByIdAndUpdate(userId, updateFields, { new: true });
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (String(req.authUser?._id) === String(user._id)) {
+      const { logActivity, pushSettingsDiff } = require('../services/activityLog');
+      const diff = pushSettingsDiff(before?.pushSettings || {}, req.body);
+      // כמה מתגים ברצף - שורה אחת (הפירוט של השינוי האחרון בה)
+      if (diff) logActivity({ user, action: 'push_settings', details: diff, mergeMs: 3 * 60e3 });
     }
     
     console.log(`✅ Settings updated for ${user.name}`);

@@ -5,6 +5,7 @@ import ShirtViewer3D from '../ShirtViewer3D';
 import { shirtsForMatch } from '../../data/kits';
 import { API_URL as API_BASE } from '../../config';
 import { sessionMap } from '../../services/sessionCache';
+import { reportActivity } from '../../services/activity';
 
 const API_URL = API_BASE;
 
@@ -252,6 +253,9 @@ function MatchInsightsModal({ match, onClose }) {
   }, [match._id]);
 
   useEffect(() => { load(); }, [load]);
+
+  // יומן פעילות: מי פותח נתונים ועל איזה משחק (השרת לא מכפיל פתיחה חוזרת)
+  useEffect(() => { reportActivity('stats_view', { ref: `${match.team1} - ${match.team2}` }); }, [match._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // נתונים מורחבים - רק למי שהפעיל אותם בהגדרות. בקשה נפרדת, כדי שהחלון
   // הרגיל לא יחכה לה

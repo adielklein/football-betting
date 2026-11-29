@@ -2,23 +2,30 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_URL } from '../../config';
 
 // יומן פעילות שחקנים (בשרת: services/activityLog.js) - מה כל שחקן עשה ומתי:
-// פתיחות, התחברויות, הימורים ושינויים, ניסיונות שנחסמו, תגובות, צפייה
-// בסיפור ובסיכום. נשמר 90 יום.
+// פתיחות, התחברויות (גם כושלות), הימורים ושינויים, ניסיונות שנחסמו,
+// תגובות, צפיות (סיפור, סיכום, נתוני משחק, יומן) ושינויי הגדרות. נשמר 90 יום.
 const KINDS = [
   { key: '', label: 'הכל' },
   { key: 'bet_new,bet_change', label: 'הימורים' },
   { key: 'bet_blocked', label: 'נחסמו' },
   { key: 'reaction_add,reaction_remove', label: 'תגובות' },
   { key: 'app_open,login', label: 'כניסות' },
-  { key: 'story_view,wrapped_view', label: 'צפיות' }
+  { key: 'story_view,wrapped_view,stats_view,calendar_add', label: 'צפיות' },
+  { key: 'theme_change,profile_change,password_change,push_on,push_off,push_settings', label: 'הגדרות' },
+  { key: 'login_failed', label: 'כניסות שנכשלו' }
 ];
 const ICON = {
   app_open: '📱', login: '🔑', bet_new: '🎯', bet_change: '✏️', bet_blocked: '🔒',
-  reaction_add: '💬', reaction_remove: '↩️', story_view: '📖', wrapped_view: '🎁'
+  reaction_add: '💬', reaction_remove: '↩️', story_view: '📖', wrapped_view: '🎁',
+  stats_view: '📊', calendar_add: '📅', theme_change: '🎨', profile_change: '👤', password_change: '🔐',
+  push_on: '🔔', push_off: '🔕', push_settings: '⚙️', login_failed: '⛔'
 };
 const LABEL = {
   app_open: 'פתיחת האפליקציה', login: 'התחברות', bet_new: 'הימור חדש', bet_change: 'שינוי הימור', bet_blocked: 'ניסיון להמר אחרי הסגירה',
-  reaction_add: 'תגובה', reaction_remove: 'ביטול תגובה', story_view: 'צפייה בסיפור השבוע', wrapped_view: 'צפייה בסיכום'
+  reaction_add: 'תגובה', reaction_remove: 'ביטול תגובה', story_view: 'צפייה בסיפור השבוע', wrapped_view: 'צפייה בסיכום',
+  stats_view: 'נתוני משחק', calendar_add: 'הוספה ליומן', theme_change: 'החלפת קבוצה', profile_change: 'שינוי פרופיל',
+  password_change: 'שינוי סיסמה', push_on: 'הפעלת התראות', push_off: 'כיבוי התראות', push_settings: 'הגדרות התראות',
+  login_failed: 'ניסיון כניסה עם סיסמה שגויה'
 };
 
 const when = (d) => {
@@ -113,7 +120,7 @@ export default function ActivityLog() {
               <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 700 }}>
                 {it.userName} <span style={{ fontWeight: 500, color: 'var(--text-2, #4b5563)' }}>· {LABEL[it.action] || it.action}</span>
               </div>
-              {it.details && it.action !== 'app_open' && it.action !== 'login' && (
+              {it.details && !['app_open', 'login', 'password_change', 'login_failed'].includes(it.action) && (
                 <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-2, #4b5563)', overflowWrap: 'anywhere' }}><bdi>{it.details}</bdi></div>
               )}
             </div>

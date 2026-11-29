@@ -8,6 +8,8 @@ const { requireUser, requireAdmin } = require('../middleware/requireAdmin');
 const { logActivity, logAppOpen } = require('../services/activityLog');
 
 const VIEWS = {
+  stats_view: (ref) => ref || 'נתוני משחק',
+  calendar_add: (ref) => ref || 'הוספה ליומן',
   story_view: (ref) => ref || 'סיפור השבוע',
   wrapped_view: (ref) => ref || 'סיכום'
 };
@@ -18,6 +20,8 @@ router.post('/', requireUser, async (req, res) => {
   const ref = typeof req.body?.ref === 'string' ? req.body.ref.slice(0, 80) : '';
   if (!user) return res.status(401).json({ ok: false });
   if (kind === 'app_open') await logAppOpen(user, { standalone: !!req.body?.standalone });
+  // פתיחה חוזרת של אותו חלון נתונים תוך חצי שעה - לא עוד שורה
+  else if (kind === 'stats_view') await logActivity({ user, action: kind, details: VIEWS[kind](ref), key: ref, mergeMs: 30 * 60e3 });
   else if (VIEWS[kind]) await logActivity({ user, action: kind, details: VIEWS[kind](ref) });
   else return res.status(400).json({ ok: false });
   res.json({ ok: true });

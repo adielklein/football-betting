@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { buildIcs, icsEventCount } from '../../services/calendarIcs';
+import { reportActivity } from '../../services/activity';
 
 // "הוסף ליומן": חלון מלמטה שמכין קובץ יומן (‎.ics) למשחקי השבוע שעוד לא
 // התחילו - כולם, או רק אלה שלא הימרתי עליהם - עם תזכורת לבחירה. הטלפון
@@ -35,6 +36,7 @@ export default function CalendarSheet({ open, onClose, matches = [], bets = {}, 
   const download = () => {
     const ics = buildIcs({ matches: chosen, bets, alarmMin: alarm, url: window.location.origin });
     if (icsEventCount(ics) === 0) return;
+    reportActivity('calendar_add', { ref: `${chosen.length} משחקים${onlyMissing ? ' (רק בלי הימור)' : ''}${alarm ? ` · תזכורת ${alarm} דק' לפני` : ''}` });
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -32,14 +32,47 @@ const planBet = (recent, from, to) => {
 const model = () => require('../models/ActivityLog');
 const ready = () => mongoose.connection.readyState === 1;
 
-const logActivity = async ({ user, action, details, matchId, weekId, meta }) => {
+// mergeMs: אם לאותו שחקן יש רשומה מאותו סוג (ועם אותו key, אם ניתן) מהזמן
+// הזה - מעדכנים אותה במקום רשומה חדשה. למשל כמה מתגים בהגדרות ברצף, או
+// אותו חלון נתונים שנפתח שוב ושוב
+const logActivity = async ({ user, action, details, matchId, weekId, meta, mergeMs = 0, key }) => {
   if (!ready() || !user || !user._id) return;
   if (user.role === 'bot') return;
   try {
-    await model().create({ userId: user._id, userName: user.name || '?', action, details, matchId, weekId, meta });
+    const M = model();
+    if (mergeMs) {
+      const q = { userId: user._id, action, updatedAt: { $gte: new Date(Date.now() - mergeMs) } };
+      if (key !== undefined) q['meta.key'] = key;
+      const recent = await M.findOne(q).sort({ updatedAt: -1 });
+      if (recent) {
+        recent.details = details;
+        recent.meta = { ...(recent.meta || {}), ...(meta || {}), ...(key !== undefined ? { key } : {}) };
+        recent.updatedAt = new Date();
+        recent.markModified('meta');
+        await recent.save();
+        return;
+      }
+    }
+    await M.create({ userId: user._id, userName: user.name || '?', action, details, matchId, weekId, meta: key !== undefined ? { ...(meta || {}), key } : meta });
   } catch (err) {
     console.warn(`⚠️ [activity] ${action} לא נרשם:`, err.message);
   }
+};
+
+// שינויים בהגדרות ההתראות, בעברית - רק מה שבאמת השתנה
+const PUSH_LABELS = {
+  soundEnabled: 'צליל', exactScoreAlerts: 'התראת בול', goalAlerts: 'גולים', redCardAlerts: 'כרטיס אדום',
+  matchStartAlerts: 'פתיחת משחק', matchEndAlerts: 'סיום משחק'
+};
+const pushSettingsDiff = (before = {}, body = {}) => {
+  const out = [];
+  if (body.hoursBeforeLock !== undefined && Number(body.hoursBeforeLock) !== Number(before.hoursBeforeLock)) {
+    out.push(`תזכורת ${body.hoursBeforeLock} שע' לפני`);
+  }
+  for (const [k, label] of Object.entries(PUSH_LABELS)) {
+    if (body[k] !== undefined && !!body[k] !== !!before[k]) out.push(`${label} ${body[k] ? 'הופעל' : 'כובה'}`);
+  }
+  return out.join(' · ');
 };
 
 // הימור חדש או שינוי. prev/next = { team1Goals, team2Goals }. אם לאותו משחק
@@ -90,4 +123,4 @@ const logAppOpen = async (user, meta) => {
   }
 };
 
-module.exports = { logActivity, logBet, logAppOpen, betDetails, planBet, MERGE_MS };
+module.exports = { logActivity, logBet, logAppOpen, betDetails, planBet, pushSettingsDiff, MERGE_MS };

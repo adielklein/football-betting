@@ -33,3 +33,10 @@ test('בלי שינוי - כלום', () => {
   assert.deepEqual(planBet(null, '1-1', '1-1'), { op: 'skip' });
   assert.deepEqual(planBet(null, null, null), { op: 'skip' });
 });
+
+test('הגדרות התראות - רק מה שהשתנה', () => {
+  const { pushSettingsDiff } = require('./activityLog');
+  assert.equal(pushSettingsDiff({ goalAlerts: true, hoursBeforeLock: 2 }, { goalAlerts: false, hoursBeforeLock: 2, soundEnabled: undefined }), 'גולים כובה');
+  assert.equal(pushSettingsDiff({ hoursBeforeLock: 2 }, { hoursBeforeLock: 4, exactScoreAlerts: true }), "תזכורת 4 שע' לפני · התראת בול הופעל");
+  assert.equal(pushSettingsDiff({ goalAlerts: true }, { goalAlerts: true }), '');
+});

@@ -80,6 +80,7 @@ router.post('/login', async (req, res) => {
     const isValidPassword = await bcrypt.compare(String(password), user.password);
     if (!isValidPassword) {
       loginLimiter.fail(ip, normalizeUsername(username));
+      require('../services/activityLog').logActivity({ user, action: 'login_failed', details: 'סיסמה שגויה' });
       return res.status(401).json({ message: 'שם משתמש או סיסמה שגויים' });
     }
     loginLimiter.succeed(ip, normalizeUsername(username));
@@ -220,6 +221,10 @@ router.patch('/users/:id/theme', requireSelfOrAdmin((req) => req.params.id), asy
 
     if (!user) return res.status(404).json({ message: 'User not found' });
 
+    if (String(req.authUser?._id) === String(user._id)) {
+      require('../services/activityLog').logActivity({ user, action: 'theme_change', details: `ערכת נושא: ${theme}`, mergeMs: 3 * 60e3 });
+    }
+
     res.json({ theme: user.theme });
   } catch (error) {
     console.error('Error updating theme:', error);
@@ -261,8 +266,18 @@ router.patch('/users/:id/profile', requireSelfOrAdmin((req) => req.params.id), a
       return res.status(400).json({ message: 'אין מה לעדכן' });
     }
 
+    const TAB_HE = { betting: 'הימורים', allbets: 'כל ההימורים', leaderboard: 'טבלה', history: 'היסטוריה', stats: 'סטטיסטיקה' };
+    const changes = [];
+    if (updates.name !== undefined && updates.name !== user.name) changes.push(`שם: ${user.name} ← ${updates.name}`);
+    if (updates.defaultTab !== undefined && updates.defaultTab !== (user.defaultTab || 'betting')) changes.push(`מסך פתיחה: ${TAB_HE[updates.defaultTab] || updates.defaultTab}`);
+    if (updates.extendedStats !== undefined && updates.extendedStats !== !!user.extendedStats) changes.push(`נתונים מורחבים ${updates.extendedStats ? 'הופעלו' : 'כובו'}`);
+
     Object.assign(user, updates);
     await user.save();
+
+    if (changes.length && String(req.authUser?._id) === String(user._id)) {
+      require('../services/activityLog').logActivity({ user, action: 'profile_change', details: changes.join(' · ') });
+    }
 
     res.json({ name: user.name, defaultTab: user.defaultTab, extendedStats: !!user.extendedStats, nameLocked: user.nameLocked });
   } catch (error) {
@@ -303,6 +318,7 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
     if (isAdminRequest && req.adminUser) {
       logAdminAction(req.adminUser._id, 'איפוס סיסמה', user.name, { userId: user._id });
     } else {
+      require('../services/activityLog').logActivity({ user, action: 'password_change', details: 'שינוי סיסמה' });
       // מי שהחליף לעצמו נשאר מחובר במכשיר הזה - הלקוח קולט את הטוקן מהכותרת
       res.set('X-Auth-Token', authToken.sign({ uid: user._id, tv: user.tokenVersion }));
     }
