@@ -30,7 +30,8 @@ router.post('/', requireUser, async (req, res) => {
 router.get('/', requireAdmin, async (req, res) => {
   try {
     const ActivityLog = require('../models/ActivityLog');
-    const q = {};
+    // הליגה שנבחרה בפאנל (ואחרת - כל הליגות)
+    const q = req.league?.all ? {} : { privateLeagueId: req.league?.id };
     if (req.query.userId) q.userId = req.query.userId;
     if (req.query.action) q.action = { $in: String(req.query.action).split(',') };
     if (req.query.before) q.createdAt = { $lt: new Date(req.query.before) };

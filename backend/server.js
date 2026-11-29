@@ -163,7 +163,8 @@ app.get('/api/audit', requireAdmin, async (req, res) => {
   try {
     const AuditLog = require('./models/AuditLog');
     const limit = parseInt(req.query.limit) || 500;
-    const query = {};
+    // הליגה שנבחרה בפאנל (ואחרת - כל הליגות)
+    const query = req.league?.all ? {} : { privateLeagueId: req.league?.id };
     if (req.query.from) {
       query.createdAt = { $gte: new Date(req.query.from) };
     }
@@ -368,6 +369,8 @@ const runResultsSync = async () => {
 };
 // כל שעה בדקה 17 (כדי לא להתנגש עם שעה עגולה ולחסוך טראפיק לאתרים אחרים)
 cron.schedule('17 * * * *', runResultsSync, { timezone: 'Asia/Jerusalem' });
+// 💤 ליגות פרטיות נטושות מושהות פעם ביום, בצהריים - בלילה השרת ישן (services/leagueIdle)
+cron.schedule('23 12 * * *', () => require('./services/leagueIdle').pauseIdleLeagues().catch((e) => console.warn('💤 [leagues] השהיה נכשלה:', e.message)), { timezone: 'Asia/Jerusalem' });
 console.log('🕐 Cron registered: sync-results every hour at minute 17');
 
 // 📺 ערוצי שידור מ-365: כל שלוש שעות, ופעם אחת דקה וחצי אחרי עליית השרת -

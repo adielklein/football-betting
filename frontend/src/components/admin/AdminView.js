@@ -12,6 +12,8 @@ import PushManagement from './PushManagement';
 import AdminStats from './AdminStats';
 import AuditLog from './AuditLog';
 import ActivityLog from './ActivityLog';
+import PrivateLeaguesAdmin from './PrivateLeaguesAdmin';
+import AdminLeaguePicker from './AdminLeaguePicker';
 import ServerLogs from './ServerLogs';
 import AdminToday from './AdminToday';
 import SubTabs from './SubTabs';
@@ -187,6 +189,7 @@ function AdminView({ user, onLogout }) {
       { key: 'logs', label: 'לוגים', icon: '📜' },
       { key: 'audit', label: 'פעולות', icon: '🔍', badge: auditCount },
       { key: 'activity', label: 'פעילות', icon: '🗂️' },
+      { key: 'privateLeagues', label: 'ליגות פרטיות', icon: '🏟️' },
       { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
     ] : [])
   ];
@@ -202,6 +205,8 @@ function AdminView({ user, onLogout }) {
       <AdminHeader user={user} onLogout={onLogout} />
 
       <div className="container">
+        {/* באיזו ליגה פרטית כל המסכים כאן עובדים (או כולן) */}
+        <AdminLeaguePicker />
         {/* iOS-style segmented tab bar */}
         <div style={{
           display: 'grid',
@@ -286,6 +291,7 @@ function AdminView({ user, onLogout }) {
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
                   {sub === 'activity' && isPrimaryAdmin && <ActivityLog />}
+                  {sub === 'privateLeagues' && isPrimaryAdmin && <PrivateLeaguesAdmin />}
                   {sub === 'stats' && isPrimaryAdmin && <AdminStats />}
                 </>
               )}
