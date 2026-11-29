@@ -98,4 +98,4 @@ function requireSelfOrAdmin(getTargetId) {
   };
 }
 
-module.exports = { authenticate, requireUser, requireAdmin, requireSelfOrAdmin, INTERNAL_TOKEN };
+module.exports = { authenticate, requireUser, requireAdmin, requireSelfOrAdmin, stampAdmin, unauthorized, INTERNAL_TOKEN };

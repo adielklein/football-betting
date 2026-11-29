@@ -1,7 +1,17 @@
 const express = require('express');
 const MonthExclusion = require('../models/MonthExclusion');
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireLeagueManager, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
+
+// באיזו ליגה ההחרגה: מנהל זוטר - הליגה שהוא מנהל. מנהל ראשי - הליגה שבחר
+// (בבקשה או בכותרת), ואחרת הליגה הראשית. והשחקן חייב להיות חבר בה
+const exclusionLeague = async (req) => {
+  if (req.managerLeagueId) return req.managerLeagueId;
+  const b = String(req.body?.privateLeagueId || '');
+  if (/^[a-f0-9]{24}$/i.test(b)) return b;
+  return req.league?.id || require('../services/leagueMigration').mainLeagueId();
+};
 
 // Get excluded users for a month+season, or for a whole season when month is omitted
 router.get('/', async (req, res) => {
@@ -30,10 +40,13 @@ router.get('/', async (req, res) => {
 });
 
 // Exclude a user from a month
-router.post('/', requireAdmin, async (req, res) => {
+router.post('/', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
   try {
     const { userId, month, season } = req.body;
-    const privateLeagueId = await require('../services/leagueMigration').mainLeagueId();
+    const privateLeagueId = await exclusionLeague(req);
+    if (!(await require('../services/leagueScope').isMember(userId, privateLeagueId))) {
+      return res.status(404).json({ message: 'השחקן לא בליגה' });
+    }
     await MonthExclusion.findOneAndUpdate(
       { userId, month, season, privateLeagueId },
       { userId, month, season, privateLeagueId, excludedAt: new Date() },
@@ -46,10 +59,10 @@ router.post('/', requireAdmin, async (req, res) => {
 });
 
 // Re-include a user in a month
-router.delete('/', requireAdmin, async (req, res) => {
+router.delete('/', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
   try {
     const { userId, month, season } = req.body;
-    const privateLeagueId = await require('../services/leagueMigration').mainLeagueId();
+    const privateLeagueId = await exclusionLeague(req);
     await MonthExclusion.findOneAndDelete({ userId, month, season, privateLeagueId });
     res.json({ message: 'User included' });
   } catch (error) {

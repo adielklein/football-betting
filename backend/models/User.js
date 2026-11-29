@@ -52,6 +52,8 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // רשאי לפתוח ליגות פרטיות כשההגדרה היא "משתמשים מסוימים" (services/appSettings.js)
+  canCreateLeagues: { type: Boolean, default: false },
   // הליגה הפרטית האחרונה שבחר - נפתחת כברירת מחדל (services/leagueScope.js)
   lastLeagueId: { type: mongoose.Schema.Types.ObjectId, ref: 'PrivateLeague', default: null },
   role: {

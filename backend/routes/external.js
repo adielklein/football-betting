@@ -21,6 +21,7 @@ const pickProvider = (league) => {
 };
 
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
 
 const formatDateForApi = (d) => {
@@ -486,7 +487,7 @@ const upgradeTo365 = async (match) => {
 };
 
 // 🆕 סנכרון תוצאות לשבוע - מושך תוצאות מהספקים, מעדכן רק משחקים בלי תוצאה ידנית
-router.post('/sync-results/:weekId', requireAdmin, async (req, res) => {
+router.post('/sync-results/:weekId', requireLeagueManager(fromWeekParam('weekId')), async (req, res) => {
   try {
     const weekId = req.params.weekId;
     const matches = await Match.find({ weekId }).populate('leagueId');
@@ -748,7 +749,7 @@ router.get('/debug/:leagueId', requireAdmin, async (req, res) => {
 });
 
 // 📺 רענון ערוצי שידור לשבוע (בלי לחכות לסבב האוטומטי של כל שלוש שעות)
-router.post('/sync-tv/:weekId', requireAdmin, async (req, res) => {
+router.post('/sync-tv/:weekId', requireLeagueManager(fromWeekParam('weekId')), async (req, res) => {
   try {
     res.json(await syncWeekTv(req.params.weekId));
   } catch (err) {
@@ -760,7 +761,7 @@ router.post('/sync-tv/:weekId', requireAdmin, async (req, res) => {
 // 💰 רענון יחסי ווינר לשבוע קיים
 // ווינר מפרסם יחסים רק למחזור הקרוב, לכן שבוע שיובא מראש יקבל יחסים רק
 // כשמריצים את זה שוב קרוב למשחקים
-router.post('/sync-odds/:weekId', requireAdmin, async (req, res) => {
+router.post('/sync-odds/:weekId', requireLeagueManager(fromWeekParam('weekId')), async (req, res) => {
   try {
     const matches = await Match.find({ weekId: req.params.weekId }).populate('leagueId');
     if (matches.length === 0) {

@@ -9,6 +9,9 @@ const PRIMARY_ADMIN_USERNAME = 'adielklein';
 /**
  * תיעוד פעולת אדמין + שליחת התראה לאדמין הראשי אם מישהו אחר ביצע
  */
+// פעולות שגם מנהל זוטר מקפיץ עליהן התראה למנהל הראשי
+const SENSITIVE = new Set(['מחיקת שבוע', 'מחיקת משחק', 'הוצאת חבר מליגה']);
+
 async function logAdminAction(adminId, action, details, metadata = {}) {
   try {
     // מצא את האדמין שביצע את הפעולה
@@ -18,23 +21,39 @@ async function logAdminAction(adminId, action, details, metadata = {}) {
       return;
     }
 
-    // שמור לוג
+    // שמור לוג. privateLeagueId: באיזו ליגה פרטית הפעולה (גם פעולות של מנהל
+    // זוטר נרשמות כאן - רק המנהל הראשי רואה את היומן)
+    const { privateLeagueId: givenLeague = null, sensitive: givenSensitive = false, ...rest } = metadata || {};
+    // הליגה של הפעולה: אם לא נמסרה - לפי השבוע או המשחק שבפרטים
+    let privateLeagueId = givenLeague;
+    try {
+      if (!privateLeagueId && (rest.weekId || rest.matchId)) {
+        const Week = require('../models/Week');
+        let weekId = rest.weekId;
+        if (!weekId && rest.matchId) weekId = (await require('../models/Match').findById(rest.matchId, 'weekId').lean())?.weekId;
+        if (weekId) privateLeagueId = (await Week.findById(weekId, 'privateLeagueId').lean())?.privateLeagueId || null;
+      }
+    } catch (e) { /* בלי ליגה */ }
+    const sensitive = givenSensitive || SENSITIVE.has(action);
     const log = await AuditLog.create({
       adminId,
       adminName: admin.name,
       action,
       details,
-      metadata
+      metadata: rest,
+      privateLeagueId
     });
 
     console.log(`📋 Audit: ${admin.name} → ${action} | ${details}`);
 
-    // אם זה לא האדמין הראשי - שלח התראה
-    if (admin.username !== PRIMARY_ADMIN_USERNAME) {
+    // אם זה לא האדמין הראשי - שלח התראה. מנהל זוטר (שאינו מנהל מערכת) -
+    // רק על פעולות רגישות, אחרת כל הוספת משחק הייתה מקפיצה התראה
+    const isLeagueManager = admin.role !== 'admin';
+    if (admin.username !== PRIMARY_ADMIN_USERNAME && (!isLeagueManager || sensitive)) {
       try {
         const primaryAdmin = await User.findOne({ username: PRIMARY_ADMIN_USERNAME });
         if (primaryAdmin) {
-          const title = `🔔 ${admin.name} ביצע פעולה`;
+          const title = `🔔 פעולה של ${admin.name}`;
           const body = `${action}\n${details}`;
 
           // נסה push notification

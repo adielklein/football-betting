@@ -55,7 +55,12 @@ async function leagueContext(req, res, next) {
     }
 
     const Membership = require('../models/Membership');
-    const mine = await Membership.find({ userId: user._id, active: true }, 'privateLeagueId role joinedAt').sort({ joinedAt: 1 }).lean();
+    let mine = await Membership.find({ userId: user._id, active: true }, 'privateLeagueId role joinedAt').sort({ joinedAt: 1 }).lean();
+    if (!mine.length) return next();
+    // ליגה מושהית (על ידי המנהל הראשי) - לא נפתחת לשחקנים
+    const PrivateLeague = require('../models/PrivateLeague');
+    const live = new Set((await PrivateLeague.find({ _id: { $in: mine.map((m) => m.privateLeagueId) }, active: { $ne: false } }, '_id').lean()).map((l) => String(l._id)));
+    mine = mine.filter((m) => live.has(String(m.privateLeagueId)));
     if (!mine.length) return next();
     const pick = pickLeague(mine, wanted, user.lastLeagueId);
     req.league = { id: pick.privateLeagueId, role: pick.role, all: false };

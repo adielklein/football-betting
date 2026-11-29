@@ -10,6 +10,7 @@ const { logAdminAction } = require('../services/auditService');
 const { requireAdmin } = require('../middleware/requireAdmin');
 const { calculateMatchPoints } = require('../services/scoring');
 const { describeEvent, eventKey, selectMatchEndRecipients } = require('../services/matchEvents');
+const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
 
 // סכום של נקודות שבריות (1.6 + 0.8 + ...) מייצר בנקודה צפה ערכים כמו
@@ -17,7 +18,7 @@ const router = express.Router();
 const round1 = (n) => Math.round((n || 0) * 10) / 10;
 
 // Calculate scores for a week
-router.post('/calculate/:weekId', requireAdmin, async (req, res) => {
+router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')), async (req, res) => {
   try {
     const weekId = req.params.weekId;
     const { matchId, matchIds, adminId } = req.body || {};

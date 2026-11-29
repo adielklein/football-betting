@@ -6,6 +6,7 @@ const League = require('../models/League');
 const { sendWeekActivationNotification } = require('../services/pushNotifications');
 const { logAdminAction } = require('../services/auditService');
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
 
 // Get all weeks
@@ -42,7 +43,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // Create new week
-router.post('/', requireAdmin, async (req, res) => {
+router.post('/', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
   try {
     const { name, month, season } = req.body;
     
@@ -60,8 +61,12 @@ router.post('/', requireAdmin, async (req, res) => {
       month: parseInt(month),
       season: season || '2026-27',
       lockMode: 'match',
-      // בינתיים כל שבוע חדש בליגה הראשית. הבחירה בליגה תגיע עם מסכי הניהול
-      privateLeagueId: await mainLeagueId()
+      // מנהל זוטר - בליגה שהוא מנהל (נבדק ב-requireLeagueManager). מנהל ראשי -
+      // הליגה שבחר (בבקשה או בכותרת), ואחרת הליגה הראשית
+      privateLeagueId: req.managerLeagueId
+        || (/^[a-f0-9]{24}$/i.test(String(req.body?.privateLeagueId || '')) ? req.body.privateLeagueId : null)
+        || req.league?.id
+        || await mainLeagueId()
     });
     await week.save();
     
@@ -74,7 +79,7 @@ router.post('/', requireAdmin, async (req, res) => {
 });
 
 // Update week
-router.patch('/:id', requireAdmin, async (req, res) => {
+router.patch('/:id', requireLeagueManager(fromWeekParam('id')), async (req, res) => {
   try {
     const weekId = req.params.id;
     const { name, month, season } = req.body;
@@ -109,9 +114,13 @@ router.patch('/:id', requireAdmin, async (req, res) => {
 });
 
 // Activate week with optional notifications
-router.patch('/:id/activate', requireAdmin, async (req, res) => {
+router.patch('/:id/activate', requireLeagueManager(fromWeekParam('id')), async (req, res) => {
   try {
-    const { lockTime, sendNotifications, notificationTitle, notificationBody, imageUrl, adminId } = req.body;
+    const { lockTime, sendNotifications, adminId } = req.body;
+    // מנהל זוטר לא שולח הודעות משלו: הודעת הפתיחה האוטומטית בלבד, בלי
+    // כותרת, טקסט או תמונה מותאמים
+    const custom = req.managerLeagueId ? {} : req.body;
+    const { notificationTitle, notificationBody, imageUrl } = custom;
     // ברירת המחדל: כל משחק נסגר בנפרד. 'week' = השיטה הישנה, כל השבוע יחד
     const lockMode = req.body.lockMode === 'week' ? 'week' : 'match';
     
@@ -213,7 +222,7 @@ router.patch('/:id/activate', requireAdmin, async (req, res) => {
 });
 
 // Deactivate week
-router.patch('/:id/deactivate', requireAdmin, async (req, res) => {
+router.patch('/:id/deactivate', requireLeagueManager(fromWeekParam('id')), async (req, res) => {
   try {
     const { adminId } = req.body || {};
 
@@ -244,12 +253,18 @@ router.patch('/:id/deactivate', requireAdmin, async (req, res) => {
 });
 
 // Delete week
-router.delete('/:id', requireAdmin, async (req, res) => {
+router.delete('/:id', requireLeagueManager(fromWeekParam('id')), async (req, res) => {
   try {
     const week = await Week.findById(req.params.id);
 
     if (!week) {
       return res.status(404).json({ message: 'Week not found' });
+    }
+
+    // מנהל זוטר מוחק רק שבוע שעוד אין בו הימורים - לא מוחקים לחברים היסטוריה
+    if (req.managerLeagueId) {
+      const hasBets = await require('../models/Bet').exists({ weekId: week._id });
+      if (hasBets) return res.status(403).json({ message: 'אי אפשר למחוק שבוע שכבר יש בו הימורים' });
     }
 
     // Audit log before deletion

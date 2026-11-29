@@ -11,6 +11,12 @@ const providerHealth = require('../services/providerHealth');
 const liveScores = require('../services/liveScores');
 
 const router = express.Router();
+const { requireLeagueManager, fromCurrentLeague, fromWeekParam } = require('../middleware/leagueManager');
+
+// "היום" ופס השלבים של שבוע - גם למנהל זוטר, על הליגה שלו. כל השאר כאן -
+// למנהל הראשי בלבד (router.use למטה)
+router.get('/today', requireLeagueManager(fromCurrentLeague()), (req, res, next) => todayHandler(req, res, next));
+router.get('/week/:weekId', requireLeagueManager(fromWeekParam('weekId')), (req, res, next) => weekHandler(req, res, next));
 router.use(requireAdmin);
 
 // כמה שבועות אחורה בודקים. שבוע ישן שעוד חסרה בו תוצאה כמעט תמיד בין
@@ -54,7 +60,7 @@ const loadPeople = async (leagueId = null) => {
 };
 
 // 📋 היום: מה צריך לעשות עכשיו
-router.get('/today', async (req, res) => {
+async function todayHandler(req, res) {
   try {
     const { leagueFilter } = require('../services/leagueScope');
     const weeks = await Week.find(leagueFilter(req)).sort({ createdAt: -1 }).limit(RECENT_WEEKS).lean();
@@ -69,10 +75,10 @@ router.get('/today', async (req, res) => {
     console.error('❌ [admin/today] error:', error);
     res.status(500).json({ message: error.message });
   }
-});
+}
 
 // מצב שבוע אחד - לפס השלבים במסך השבוע
-router.get('/week/:weekId', async (req, res) => {
+async function weekHandler(req, res) {
   try {
     const week = await Week.findById(req.params.weekId).lean();
     if (!week) return res.status(404).json({ message: 'השבוע לא נמצא' });
@@ -82,7 +88,7 @@ router.get('/week/:weekId', async (req, res) => {
     console.error('❌ [admin/week] error:', error);
     res.status(500).json({ message: error.message });
   }
-});
+}
 
 // 📦 שימוש במסד ובשרת מול התקרות של המסלול החינמי (services/dbUsage.js)
 router.get('/usage', async (req, res) => {
