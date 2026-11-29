@@ -8,6 +8,8 @@ import { toast } from '../../services/toast';
 import { LeagueBadge, InviteShare, primaryBtn, inputStyle, Sheet } from './LeagueSheets';
 import { setLeague } from '../../services/leagueStore';
 import StoryViewer from './StoryViewer';
+import LeagueMultiPicker from './LeagueMultiPicker';
+import { groupLeagues } from '../../utils/leagueGroups';
 import { resizeImage } from '../../services/imageResize';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
@@ -90,7 +92,8 @@ function WeekWizard({ onDone }) {
   const today = new Date();
   const [step, setStep] = useState(1);
   const [leagues, setLeagues] = useState([]);
-  const [chosen, setChosen] = useState(new Set());
+  // הליגות של השבוע הקודם מסומנות מראש - בדרך כלל זה אותן ליגות
+  const [chosen, setChosen] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('wizard_leagues') || '[]')); } catch (e) { return new Set(); } });
   const [from, setFrom] = useState(ymd(today));
   const [to, setTo] = useState(ymd(new Date(today.getTime() + 6 * 86400000)));
   const [fixtures, setFixtures] = useState([]);
@@ -100,7 +103,12 @@ function WeekWizard({ onDone }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/leagues/active`).then((r) => r.json()).then((l) => setLeagues(Array.isArray(l) ? l : [])).catch(() => setLeagues([]));
+    fetch(`${API_URL}/leagues/active`).then((r) => r.json()).then((l) => {
+      const list = Array.isArray(l) ? l : [];
+      setLeagues(list);
+      // ליגה שנבחרה פעם ונמחקה מאז - לא נשארת מסומנת
+      setChosen((c) => new Set([...c].filter((id) => list.some((x) => x._id === id))));
+    }).catch(() => setLeagues([]));
   }, []);
 
   const loadFixtures = async () => {
@@ -163,17 +171,7 @@ function WeekWizard({ onDone }) {
       {step === 1 && (
         <div style={card}>
           <GoliTip>מאילו ליגות לבחור משחקים, ובאילו תאריכים?</GoliTip>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {leagues.map((l) => {
-              const on = chosen.has(l._id);
-              return (
-                <button key={l._id} type="button" aria-pressed={on} onClick={() => setChosen((s) => { const n = new Set(s); if (n.has(l._id)) n.delete(l._id); else n.add(l._id); return n; })}
-                  style={{ ...soft, padding: '0.4rem 0.7rem', borderColor: on ? 'var(--theme-primary, #a50044)' : 'var(--border, #e5e7eb)', background: on ? 'var(--theme-primary, #a50044)' : 'var(--surface-2, #f8f9fc)', color: on ? '#fff' : 'var(--text, #23272f)' }}>
-                  {l.name}
-                </button>
-              );
-            })}
-          </div>
+          <LeagueMultiPicker leagues={leagues} value={chosen} onChange={(n) => { setChosen(n); try { localStorage.setItem('wizard_leagues', JSON.stringify([...n])); } catch (e) { /* כלום */ } }} />
           <div style={{ display: 'flex', gap: 8, marginTop: '0.8rem' }}>
             <label style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>מתאריך<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 4 }} /></label>
             <label style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>עד תאריך<input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inputStyle, marginTop: 4 }} /></label>
@@ -385,7 +383,11 @@ function MatchEditor({ weekId, match, onClose, onSaved }) {
       <label style={label}>ליגת כדורגל
         <select value={f.leagueId} onChange={set('leagueId')} style={{ ...inputStyle, marginTop: 4 }}>
           <option value="">בחירה...</option>
-          {leagues.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
+          {groupLeagues(leagues).map((g) => (
+            <optgroup key={g.key} label={`${g.icon} ${g.label}`}>
+              {g.leagues.map((l) => <option key={l._id} value={l._id}>{l.name}{l.region && g.key === 'league' ? ` · ${l.region}` : ''}</option>)}
+            </optgroup>
+          ))}
         </select>
       </label>
       <div style={label}>יחסים (לא חובה)</div>
