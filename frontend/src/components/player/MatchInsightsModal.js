@@ -4,6 +4,7 @@ import { MissingSection, ExtendedRest } from './ExtendedInsights';
 import ShirtViewer3D from '../ShirtViewer3D';
 import { shirtsForMatch } from '../../data/kits';
 import { API_URL as API_BASE } from '../../config';
+import { sessionMap } from '../../services/sessionCache';
 
 const API_URL = API_BASE;
 
@@ -205,12 +206,13 @@ function TeamHeader({ team, shirt, crestSrc }) {
   );
 }
 
-// נתונים שכבר נטענו נשמרים לכל משך הפתיחה של האפליקציה: פתיחה חוזרת של
-// אותו משחק מוצגת מיד, בלי טעינה. אם עברו יותר מ-10 דקות - מוצג מה שיש,
-// ומתרענן בשקט ברקע. (גם השרת שומר אותם במסד - services/persistedCache.js)
-const SEEN = new Map(); // matchId -> { data, at }
-const SEEN_EXT = new Map();
-const STALE_MS = 10 * 60 * 1000;
+// נתונים שכבר נטענו נשמרים לכל הסשן (services/sessionCache.js - גם אם
+// האפליקציה נטענת מחדש): פתיחה חוזרת של אותו משחק מוצגת מיד, בלי טעינה.
+// אחרי חצי שעה מוצג מה שיש, ומתרענן בשקט ברקע. (גם השרת שומר אותם במסד -
+// services/persistedCache.js)
+const SEEN = sessionMap('insights'); // matchId -> { data, at }
+const SEEN_EXT = sessionMap('insights_ext');
+const STALE_MS = 30 * 60 * 1000;
 
 function MatchInsightsModal({ match, onClose }) {
   const [data, setData] = useState(() => SEEN.get(match._id)?.data || null);

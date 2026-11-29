@@ -81,7 +81,7 @@ export default function GoliHome({ saved, total, urgent }) {
 
   const stage = react && react.stage;
   const line = stage ? PET_LINES[stage] : homeLine({ saved, total, urgent });
-  const mood = ['ready', 'caught', 'hot'].includes(stage) ? stage : party ? 'celebrate' : stage === 'enough' ? 'sad' : 'idle';
+  const mood = ['ready', 'caught', 'hot'].includes(stage) ? stage : party || stage === 'laugh' ? 'celebrate' : stage === 'enough' ? 'sad' : 'idle';
   const anim = still ? 'none'
     : stage === 'dizzy' ? 'gh-dizzy .7s ease-in-out 3'
     : stage === 'tickle' ? 'gh-wiggle .25s ease-in-out 6'

@@ -18,13 +18,11 @@ test('בלי משחקים - בלי משפט', () => {
   assert.equal(homeLine({ saved: 0, total: 0 }), null);
 });
 
-test('שלבי הליטוף', () => {
-  assert.equal(petStage(1), null);
-  assert.equal(petStage(2), null);
-  assert.equal(petStage(3), 'tickle');
-  assert.equal(petStage(4), null);
-  assert.equal(petStage(5), null);
-  assert.equal(petStage(6), 'dizzy');
-  assert.equal(petStage(7), null);
-  assert.equal(petStage(9), 'enough');
+test('שלבי הליטוף - כל 5 נגיעות', () => {
+  for (const n of [1, 2, 3, 4, 6, 7, 9, 11, 14, 16, 19]) assert.equal(petStage(n), null, String(n));
+  assert.equal(petStage(5), 'tickle');
+  assert.equal(petStage(10), 'laugh');
+  assert.equal(petStage(15), 'dizzy');
+  assert.equal(petStage(20), 'enough');
+  assert.equal(petStage(25), null);
 });
