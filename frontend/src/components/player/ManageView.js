@@ -1,0 +1,441 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { API_URL } from '../../config';
+import { api } from '../../services/api';
+import { getHebrewNameByEnglish } from '../../utils/teamLogos';
+import TeamLogo from '../TeamLogo';
+import GoliSprite from '../GoliSprite';
+import { toast } from '../../services/toast';
+import { LeagueBadge, InviteShare, primaryBtn, inputStyle } from './LeagueSheets';
+
+// 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
+// שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
+// חודשיים), ליגה (שם, תמונה, הזמנה, McCannkey). אין כאן שליחת התראות,
+// איפוס סיסמאות או יומן פעילות - אלה של המנהל הראשי.
+
+const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const seasonOf = (d) => (d.getMonth() >= 6 ? `${d.getFullYear()}-${String(d.getFullYear() + 1).slice(2)}` : `${d.getFullYear() - 1}-${String(d.getFullYear()).slice(2)}`);
+const json = async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || 'הפעולה נכשלה'); return j; };
+const send = (url, method, body) => fetch(`${API_URL}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(json);
+
+const card = { background: 'var(--surface, #fff)', borderRadius: 16, padding: '0.85rem', marginBottom: '0.7rem', boxShadow: '0 1px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.05)' };
+const soft = { border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', borderRadius: 12, padding: '0.55rem 0.8rem', fontWeight: 700, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit' };
+
+// גולי מסביר מה עושים כאן
+function GoliTip({ mood = 'idle', children }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.6rem' }}>
+      <GoliSprite mood={mood} size={46} talk={false} />
+      <div style={{ background: 'var(--surface, #fff)', borderRadius: 14, padding: '0.5rem 0.75rem', fontSize: 'var(--fs-sm)', fontWeight: 700, boxShadow: '0 2px 10px rgba(0,0,0,0.08)', flex: 1 }}>{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ on, onChange, label, sub }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.55rem 0', cursor: 'pointer' }}>
+      <span style={{ flex: 1 }}>
+        <b style={{ fontSize: 'var(--fs-sm)' }}>{label}</b>
+        {sub && <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{sub}</span>}
+      </span>
+      <input type="checkbox" checked={!!on} onChange={(e) => onChange(e.target.checked)} style={{ width: 22, height: 22, accentColor: 'var(--theme-primary, #a50044)' }} />
+    </label>
+  );
+}
+
+// ── לשונית שבוע ────────────────────────────────────────────────────
+function statusOf(w) {
+  if (w.active && !w.locked) return { label: 'פתוח להימורים', color: '#16a34a' };
+  if (w.active && w.locked) return { label: 'ננעל', color: '#6b7280' };
+  return { label: 'טיוטה', color: '#d97706' };
+}
+
+function WeeksTab({ league }) {
+  const [weeks, setWeeks] = useState(null);
+  const [open, setOpen] = useState(null); // שבוע פתוח
+  const [wizard, setWizard] = useState(false);
+  const load = useCallback(() => fetch(`${API_URL}/weeks`).then((r) => r.json()).then((w) => setWeeks(Array.isArray(w) ? w.slice().reverse() : [])).catch(() => setWeeks([])), []);
+  useEffect(() => { load(); }, [load]);
+
+  if (wizard) return <WeekWizard onDone={(w) => { setWizard(false); load(); if (w) setOpen(w._id); }} />;
+  if (open) return <WeekPanel weekId={open} onBack={() => { setOpen(null); load(); }} />;
+
+  return (
+    <div>
+      <GoliTip mood="wave">{weeks && weeks.length ? 'בוחרים שבוע כדי לנהל אותו, או פותחים חדש' : `ברוכים הבאים לניהול "${league.name}"! מתחילים בשבוע ראשון`}</GoliTip>
+      <button type="button" onClick={() => setWizard(true)} style={{ ...primaryBtn, marginTop: 0, marginBottom: '0.7rem' }}>➕ שבוע חדש</button>
+      {weeks === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)' }}>טוען...</div>}
+      {(weeks || []).map((w) => {
+        const st = statusOf(w);
+        return (
+          <button key={w._id} type="button" onClick={() => setOpen(w._id)} style={{ ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 10, border: 'none', cursor: 'pointer', textAlign: 'right', fontFamily: 'inherit', color: 'var(--text, #23272f)' }}>
+            <span style={{ flex: 1 }}>
+              <b style={{ fontSize: 'var(--fs-md)' }}>{w.name}</b>
+              <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{MONTHS[(w.month || 1) - 1]} · {w.season}</span>
+            </span>
+            <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: st.color, border: `1.5px solid ${st.color}`, borderRadius: 999, padding: '2px 9px' }}>{st.label}</span>
+            <span aria-hidden="true" style={{ color: 'var(--text-3, #5f6670)' }}>‹</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// אשף שבוע חדש: 1. ליגות ותאריכים  2. בחירת משחקים  3. שם וסיכום
+function WeekWizard({ onDone }) {
+  const today = new Date();
+  const [step, setStep] = useState(1);
+  const [leagues, setLeagues] = useState([]);
+  const [chosen, setChosen] = useState(new Set());
+  const [from, setFrom] = useState(ymd(today));
+  const [to, setTo] = useState(ymd(new Date(today.getTime() + 6 * 86400000)));
+  const [fixtures, setFixtures] = useState([]);
+  const [picked, setPicked] = useState(new Set());
+  const [loading, setLoading] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_URL}/leagues/active`).then((r) => r.json()).then((l) => setLeagues(Array.isArray(l) ? l : [])).catch(() => setLeagues([]));
+  }, []);
+
+  const loadFixtures = async () => {
+    setLoading(true); setFixtures([]); setPicked(new Set());
+    const out = [];
+    for (const lg of leagues.filter((l) => chosen.has(l._id))) {
+      try {
+        const data = await api.getUpcomingFixtures({ leagueId: lg._id, includeOdds: true, fromDate: from, toDate: to });
+        for (const f of data.fixtures || []) {
+          out.push({
+            ...f, key: `${lg._id}:${f.apiId || f.team1En + f.date}`, leagueId: lg._id, leagueName: lg.name, provider: data.provider || null,
+            team1: f.team1He || getHebrewNameByEnglish(f.team1En), team2: f.team2He || getHebrewNameByEnglish(f.team2En)
+          });
+        }
+      } catch (e) { /* ליגה שנכשלה - ממשיכים עם השאר */ }
+    }
+    setFixtures(out);
+    setLoading(false);
+    setStep(2);
+  };
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const first = fixtures.filter((f) => picked.has(f.key)).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+      const d = new Date(from);
+      const week = await send('/weeks', 'POST', { name: name.trim() || `סופ"ש ${d.getDate()}.${d.getMonth() + 1}`, month: d.getMonth() + 1, season: seasonOf(d) });
+      const chosenFx = fixtures.filter((f) => picked.has(f.key));
+      await api.bulkCreateMatches({
+        weekId: week._id,
+        matches: chosenFx.map((f) => ({
+          team1: f.team1, team2: f.team2, date: f.date, time: f.time, externalId: f.apiId, externalProvider: f.provider, round: f.round || null,
+          leagueId: f.leagueId, team1LogoUrl: f.team1LogoUrl, team2LogoUrl: f.team2LogoUrl, team1ExternalId: f.team1ExternalId, team2ExternalId: f.team2ExternalId,
+          team1Color: f.team1Color || null, team2Color: f.team2Color || null,
+          ...(f.odds && f.odds.homeWin ? { odds: { homeWin: f.odds.homeWin, draw: f.odds.draw, awayWin: f.odds.awayWin } } : {})
+        }))
+      });
+      toast.success(`נוצר "${week.name}" עם ${chosenFx.length} משחקים`);
+      void first;
+      onDone(week);
+    } catch (e) {
+      toast.error(e.message);
+      setBusy(false);
+    }
+  };
+
+  const steps = ['ליגות ותאריכים', 'משחקים', 'סיכום'];
+  return (
+    <div>
+      <button type="button" onClick={() => onDone(null)} style={{ ...soft, marginBottom: '0.6rem' }}>→ חזרה</button>
+      <div style={{ display: 'flex', gap: 6, marginBottom: '0.7rem' }}>
+        {steps.map((s, i) => (
+          <div key={s} style={{ flex: 1, textAlign: 'center', fontSize: 'var(--fs-xs)', fontWeight: 800, color: step === i + 1 ? 'var(--theme-primary, #a50044)' : 'var(--text-3, #5f6670)' }}>
+            <div style={{ height: 4, borderRadius: 4, background: step >= i + 1 ? 'var(--theme-primary, #a50044)' : 'var(--surface-3, #e5e7eb)', marginBottom: 4 }} />
+            {i + 1}. {s}
+          </div>
+        ))}
+      </div>
+
+      {step === 1 && (
+        <div style={card}>
+          <GoliTip>מאילו ליגות לבחור משחקים, ובאילו תאריכים?</GoliTip>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {leagues.map((l) => {
+              const on = chosen.has(l._id);
+              return (
+                <button key={l._id} type="button" aria-pressed={on} onClick={() => setChosen((s) => { const n = new Set(s); if (n.has(l._id)) n.delete(l._id); else n.add(l._id); return n; })}
+                  style={{ ...soft, padding: '0.4rem 0.7rem', borderColor: on ? 'var(--theme-primary, #a50044)' : 'var(--border, #e5e7eb)', background: on ? 'var(--theme-primary, #a50044)' : 'var(--surface-2, #f8f9fc)', color: on ? '#fff' : 'var(--text, #23272f)' }}>
+                  {l.name}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: '0.8rem' }}>
+            <label style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>מתאריך<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 4 }} /></label>
+            <label style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>עד תאריך<input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inputStyle, marginTop: 4 }} /></label>
+          </div>
+          <button type="button" style={primaryBtn} disabled={!chosen.size || loading} onClick={loadFixtures}>{loading ? 'מחפש משחקים...' : 'להציג משחקים ←'}</button>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div>
+          <GoliTip mood={fixtures.length ? 'idle' : 'sad'}>{fixtures.length ? `מצאתי ${fixtures.length} משחקים. מסמנים את אלה שנכנסים לשבוע` : 'לא מצאתי משחקים בתאריכים האלה'}</GoliTip>
+          {fixtures.map((f) => {
+            const on = picked.has(f.key);
+            return (
+              <button key={f.key} type="button" aria-pressed={on} onClick={() => setPicked((s) => { const n = new Set(s); if (n.has(f.key)) n.delete(f.key); else n.add(f.key); return n; })}
+                style={{ ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text, #23272f)', textAlign: 'right', border: on ? '2px solid var(--theme-primary, #a50044)' : '2px solid transparent', marginBottom: '0.45rem', padding: '0.6rem 0.7rem' }}>
+                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 7, border: '2px solid var(--theme-primary, #a50044)', background: on ? 'var(--theme-primary, #a50044)' : 'transparent', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 13, flexShrink: 0 }}>{on ? '✓' : ''}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 800, fontSize: 'var(--fs-sm)' }}>
+                    <TeamLogo name={f.team1} src={f.team1LogoUrl} size={18} /> {f.team1} <span style={{ color: 'var(--text-3, #5f6670)' }}>-</span> {f.team2} <TeamLogo name={f.team2} src={f.team2LogoUrl} size={18} />
+                  </span>
+                  <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{f.leagueName} · {f.date} {f.time}</span>
+                </span>
+              </button>
+            );
+          })}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" style={{ ...soft, marginTop: '0.8rem' }} onClick={() => setStep(1)}>→</button>
+            <button type="button" style={primaryBtn} disabled={!picked.size} onClick={() => setStep(3)}>{picked.size ? `המשך עם ${picked.size} משחקים ←` : 'מסמנים משחקים'}</button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div style={card}>
+          <GoliTip mood="celebrate">כמעט סיימנו! איך קוראים לשבוע?</GoliTip>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`סופ"ש ${new Date(from).getDate()}.${new Date(from).getMonth() + 1}`} style={inputStyle} maxLength={60} aria-label="שם השבוע" />
+          <div style={{ fontSize: 'var(--fs-sm)', marginTop: '0.6rem', color: 'var(--text-2, #4b5563)' }}>{picked.size} משחקים · {MONTHS[new Date(from).getMonth()]} · עונה {seasonOf(new Date(from))}</div>
+          <div style={{ fontSize: 'var(--fs-xs)', marginTop: 4, color: 'var(--text-3, #5f6670)' }}>השבוע נשמר כטיוטה. אפשר לבדוק אותו ואז להפעיל - וכל החברים יקבלו התראה</div>
+          <button type="button" style={primaryBtn} disabled={busy} onClick={create}>{busy ? 'רגע...' : '💾 ליצור את השבוע'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WeekPanel({ weekId, onBack }) {
+  const [week, setWeek] = useState(null);
+  const [matches, setMatches] = useState([]);
+  const [busy, setBusy] = useState('');
+  const load = useCallback(async () => {
+    const r = await fetch(`${API_URL}/weeks/${weekId}`).then(json).catch(() => null);
+    if (r) { setWeek(r.week); setMatches(r.matches || []); }
+  }, [weekId]);
+  useEffect(() => { load(); }, [load]);
+
+  const act = async (key, fn, ok) => {
+    setBusy(key);
+    try { await fn(); if (ok) toast.success(ok); await load(); } catch (e) { toast.error(e.message); }
+    setBusy('');
+  };
+  if (!week) return <div style={{ textAlign: 'center', padding: '2rem' }}><GoliSprite mood="loading" size={60} talk={false} /></div>;
+  const st = statusOf(week);
+  const earliest = matches.map((m) => m.fullDate).filter(Boolean).sort()[0];
+  const hasResult = (m) => m.result && m.result.team1Goals != null;
+
+  return (
+    <div>
+      <button type="button" onClick={onBack} style={{ ...soft, marginBottom: '0.6rem' }}>→ כל השבועות</button>
+      <div style={card}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <b style={{ fontSize: 'var(--fs-lg, 1.2rem)', flex: 1 }}>{week.name}</b>
+          <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: st.color, border: `1.5px solid ${st.color}`, borderRadius: 999, padding: '2px 9px' }}>{st.label}</span>
+        </div>
+        {!week.active && (
+          <>
+            <GoliTip mood="wave">{matches.length ? 'הכל מוכן? מפעילים, וכל החברים יקבלו התראה שהשבוע נפתח' : 'אין עדיין משחקים בשבוע הזה'}</GoliTip>
+            <button type="button" style={primaryBtn} disabled={!matches.length || !!busy}
+              onClick={() => act('activate', () => send(`/weeks/${weekId}/activate`, 'PATCH', { lockMode: 'match', lockTime: earliest, sendNotifications: true }), '🚀 השבוע נפתח להימורים!')}>
+              {busy === 'activate' ? 'רגע...' : '🚀 להפעיל את השבוע'}
+            </button>
+          </>
+        )}
+        {week.active && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: '0.6rem' }}>
+            <button type="button" style={soft} disabled={!!busy} onClick={() => act('sync', () => send(`/external/sync-results/${weekId}`, 'POST', {}), 'התוצאות עודכנו')}>{busy === 'sync' ? 'רגע...' : '🔄 לעדכן תוצאות'}</button>
+            <button type="button" style={soft} disabled={!!busy} onClick={() => act('calc', () => send(`/scores/calculate/${weekId}`, 'POST', {}), 'הניקוד חושב')}>{busy === 'calc' ? 'רגע...' : '🧮 לחשב ניקוד'}</button>
+            <button type="button" style={soft} disabled={!!busy} onClick={() => window.confirm('לכבות את השבוע? הוא יחזור לטיוטה') && act('off', () => send(`/weeks/${weekId}/deactivate`, 'PATCH', {}), 'השבוע כובה')}>⏸️ לכבות</button>
+          </div>
+        )}
+        {!week.active && (
+          <button type="button" style={{ ...soft, marginTop: '0.5rem', color: 'var(--bad-fg, #b3261e)' }} disabled={!!busy}
+            onClick={() => window.confirm(`למחוק את "${week.name}"?`) && act('del', async () => { await send(`/weeks/${weekId}`, 'DELETE'); onBack(); }, 'השבוע נמחק')}>🗑️ למחוק את השבוע</button>
+        )}
+        <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: '0.6rem' }}>התוצאות מגיעות לבד מ-365 והניקוד מחושב לבד. הכפתורים כאן רק למקרה שצריך לזרז</div>
+      </div>
+
+      {matches.map((m) => (
+        <div key={m._id} style={{ ...card, display: 'flex', alignItems: 'center', gap: 8, padding: '0.6rem 0.75rem', marginBottom: '0.45rem' }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ fontSize: 'var(--fs-sm)' }}>{m.team1} - {m.team2}</b>
+            <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{m.date} {m.time}</span>
+          </span>
+          {hasResult(m)
+            ? <b dir="ltr" style={{ fontSize: 'var(--fs-md)' }}>{m.result.team1Goals}-{m.result.team2Goals}</b>
+            : !week.active && (
+              <button type="button" aria-label={`להסיר את ${m.team1} - ${m.team2}`} style={{ ...soft, padding: '0.3rem 0.55rem' }} disabled={!!busy}
+                onClick={() => act('rm' + m._id, () => send(`/matches/${m._id}`, 'DELETE'), 'המשחק הוסר')}>✕</button>
+            )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── לשונית חברים ───────────────────────────────────────────────────
+function MembersTab({ league }) {
+  const [members, setMembers] = useState(null);
+  const [excluded, setExcluded] = useState(new Set());
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const season = seasonOf(now);
+
+  const load = useCallback(async () => {
+    const [m, ex] = await Promise.all([
+      fetch(`${API_URL}/private-leagues/${league._id}/members`).then(json).catch(() => []),
+      fetch(`${API_URL}/exclusions?month=${month}&season=${season}`).then((r) => r.json()).catch(() => [])
+    ]);
+    setMembers((Array.isArray(m) ? m : []).filter((x) => x.active));
+    setExcluded(new Set(Array.isArray(ex) ? ex.map(String) : []));
+  }, [league._id, month, season]);
+  useEffect(() => { load(); }, [load]);
+
+  const toggleMonth = async (userId, play) => {
+    try {
+      await send('/exclusions', play ? 'DELETE' : 'POST', { userId, month, season });
+      setExcluded((s) => { const n = new Set(s); if (play) n.delete(String(userId)); else n.add(String(userId)); return n; });
+    } catch (e) { toast.error(e.message); }
+  };
+  const remove = async (m) => {
+    if (!window.confirm(`להוציא את ${m.name} מהליגה? ההיסטוריה נשמרת`)) return;
+    try { await send(`/private-leagues/${league._id}/members/${m.userId}`, 'DELETE'); toast.success('הוצא מהליגה'); load(); } catch (e) { toast.error(e.message); }
+  };
+
+  return (
+    <div>
+      <GoliTip>{`משתתפים ב${MONTHS[month - 1]}: מי שהמתג שלו כבוי לא נספר בטבלה החודשית`}</GoliTip>
+      <div style={card}>
+        {members === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)' }}>טוען...</div>}
+        {(members || []).map((m) => {
+          const plays = !excluded.has(String(m.userId));
+          return (
+            <div key={m.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.5rem 0', borderTop: '1px solid var(--border, #eceef1)' }}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <b style={{ fontSize: 'var(--fs-sm)' }}>{m.name}</b>
+                {m.role === 'manager' && <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}> · 🛠 מנהל</span>}
+              </span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>
+                {MONTHS[month - 1]}
+                <input type="checkbox" checked={plays} onChange={(e) => toggleMonth(m.userId, e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--theme-primary, #a50044)' }} />
+              </label>
+              {m.role !== 'manager' && <button type="button" aria-label={`להוציא את ${m.name}`} onClick={() => remove(m)} style={{ ...soft, padding: '0.25rem 0.5rem' }}>✕</button>}
+            </div>
+          );
+        })}
+        {members && members.length === 0 && <div style={{ color: 'var(--text-3, #5f6670)' }}>עוד אין חברים. שולחים להם את קישור ההזמנה מלשונית "ליגה"</div>}
+      </div>
+    </div>
+  );
+}
+
+// ── לשונית ליגה ────────────────────────────────────────────────────
+// התמונה מוקטנת בטלפון ל-256×256 (חיתוך למרכז) לפני ההעלאה
+const resizeImage = (file) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => {
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const side = Math.min(img.width, img.height);
+    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+    let url = c.toDataURL('image/webp', 0.82);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.82);
+    resolve(url);
+    URL.revokeObjectURL(img.src);
+  };
+  img.onerror = reject;
+  img.src = URL.createObjectURL(file);
+});
+
+function LeagueTab({ league: initial, onChanged }) {
+  const [lg, setLg] = useState(null);
+  const [name, setName] = useState(initial.name);
+  useEffect(() => { fetch(`${API_URL}/private-leagues/${initial._id}`).then(json).then((x) => { setLg(x); setName(x.name); }).catch(() => setLg(initial)); }, [initial]);
+  const patch = async (body, ok) => {
+    try { const x = await send(`/private-leagues/${initial._id}`, 'PATCH', body); setLg(x); if (ok) toast.success(ok); onChanged && onChanged(x); } catch (e) { toast.error(e.message); }
+  };
+  const upload = async (file) => {
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImage(file);
+      const x = await send(`/private-leagues/${initial._id}/image`, 'PUT', { dataUrl });
+      setLg((p) => ({ ...p, ...x })); onChanged && onChanged(x); toast.success('התמונה עודכנה');
+    } catch (e) { toast.error(e.message || 'העלאת התמונה נכשלה'); }
+  };
+  if (!lg) return null;
+  return (
+    <div>
+      <div style={{ ...card, textAlign: 'center' }}>
+        <label style={{ cursor: 'pointer', display: 'inline-block', position: 'relative' }} aria-label="החלפת תמונת הליגה">
+          <LeagueBadge league={lg} size={92} />
+          <span style={{ position: 'absolute', bottom: 0, left: 0, background: 'var(--surface, #fff)', borderRadius: '50%', width: 30, height: 30, display: 'grid', placeItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>📷</span>
+          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => upload(e.target.files && e.target.files[0])} />
+        </label>
+        {lg.imageVersion > 0 && (
+          <div><button type="button" style={{ ...soft, marginTop: 6, padding: '0.3rem 0.7rem', fontSize: 'var(--fs-xs)' }} onClick={async () => { try { const x = await send(`/private-leagues/${initial._id}/image`, 'DELETE'); setLg((p) => ({ ...p, ...x })); onChanged && onChanged(x); } catch (e) { toast.error(e.message); } }}>להסיר תמונה</button></div>
+        )}
+        <div style={{ display: 'flex', gap: 8, marginTop: '0.7rem' }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} style={inputStyle} aria-label="שם הליגה" />
+          <button type="button" style={soft} disabled={name.trim().length < 2 || name.trim() === lg.name} onClick={() => patch({ name }, 'השם נשמר')}>שמירה</button>
+        </div>
+      </div>
+
+      <div style={card}>
+        <b style={{ fontSize: 'var(--fs-md)' }}>🔗 הזמנת חברים</b>
+        <InviteShare league={lg} />
+        <div style={{ display: 'flex', gap: 8, marginTop: '0.5rem' }}>
+          <button type="button" style={soft} onClick={async () => { if (!window.confirm('ליצור קישור חדש? הקישור הקודם יפסיק לעבוד')) return; try { const x = await send(`/private-leagues/${initial._id}/invite`, 'POST'); setLg(x); toast.success('נוצר קישור חדש'); } catch (e) { toast.error(e.message); } }}>♻️ קישור חדש</button>
+        </div>
+        <Toggle on={lg.inviteOpen} onChange={(v) => patch({ inviteOpen: v }, v ? 'ההצטרפות פתוחה' : 'ההצטרפות נסגרה')} label="הצטרפות בקישור פתוחה" sub="כשכבוי - הקישור לא עובד, גם למי שכבר קיבל אותו" />
+      </div>
+
+      <div style={card}>
+        <Toggle on={lg.mccannkey} onChange={(v) => patch({ mccannkey: v }, v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה')} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקה, ומופיע בטבלה בלי מקום" />
+      </div>
+    </div>
+  );
+}
+
+// ── המסך ───────────────────────────────────────────────────────────
+export default function ManageView({ league, onLeagueChanged }) {
+  const [tab, setTab] = useState('weeks');
+  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['league', '🏟️ ליגה']], []);
+  if (!league) return null;
+  return (
+    <div>
+      <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <LeagueBadge league={league} size={44} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>🛠 ניהול</div>
+          <b style={{ fontSize: 'var(--fs-md)' }}>{league.name}</b>
+        </div>
+      </div>
+      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{
+            padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
+            background: tab === k ? 'var(--surface, #fff)' : 'transparent', color: tab === k ? 'var(--theme-primary-text, #a50044)' : 'var(--text-3, #5f6670)',
+            boxShadow: tab === k ? '0 2px 8px rgba(0,0,0,0.1)' : 'none'
+          }}>{label}</button>
+        ))}
+      </div>
+      {tab === 'weeks' && <WeeksTab league={league} />}
+      {tab === 'members' && <MembersTab league={league} />}
+      {tab === 'league' && <LeagueTab league={league} onChanged={onLeagueChanged} />}
+    </div>
+  );
+}

@@ -24,6 +24,7 @@ import GoliWeeklySummary from './GoliWeeklySummary';
 import HolidayGreeting from './HolidayGreeting';
 import { reportActivity } from '../../services/activity';
 import { LeagueSwitcherSheet, JoinLeagueSheet, CreateLeagueSheet } from './LeagueSheets';
+import ManageView from './ManageView';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
@@ -69,7 +70,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   // הלשוניות הנראות בסרגל. ההגדרות אינן ביניהן - הן מסך שלם שנפתח
   // מגלגל השיניים בכותרת, ולכן אין סיבה שיגזלו מקום בסרגל צר ממילא
   const VISIBLE_TABS = ['betting', 'allbets', 'leaderboard', 'history', 'stats'];
-  const TAB_KEYS = [...VISIBLE_TABS, 'settings'];
+  // ניהול - רק למנהל הליגה הנוכחית (הלשונית מופיעה בסרגל רק לו)
+  const TAB_KEYS = [...VISIBLE_TABS, 'settings', 'manage'];
   // מסך הפתיחה הוא העדפה של המשתמש. לשונית שנשמרה ואינה קיימת יותר
   // נופלת להימורים, כדי שהעדפה ישנה לא תוביל למסך ריק
   const preferredTab = VISIBLE_TABS.includes(user?.defaultTab) ? user.defaultTab : 'betting';
@@ -297,7 +299,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     { key: 'allbets', label: 'כל ההימורים', icon: '👥' },
     { key: 'leaderboard', label: 'טבלה', icon: '🏆' },
     { key: 'history', label: 'היסטוריה', icon: '📋' },
-    { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
+    { key: 'stats', label: 'סטטיסטיקה', icon: '📊' },
+    ...(currentLeague?.role === 'manager' ? [{ key: 'manage', label: 'ניהול', icon: '🛠' }] : [])
   ];
 
   const leagueSheets = (
@@ -409,6 +412,12 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               onThemeChange={onThemeChange}
               onProfileChange={onProfileChange}
             />
+          ))}
+
+          {currentLeague?.role === 'manager' && tabPane('manage', (
+            <ManageView league={currentLeague} onLeagueChanged={(x) => setLeagueInfo((info) => info && ({
+              ...info, leagues: info.leagues.map((l) => (String(l._id) === String(x._id) ? { ...l, ...x, role: l.role } : l))
+            }))} />
           ))}
         </div>
       </div>
