@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { logAdminAction } = require('../services/auditService');
-const { requireAdmin, requireSelfOrAdmin } = require('../middleware/requireAdmin');
+const { requireAdmin, requireSelfOrAdmin, requireUser } = require('../middleware/requireAdmin');
 const { normalizeUsername } = require('../utils/username');
 const authToken = require('../services/authToken');
 const loginLimiter = require('../services/loginLimiter');
@@ -48,6 +48,21 @@ const createDefaultAdmin = async () => {
 // הרץ יצירת אדמין כשהמודול נטען
 setTimeout(createDefaultAdmin, 2000);
 
+// מה שהלקוח מקבל בכניסה (וגם במעבר בין חשבונות מקושרים)
+const sessionUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  username: user.username,
+  role: user.role,
+  theme: user.theme || 'default',
+  defaultTab: user.defaultTab || 'betting',
+  extendedStats: !!user.extendedStats,
+  nameLocked: !!user.nameLocked,
+  hasLinked: !!(user.linkedAccounts && user.linkedAccounts.length),
+  // הטוקן נשמר עם המשתמש במכשיר ונשלח בכל בקשה. בלעדיו השרת לא מזהה אותו
+  token: authToken.sign({ uid: user._id, tv: user.tokenVersion || 0 })
+});
+
 // Login with username and password
 router.post('/login', async (req, res) => {
   try {
@@ -88,21 +103,7 @@ router.post('/login', async (req, res) => {
     console.log(`התחברות מוצלחת: ${user.name} (${user.role}) - ערכת נושא: ${user.theme || 'default'}`);
     require('../services/activityLog').logActivity({ user, action: 'login', details: 'התחברות' });
 
-    res.json({
-      message: 'התחברות מוצלחת',
-      user: {
-        id: user._id,
-        name: user.name,
-        username: user.username,
-        role: user.role,
-        theme: user.theme || 'default',
-        defaultTab: user.defaultTab || 'betting',
-        extendedStats: !!user.extendedStats,
-        nameLocked: !!user.nameLocked,
-        // הטוקן נשמר עם המשתמש במכשיר ונשלח בכל בקשה. בלעדיו השרת לא מזהה אותו
-        token: authToken.sign({ uid: user._id, tv: user.tokenVersion || 0 })
-      }
-    });
+    res.json({ message: 'התחברות מוצלחת', user: sessionUser(user) });
 
   } catch (error) {
     console.error('Login error:', error);
@@ -537,6 +538,82 @@ router.get('/check-admin', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// ── חשבונות מקושרים ─────────────────────────────────────────────────
+const MAX_LINKS = 3;
+const linkedOf = async (uid) => {
+  const me = await User.findById(uid, 'linkedAccounts').lean();
+  const ids = (me?.linkedAccounts || []).map(String);
+  if (!ids.length) return [];
+  // רק קישורים הדדיים (אם צד אחד ביטל - אין מעבר)
+  const others = await User.find({ _id: { $in: ids }, linkedAccounts: uid, role: { $ne: 'bot' } }, 'name username role theme').lean();
+  return others.map((o) => ({ id: o._id, name: o.name, username: o.username, role: o.role, theme: o.theme || 'default' }));
+};
+
+router.get('/linked', requireUser, async (req, res) => {
+  try { res.json(await linkedOf(req.authUser._id)); } catch (e) { res.status(500).json({ message: e.message }); }
+});
+
+// קישור: שם המשתמש והסיסמה של החשבון השני
+router.post('/link', requireUser, async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    // אדמין מקשר בלי סיסמה (הוא ממילא מנהל את כל החשבונות). שחקן - רק עם
+    // הסיסמה של החשבון השני
+    const isAdmin = req.authUser.role === 'admin';
+    if (!username || (!password && !isAdmin)) return res.status(400).json({ message: 'שם משתמש וסיסמה נדרשים' });
+    const ip = clientIp(req);
+    const uname = normalizeUsername(username);
+    const waitMs = loginLimiter.blockedFor(ip, uname);
+    if (waitMs > 0) return res.status(429).json({ message: `יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(waitMs / 60000)} דקות` });
+    const other = await User.findOne({ username: { $in: [...new Set([String(username).trim(), uname])] } });
+    if (!other || other.role === 'bot' || (!isAdmin && !(await bcrypt.compare(String(password), other.password)))) {
+      loginLimiter.fail(ip, uname);
+      return res.status(401).json({ message: isAdmin ? 'לא נמצא משתמש בשם הזה' : 'שם משתמש או סיסמה שגויים' });
+    }
+    loginLimiter.succeed(ip, uname);
+    const me = await User.findById(req.authUser._id);
+    if (String(other._id) === String(me._id)) return res.status(400).json({ message: 'זה החשבון שכבר מחובר' });
+    const has = (u, id) => (u.linkedAccounts || []).some((x) => String(x) === String(id));
+    if ((!has(me, other._id) && (me.linkedAccounts || []).length >= MAX_LINKS) || (!has(other, me._id) && (other.linkedAccounts || []).length >= MAX_LINKS)) {
+      return res.status(400).json({ message: `אפשר לקשר עד ${MAX_LINKS} חשבונות` });
+    }
+    await User.updateOne({ _id: me._id }, { $addToSet: { linkedAccounts: other._id } });
+    await User.updateOne({ _id: other._id }, { $addToSet: { linkedAccounts: me._id } });
+    require('../services/activityLog').logActivity({ user: me, action: 'account_link', details: `קישור לחשבון ${other.name} (${other.username})` });
+    res.json(await linkedOf(me._id));
+  } catch (e) {
+    console.error('link error:', e);
+    res.status(500).json({ message: 'שגיאה פנימית' });
+  }
+});
+
+// ביטול קישור - משני הצדדים
+router.delete('/link/:id', requireUser, async (req, res) => {
+  try {
+    const me = req.authUser._id;
+    await User.updateOne({ _id: me }, { $pull: { linkedAccounts: req.params.id } });
+    await User.updateOne({ _id: req.params.id }, { $pull: { linkedAccounts: me } });
+    res.json(await linkedOf(me));
+  } catch (e) { res.status(500).json({ message: e.message }); }
+});
+
+// מעבר לחשבון מקושר: מחזיר כניסה מלאה לחשבון השני
+router.post('/switch', requireUser, async (req, res) => {
+  try {
+    const target = String(req.body?.id || '');
+    const ok = (await linkedOf(req.authUser._id)).some((a) => String(a.id) === target);
+    if (!ok) return res.status(403).json({ message: 'החשבון הזה לא מקושר' });
+    const user = await User.findById(target);
+    if (!user) return res.status(404).json({ message: 'החשבון לא נמצא' });
+    console.log(`🔁 מעבר חשבון: ${req.authUser.name} → ${user.name} (${user.role})`);
+    require('../services/activityLog').logActivity({ user, action: 'login', details: `מעבר מחשבון ${req.authUser.name}` });
+    res.json({ user: sessionUser(user) });
+  } catch (e) {
+    console.error('switch error:', e);
+    res.status(500).json({ message: 'שגיאה פנימית' });
   }
 });
 

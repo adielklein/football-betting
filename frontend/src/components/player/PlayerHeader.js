@@ -6,6 +6,7 @@ import { HeaderCrest } from '../StadiumDecor';
 import { SCORES_UPDATED } from '../../services/scoresVersion';
 import HotCoin from './HotCoin';
 import { LeagueBadge } from './LeagueSheets';
+import { SwitchAccountButton } from '../LinkedAccounts';
 
 function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOpen, league = null, showLeague = false, onOpenLeagues }) {
   // נגיעות בסמל מחממות אותו (HotCoin)
@@ -135,6 +136,11 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
                 ⚙️
               </button>
             )}
+            <SwitchAccountButton user={user} style={{
+              background: 'linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.08) 100%)', color: 'white',
+              padding: '0 0.6rem', minHeight: '44px', fontSize: 'var(--fs-sm)', margin: 0, borderRadius: '10px',
+              border: '1px solid rgba(255,255,255,0.15)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap'
+            }} />
             <button onClick={onLogout} className="btn" style={{
               background: 'linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.08) 100%)',
               color: 'white',

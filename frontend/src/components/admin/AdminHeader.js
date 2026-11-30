@@ -1,3 +1,4 @@
+import { SwitchAccountButton } from '../LinkedAccounts';
 import React, { useState, useEffect } from 'react';
 import { askNotificationPermission } from '../../services/notifyPermission';
 import { applyTheme } from '../../themes';
@@ -187,6 +188,12 @@ function AdminHeader({ user, onLogout }) {
             </div>
           </div>
           <ColorSchemeToggle />
+          {/* מעבר לחשבון השחקן המקושר (ובלי קישור - פותח את חלון הקישור) */}
+          <SwitchAccountButton user={user} always style={{
+            background: 'linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.08) 100%)', color: 'white',
+            border: '1px solid rgba(255,255,255,0.2)', borderRadius: '10px', padding: '0 0.7rem', minHeight: '44px',
+            fontSize: 'var(--fs-sm)', fontWeight: 700, cursor: 'pointer', flexShrink: 0, fontFamily: 'inherit', whiteSpace: 'nowrap'
+          }} />
           <button
             onClick={onLogout}
             style={{

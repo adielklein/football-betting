@@ -25,6 +25,7 @@ import HolidayGreeting from './HolidayGreeting';
 import { reportActivity } from '../../services/activity';
 import { LeagueSwitcherSheet, JoinLeagueSheet, CreateLeagueSheet } from './LeagueSheets';
 import ManageView from './ManageView';
+import { SwitchAccountButton } from '../LinkedAccounts';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps } from './tourSteps';
@@ -323,6 +324,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
         <p style={{ margin: 0, color: 'var(--text-3, #5f6670)', fontSize: 'var(--fs-sm)' }}>קיבלת קוד או קישור מחבר? אפשר להצטרף כאן</p>
         <button type="button" onClick={() => setLeagueSheet('join')} style={{ marginTop: '1rem', padding: '0.8rem 1.4rem', borderRadius: 14, border: 'none', fontWeight: 800, color: '#fff', background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))', cursor: 'pointer', fontFamily: 'inherit' }}>🔗 הצטרפות לליגה</button>
         {leagueInfo.canCreate && <button type="button" onClick={() => setLeagueSheet('create')} style={{ marginTop: '0.5rem', padding: '0.7rem 1.2rem', borderRadius: 14, border: '1.5px solid var(--border, #e5e7eb)', fontWeight: 700, background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', cursor: 'pointer', fontFamily: 'inherit' }}>➕ פתיחת ליגה חדשה</button>}
+        <SwitchAccountButton user={user} style={{ marginTop: '1rem', padding: '0.6rem 1.1rem', borderRadius: 14, border: '1.5px solid var(--border, #e5e7eb)', fontWeight: 700, background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', cursor: 'pointer', fontFamily: 'inherit' }} />
         <button type="button" onClick={onLogout} style={{ marginTop: '1.2rem', border: 'none', background: 'none', color: 'var(--text-3, #5f6670)', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit' }}>יציאה</button>
         {leagueSheets}
       </div>

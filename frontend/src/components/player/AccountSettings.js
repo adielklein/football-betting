@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import GroupedPicker from '../GroupedPicker';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
+import { LinkedAccountsCard } from '../LinkedAccounts';
 
 // החשבון של המשתמש: שם תצוגה, מסך פתיחה, וסיסמה.
 //
@@ -213,6 +214,7 @@ function AccountSettings({ user, onProfileChange }) {
           מנהל יכול לאפס את הסיסמה אם שכחת.
         </div>
       </div>
+      <LinkedAccountsCard user={user} />
     </div>
   );
 }
