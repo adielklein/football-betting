@@ -21,6 +21,13 @@ const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const seasonOf = (d) => (d.getMonth() >= 6 ? `${d.getFullYear()}-${String(d.getFullYear() + 1).slice(2)}` : `${d.getFullYear() - 1}-${String(d.getFullYear()).slice(2)}`);
 const json = async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.message || 'הפעולה נכשלה'); return j; };
+// הודעה אחרי הפעלת שבוע: כמה חברים קיבלו את ההתראה
+export const activatedMsg = (r) => {
+  const n = r && r.notificationResult && r.notificationResult.success ? r.notificationResult.users : null;
+  if (n == null) return '🚀 השבוע נפתח להימורים!';
+  if (n === 0) return '🚀 השבוע נפתח! (אף אחד בליגה עוד לא הפעיל התראות)';
+  return `🚀 השבוע נפתח! ההתראה נשלחה ל-${n === 1 ? 'חבר אחד' : `${n} חברים`}`;
+};
 const send = (url, method, body) => fetch(`${API_URL}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(json);
 
 const card = { background: 'var(--surface, #fff)', borderRadius: 16, padding: '0.85rem', marginBottom: '0.7rem', boxShadow: '0 1px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.05)' };
@@ -231,7 +238,7 @@ function WeekPanel({ weekId, onBack }) {
 
   const act = async (key, fn, ok) => {
     setBusy(key);
-    try { await fn(); if (ok) toast.success(ok); await load(); } catch (e) { toast.error(e.message); }
+    try { const r = await fn(); const msg = typeof ok === 'function' ? ok(r) : ok; if (msg) toast.success(msg); await load(); } catch (e) { toast.error(e.message); }
     setBusy('');
   };
   if (!week) return <div style={{ textAlign: 'center', padding: '2rem' }}><GoliSprite mood="loading" size={60} talk={false} /></div>;
@@ -250,8 +257,9 @@ function WeekPanel({ weekId, onBack }) {
         {!week.active && (
           <>
             <GoliTip mood="wave">{matches.length ? 'הכל מוכן? מפעילים, וכל החברים יקבלו התראה שהשבוע נפתח' : 'אין עדיין משחקים בשבוע הזה'}</GoliTip>
+            {matches.length > 0 && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', textAlign: 'center', marginTop: '0.4rem' }}>🔔 כל חברי הליגה יקבלו התראה על פתיחת השבוע</div>}
             <button type="button" style={primaryBtn} disabled={!matches.length || !!busy}
-              onClick={() => act('activate', () => send(`/weeks/${weekId}/activate`, 'PATCH', { lockMode: 'match', lockTime: earliest, sendNotifications: true }), '🚀 השבוע נפתח להימורים!')}>
+              onClick={() => act('activate', () => send(`/weeks/${weekId}/activate`, 'PATCH', { lockMode: 'match', lockTime: earliest, sendNotifications: true }), activatedMsg)}>
               {busy === 'activate' ? 'רגע...' : '🚀 להפעיל את השבוע'}
             </button>
           </>

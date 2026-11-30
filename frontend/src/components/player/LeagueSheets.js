@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { API_URL } from '../../config';
 import { leagueImageUrl, switchLeague, inviteLink, clearPendingJoin } from '../../services/leagueStore';
 import { resizeImage } from '../../services/imageResize';
-import StoryViewer from './StoryViewer';
+import GoliSprite from '../GoliSprite';
 
 // ליגות פרטיות אצל השחקן: הסמל של ליגה, בורר הליגות, הצטרפות בקוד ופתיחת
 // ליגה. הכל בחלונות מלמטה, באותו עיצוב של שאר האפליקציה.
@@ -151,14 +151,51 @@ export function JoinLeagueSheet({ initialCode = '', onClose }) {
 const EMOJIS = ['⚽', '🏆', '🔥', '🦁', '🐺', '🦅', '👑', '🍻', '🎯', '⭐', '🐒', '🚀'];
 const COLORS = ['#1f8a4c', '#a50044', '#004d98', '#7c3aed', '#ea580c', '#0f766e', '#be123c', '#111827'];
 
-// סיור קצר וממוקד בפעם הראשונה שפותחים "ליגה חדשה" (ושוב מ"❔ איך זה עובד")
-const CREATE_TOUR_KEY = 'create_league_tour';
-const createTourSlides = () => [
-  { theme: 'team', kicker: '➕ ליגה חדשה', title: 'ליגה משלך, עם החבר׳ה שלך', hero: 'עולם נפרד לגמרי', sub2: 'הימורים, טבלה וסטטיסטיקה משלה', mood: 'wave' },
-  { theme: 'green', kicker: '🎨 איך היא תיראה', title: 'שם, סמל וצבע', lines: ['1. כותבים שם לליגה', '2. בוחרים אימוג׳י - או 📷 מעלים תמונה משלכם', '3. בוחרים צבע, ולוחצים "לפתוח את הליגה"'], mood: 'idle' },
-  { theme: 'purple', kicker: '🔗 מזמינים', title: 'קישור הזמנה אחד וזהו', lines: ['מיד אחרי הפתיחה מקבלים קישור', 'שולחים בוואטסאפ, והחברים מצטרפים לבד', 'אפשר לשנות שם, תמונה וצבע גם אחר כך'], mood: 'celebrate' },
-  { theme: 'blue', kicker: '🛠 ניהול', title: 'הניהול אצלך', lines: ['בלשונית "ניהול" פותחים שבועות ובוחרים משחקים', 'התוצאות והניקוד מתעדכנים לבד', 'ואפשר לעבור בין הליגות שלך מתי שרוצים'], mood: 'wave' }
-];
+// גולי מלווה את פתיחת הליגה בפעם הראשונה: בראש החלון, עם פס התקדמות,
+// ומסביר כל שלב ברגע שמגיעים אליו. אחר כך - "❔ גולי, תסביר" מחזיר אותו.
+const COACH_KEY = 'create_league_coach';
+const COACH = {
+  name: { mood: 'wave', text: 'קודם כל שם! משהו שכל החבר׳ה יזהו מיד 😄' },
+  symbol: { mood: 'idle', text: 'עכשיו סמל: אימוג׳י, או 📷 תמונה של החבר׳ה' },
+  color: { mood: 'idle', text: 'וצבע - הוא יופיע בכותרת ובטבלה של הליגה' },
+  go: { mood: 'celebrate', text: 'מעולה! לוחצים, ואז מזמינים את כולם 🚀' },
+  invite: { mood: 'celebrate', text: 'הליגה שלך! עכשיו שולחים את הקישור לחבר׳ה 👇' }
+};
+const COACH_ORDER = ['name', 'symbol', 'color', 'go'];
+const coachGlow = (on) => ({
+  borderRadius: 14, padding: 6, margin: '0 -6px', transition: 'box-shadow .25s ease',
+  boxShadow: on ? '0 0 0 2px var(--theme-primary, #a50044), 0 0 18px rgba(0,0,0,0.12)' : 'none'
+});
+
+function GoliCoach({ step, onClose }) {
+  const c = COACH[step];
+  const at = COACH_ORDER.indexOf(step);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: '0.6rem' }}>
+      <GoliSprite mood={c.mood} stepKey={step} size={56} talk={false} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div aria-live="polite" key={step} style={{
+          position: 'relative', background: 'var(--surface-2, #f4f6fa)', border: '1.5px solid var(--border, #e5e7eb)', borderRadius: 14,
+          paddingBlock: '0.45rem', paddingInlineStart: '0.7rem', paddingInlineEnd: '1.7rem',
+          fontSize: 'var(--fs-sm)', fontWeight: 700, lineHeight: 1.35, boxShadow: '0 3px 10px rgba(0,0,0,0.06)', animation: 'slideUp .25s ease both'
+        }}>
+          {c.text}
+          <button type="button" onClick={onClose} aria-label="להסתיר את גולי" style={{
+            position: 'absolute', top: 4, insetInlineEnd: 4, width: 22, height: 22, borderRadius: '50%', border: 'none', cursor: 'pointer',
+            background: 'transparent', color: 'var(--text-3, #5f6670)', fontSize: 13, lineHeight: 1, fontFamily: 'inherit'
+          }}>✕</button>
+        </div>
+        {at >= 0 && (
+          <div aria-hidden="true" style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+            {COACH_ORDER.map((k, i) => (
+              <span key={k} style={{ flex: 1, height: 4, borderRadius: 4, transition: 'background .25s', background: i <= at ? 'var(--theme-primary, #a50044)' : 'var(--border, #e5e7eb)' }} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function CreateLeagueSheet({ onClose }) {
   const [name, setName] = useState('');
@@ -168,16 +205,20 @@ export function CreateLeagueSheet({ onClose }) {
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [tour, setTour] = useState(() => {
-    try { return !localStorage.getItem(CREATE_TOUR_KEY); } catch (e) { return false; }
+  const [coach, setCoach] = useState(() => {
+    try { return !localStorage.getItem(COACH_KEY); } catch (e) { return false; }
   });
-  const closeTour = () => { try { localStorage.setItem(CREATE_TOUR_KEY, '1'); } catch (e) { /* כלום */ } setTour(false); };
+  const [touched, setTouched] = useState({ symbol: false, color: false });
+  const seenCoach = () => { try { localStorage.setItem(COACH_KEY, '1'); } catch (e) { /* כלום */ } };
+  const hideCoach = () => { seenCoach(); setCoach(false); };
+  const step = name.trim().length < 2 ? 'name' : !touched.symbol ? 'symbol' : !touched.color ? 'color' : 'go';
+  const glow = (k) => (coach ? coachGlow(step === k) : undefined);
 
   const pickImage = async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    try { setImage(await resizeImage(file)); setError(''); } catch (err) { setError('לא הצלחנו לקרוא את התמונה'); }
+    try { setImage(await resizeImage(file)); setError(''); setTouched((t) => ({ ...t, symbol: true })); } catch (err) { setError('לא הצלחנו לקרוא את התמונה'); }
   };
 
   const create = async () => {
@@ -197,6 +238,7 @@ export function CreateLeagueSheet({ onClose }) {
           league = { ...j, ...ji };
         } catch (err) { setError(`הליגה נפתחה, אבל התמונה לא עלתה: ${err.message}`); }
       }
+      seenCoach();
       setCreated(league);
     } catch (e) { setError(e.message); }
     setBusy(false);
@@ -205,6 +247,7 @@ export function CreateLeagueSheet({ onClose }) {
   if (created) {
     return (
       <Sheet title="🎉 הליגה נפתחה!" sub="עכשיו מזמינים את החברים" onClose={() => switchLeague(created._id)}>
+        {coach && <GoliCoach step="invite" onClose={() => setCoach(false)} />}
         <div style={{ textAlign: 'center', marginTop: '0.6rem' }}>
           <LeagueBadge league={created} size={84} />
           <div style={{ fontWeight: 900, fontSize: 'var(--fs-lg, 1.2rem)', marginTop: 6 }}>{created.name}</div>
@@ -233,9 +276,13 @@ export function CreateLeagueSheet({ onClose }) {
 
   return (
     <Sheet title="➕ ליגה חדשה" sub="הניהול שלה יהיה אצלך, ואפשר להזמין אליה חברים" onClose={onClose}>
-      {tour && <StoryViewer slides={createTourSlides()} onClose={closeTour} actionLabel="יאללה, פותחים!" onAction={closeTour} labelledBy="create-league-tour-title" />}
-      <button type="button" onClick={() => setTour(true)} style={{ marginTop: '0.45rem', border: 'none', background: 'var(--surface-3, #f0f2f5)', color: 'var(--text-2, #3d434c)', borderRadius: 999, padding: '0.3rem 0.65rem', fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>❔ איך זה עובד</button>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: '0.8rem', gap: 6 }}>
+      {coach && <GoliCoach step={step} onClose={hideCoach} />}
+      {!coach && <button type="button" onClick={() => setCoach(true)} style={{ marginTop: '0.45rem', border: 'none', background: 'var(--surface-3, #f0f2f5)', color: 'var(--text-2, #3d434c)', borderRadius: 999, padding: '0.3rem 0.65rem', fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>❔ גולי, תסביר</button>}
+      <div style={{ ...glow('name'), marginTop: '0.7rem' }}>
+      <input style={{ ...inputStyle, marginTop: 0 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="שם הליגה" maxLength={40} aria-label="שם הליגה" />
+      </div>
+      <div style={{ ...glow('symbol'), marginTop: '0.6rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 0, gap: 6 }}>
         {image
           ? <img src={image} alt="תמונת הליגה" width={64} height={64} style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }} />
           : <LeagueBadge league={{ emoji, color }} size={64} />}
@@ -248,22 +295,24 @@ export function CreateLeagueSheet({ onClose }) {
         </div>
         {!image && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>או לבחור אימוג׳י וצבע:</div>}
       </div>
-      <input style={{ ...inputStyle, marginTop: '0.7rem' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="שם הליגה" maxLength={40} aria-label="שם הליגה" />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: '0.6rem', justifyContent: 'center' }}>
         {EMOJIS.map((e) => (
-          <button key={e} type="button" onClick={() => setEmoji(e)} aria-pressed={emoji === e} style={{
+          <button key={e} type="button" onClick={() => { setEmoji(e); setTouched((t) => ({ ...t, symbol: true })); }} aria-pressed={emoji === e} style={{
             width: 38, height: 38, borderRadius: 10, fontSize: 20, cursor: 'pointer',
             border: emoji === e ? '2px solid var(--theme-primary, #a50044)' : '1px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)'
           }}>{e}</button>
         ))}
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: '0.6rem', justifyContent: 'center' }}>
+      </div>
+      <div style={{ ...glow('color'), marginTop: '0.6rem' }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 0, justifyContent: 'center' }}>
         {COLORS.map((c) => (
-          <button key={c} type="button" onClick={() => setColor(c)} aria-label={`צבע ${c}`} aria-pressed={color === c} style={{
+          <button key={c} type="button" onClick={() => { setColor(c); setTouched({ symbol: true, color: true }); }} aria-label={`צבע ${c}`} aria-pressed={color === c} style={{
             width: 28, height: 28, borderRadius: '50%', background: c, cursor: 'pointer',
             border: color === c ? '3px solid var(--text, #23272f)' : '2px solid transparent'
           }} />
         ))}
+      </div>
       </div>
       <button type="button" style={primaryBtn} onClick={create} disabled={busy || name.trim().length < 2}>{busy ? 'רגע...' : 'לפתוח את הליגה'}</button>
       {error && <div role="alert" style={errStyle}>{error}</div>}
