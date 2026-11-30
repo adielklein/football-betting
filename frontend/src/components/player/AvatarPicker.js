@@ -120,10 +120,17 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
       </div>
       {/* חיפוש + קפיצה לקטגוריה - נשארים למעלה בזמן הגלילה */}
       <div style={{ position: 'sticky', top: '-0.8rem', zIndex: 2, background: 'var(--surface, #fff)', margin: '0 -1rem', padding: '0.6rem 1rem 0.4rem', boxShadow: '0 6px 10px -8px rgba(0,0,0,0.25)' }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 חיפוש: ליברפול, אריה, שף..." aria-label="חיפוש דמות" style={{
-          width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.8rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)',
-          background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
-        }} />
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {/* חזרה - תמיד גלויה, גם אחרי שגוללים והכותרת של החלון נעלמת */}
+          <button type="button" onClick={onClose} aria-label="חזרה" title="חזרה" style={{
+            flexShrink: 0, width: 42, height: 42, borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)',
+            color: 'var(--text, #23272f)', fontSize: 20, fontWeight: 900, cursor: 'pointer', fontFamily: 'inherit', display: 'grid', placeItems: 'center'
+          }}>→</button>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 חיפוש: ליברפול, אריה, שף..." aria-label="חיפוש דמות" style={{
+            flex: 1, minWidth: 0, boxSizing: 'border-box', padding: '0.55rem 0.8rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)',
+            background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
+          }} />
+        </div>
         {!results && (
           <div ref={chipsRef} style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingTop: '0.5rem', scrollbarWidth: 'none' }}>
             {groups.map((g) => <button key={g.key} data-chip={g.key} type="button" style={chip(activeCat === g.key)} onClick={() => jump(g.key)}>{g.label}</button>)}
