@@ -24,8 +24,10 @@ const splitMultiLeague = async (userIds) => {
 const leagueName = async (leagueId) => {
   if (!leagueId) return null;
   const PrivateLeague = require('../models/PrivateLeague');
-  const lg = await PrivateLeague.findById(leagueId, 'name').lean();
-  return lg?.name || null;
+  const lg = await PrivateLeague.findById(leagueId, 'name isMain').lean();
+  // הליגה הראשית - בלי תוספת, כמו שההתראות נראו תמיד. רק ליגות אחרות מסומנות
+  if (!lg || lg.isMain) return null;
+  return lg.name || null;
 };
 
 // שולח לקבוצת משתמשים של ליגה אחת. למי שבכמה ליגות - עם שם הליגה בכותרת

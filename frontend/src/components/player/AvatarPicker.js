@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API_URL } from '../../config';
 import { AVATARS, AVATAR_CATEGORIES, getAvatar, avatarUrl } from '../../avatars';
 import Avatar from '../Avatar';
@@ -23,18 +23,53 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
   const userId = user?._id || user?.id;
   const [current, setCurrent] = useState(user?.avatar || '');
   const suggested = getAvatar(THEME_AVATAR[user?.theme]);
-  const [cat, setCat] = useState(() => {
-    const cur = getAvatar(user?.avatar);
-    return cur ? cur.cat : 'classic';
-  });
   const [q, setQ] = useState('');
+  const [activeCat, setActiveCat] = useState(() => getAvatar(user?.avatar)?.cat || AVATAR_CATEGORIES[0].key);
+  const sectionRefs = useRef({});
+  const chipsRef = useRef(null);
+  const groups = useMemo(() => AVATAR_CATEGORIES.map((c) => ({ ...c, items: AVATARS.filter((a) => a.cat === c.key) })).filter((g) => g.items.length), []);
+  const jump = (key, smooth = true) => {
+    const el = sectionRefs.current[key];
+    if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+    setActiveCat(key);
+  };
+  // בפתיחה: קופצים לקטגוריה של הדמות הנוכחית, והדמות עצמה במרכז השורה
+  useEffect(() => {
+    const cur = getAvatar(user?.avatar);
+    if (!cur) return;
+    const t = setTimeout(() => {
+      jump(cur.cat, false);
+      const tileEl = document.querySelector(`[data-avatar-tile="${cur.id}"]`);
+      const rowEl = tileEl && tileEl.parentElement;
+      if (rowEl) rowEl.scrollLeft = tileEl.offsetLeft - (rowEl.clientWidth - tileEl.offsetWidth) / 2;
+    }, 60);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // הצ׳יפ של הקטגוריה שגוללים בה מסומן (וגלוי בשורת הצ׳יפים)
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const obs = new IntersectionObserver((entries) => {
+      const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (vis) setActiveCat(vis.target.getAttribute('data-cat'));
+    }, { rootMargin: '-18% 0px -70% 0px' });
+    Object.values(sectionRefs.current).forEach((el) => el && obs.observe(el));
+    return () => obs.disconnect();
+  }, [q]);
+  useEffect(() => {
+    // גלילה של שורת הצ׳יפים בלבד (scrollIntoView כאן היה מבטל את הגלילה האנכית לקטגוריה)
+    const row = chipsRef.current;
+    const chipEl = row && row.querySelector(`[data-chip="${activeCat}"]`);
+    if (chipEl) {
+      const target = chipEl.offsetLeft - (row.clientWidth - chipEl.offsetWidth) / 2;
+      row.scrollTo({ left: target, behavior: 'smooth' });
+    }
+  }, [activeCat]);
   const [saving, setSaving] = useState('');
 
-  const list = useMemo(() => {
+  const results = useMemo(() => {
     const term = q.trim();
-    if (term) return AVATARS.filter((a) => a.name.includes(term));
-    return AVATARS.filter((a) => a.cat === cat);
-  }, [cat, q]);
+    return term ? AVATARS.filter((a) => a.name.includes(term)) : null;
+  }, [q]);
 
   const choose = async (id) => {
     if (saving) return;
@@ -54,10 +89,10 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
   const tile = (a) => {
     const on = current === a.id;
     return (
-      <button key={a.id} type="button" onClick={() => choose(a.id)} aria-pressed={on} aria-label={a.name} title={a.name} style={{
+      <button key={a.id} data-avatar-tile={a.id} type="button" onClick={() => choose(a.id)} aria-pressed={on} aria-label={a.name} title={a.name} style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '6px 2px 4px', borderRadius: 14, cursor: 'pointer', fontFamily: 'inherit',
         border: on ? '2px solid var(--theme-primary, #a50044)' : '1.5px solid transparent', background: on ? 'var(--surface-2, #f4f6fa)' : 'transparent',
-        opacity: saving && saving !== a.id ? 0.6 : 1, color: 'var(--text, #23272f)'
+        opacity: saving && saving !== a.id ? 0.6 : 1, color: 'var(--text, #23272f)', flex: '0 0 76px', scrollSnapAlign: 'start'
       }}>
         <img src={avatarUrl(a.id)} alt="" width={58} height={58} loading="lazy" decoding="async" style={{ width: 58, height: 58, objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.18))' }} />
         <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.15, textAlign: 'center', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
@@ -80,19 +115,40 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
           </button>
         )}
       </div>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 חיפוש: ליברפול, אריה, שף..." aria-label="חיפוש דמות" style={{
-        width: '100%', boxSizing: 'border-box', marginTop: '0.7rem', padding: '0.55rem 0.8rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)',
-        background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
-      }} />
-      {!q.trim() && (
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '0.6rem 0 0.2rem', margin: '0 -2px' }}>
-          {AVATAR_CATEGORIES.map((c) => <button key={c.key} type="button" style={chip(cat === c.key)} onClick={() => setCat(c.key)}>{c.label}</button>)}
-        </div>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))', gap: 4, marginTop: '0.5rem' }}>
-        {list.map(tile)}
+      {/* חיפוש + קפיצה לקטגוריה - נשארים למעלה בזמן הגלילה */}
+      <div style={{ position: 'sticky', top: '-0.8rem', zIndex: 2, background: 'var(--surface, #fff)', margin: '0 -1rem', padding: '0.6rem 1rem 0.4rem', boxShadow: '0 6px 10px -8px rgba(0,0,0,0.25)' }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔎 חיפוש: ליברפול, אריה, שף..." aria-label="חיפוש דמות" style={{
+          width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.8rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)',
+          background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
+        }} />
+        {!results && (
+          <div ref={chipsRef} style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingTop: '0.5rem', scrollbarWidth: 'none' }}>
+            {groups.map((g) => <button key={g.key} data-chip={g.key} type="button" style={chip(activeCat === g.key)} onClick={() => jump(g.key)}>{g.label}</button>)}
+          </div>
+        )}
       </div>
-      {!list.length && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)', padding: '1rem 0', fontSize: 'var(--fs-sm)' }}>לא נמצאה דמות בשם הזה</div>}
+
+      {results ? (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))', gap: 4, marginTop: '0.5rem' }}>
+            {results.map(tile)}
+          </div>
+          {!results.length && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)', padding: '1rem 0', fontSize: 'var(--fs-sm)' }}>לא נמצאה דמות בשם הזה</div>}
+        </>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key} data-cat={g.key} ref={(el) => { sectionRefs.current[g.key] = el; }} style={{ scrollMarginTop: '6.2rem', marginTop: '0.8rem' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 2 }}>
+              <b style={{ fontSize: 'var(--fs-sm)' }}>{g.label}</b>
+              <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{g.items.length}</span>
+              <span style={{ marginInlineStart: 'auto', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>← גוללים לצד</span>
+            </div>
+            <div className="avatar-row" style={{ display: 'flex', gap: 2, overflowX: 'auto', scrollSnapType: 'x proximity', paddingBottom: 4, margin: '0 -1rem', paddingInline: '1rem', scrollPaddingInline: '1rem' }}>
+              {g.items.map(tile)}
+            </div>
+          </section>
+        ))
+      )}
     </Sheet>
   );
 }
