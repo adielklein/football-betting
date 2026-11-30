@@ -1382,3 +1382,35 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
   filter: blur(2px); pointer-events: none; animation: coinPuff 1s ease-out forwards; }
 @keyframes coinPuff { from { opacity: .9; transform: translate(var(--px, 0), 0) scale(.6); } to { opacity: 0; transform: translate(var(--px, 0), -34px) scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .header-crest.is-hot { animation: none; } }
+
+/* ===== כותרת השחקן (B): שורה עליונה - שלום + תפריט; שורה שנייה - ליגה ושבוע
+   מימין, הסמל באמצע באזור משלו, המקום בטבלה משמאל. שום דבר לא עולה על הסמל */
+.header--b { padding-bottom: 0.85rem; min-height: 0; }
+.header--b.header--staging { padding-top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + 18px) !important; }
+.header--b .header-crest { top: auto; bottom: 10px; height: 64px; -webkit-transform: translateX(-50%); transform: translateX(-50%); opacity: 0.42; }
+.header-b { position: relative; z-index: 2; }
+.header-b__top { display: flex; align-items: center; gap: 0.5rem; }
+.header-b .header-b__hello { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.3px; font-size: var(--fs-xl, 1.45rem); }
+.header-b__row { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.5rem; margin-top: 0.45rem; min-height: 60px; }
+.header-b__side { max-width: calc(50% - 42px); min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.header-b .header-league { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px 3px 3px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.16); color: #fff; font-weight: 800; font-size: var(--fs-xs); cursor: pointer; font-family: inherit; }
+.header-league__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.header-b__week { color: #fff; opacity: 0.88; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.header-standing--b { flex-direction: column; gap: 0; padding: 4px 12px; border-radius: 14px; line-height: 1.2; margin: 0; max-width: calc(50% - 42px); }
+.header-standing--b .header-standing__rank { font-size: var(--fs-lg, 1.25rem); }
+.header-menu-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px 0 4px; border-radius: 12px; cursor: pointer; font-family: inherit;
+  background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: #fff; flex-shrink: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.header-menu-btn.is-on { background: rgba(255,255,255,0.85); color: var(--theme-primary-text, #a50044); }
+.header-menu-btn__avatar { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: var(--theme-primary-text, #a50044); display: grid; place-items: center; font-weight: 900; font-size: 15px; }
+.header-menu-btn__bars { font-size: 17px; line-height: 1; }
+.header-menu__backdrop { position: fixed; inset: 0; z-index: 10460; }
+.header-menu { position: fixed; width: 220px; background: var(--surface, #fff); color: var(--text, #23272f); border-radius: 16px; padding: 6px;
+  box-shadow: 0 12px 34px rgba(0,0,0,0.28); animation: menuIn .16s ease-out both; transform-origin: top left; }
+@keyframes menuIn { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
+.header-menu__item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px; border: none; background: none; border-radius: 10px;
+  color: inherit; font: inherit; font-weight: 700; font-size: var(--fs-sm); cursor: pointer; text-align: right; }
+.header-menu__item:active, .header-menu__item:hover { background: var(--surface-2, #f4f6fa); }
+.header-menu__icon { width: 22px; text-align: center; }
+.header-menu__value { font-size: var(--fs-xs); color: var(--text-3, #5f6670); font-weight: 600; }
+.header-menu__sep { height: 1px; background: var(--border, #eceef1); margin: 4px 6px; }
