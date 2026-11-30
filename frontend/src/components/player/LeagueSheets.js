@@ -246,7 +246,7 @@ export function CreateLeagueSheet({ onClose }) {
 
   if (created) {
     return (
-      <Sheet title="🎉 הליגה נפתחה!" sub="עכשיו מזמינים את החברים" onClose={() => switchLeague(created._id)}>
+      <Sheet title="🎉 הליגה נפתחה!" sub="עכשיו מזמינים את החברים" onClose={() => switchLeague(created._id, { tab: 'manage' })}>
         {coach && <GoliCoach step="invite" onClose={() => setCoach(false)} />}
         <div style={{ textAlign: 'center', marginTop: '0.6rem' }}>
           <LeagueBadge league={created} size={84} />
@@ -269,7 +269,7 @@ export function CreateLeagueSheet({ onClose }) {
         </div>
         {error && <div role="alert" style={errStyle}>{error}</div>}
         <InviteShare league={created} />
-        <button type="button" style={ghostBtn} onClick={() => switchLeague(created._id)}>למעבר לליגה ←</button>
+        <button type="button" style={ghostBtn} onClick={() => switchLeague(created._id, { tab: 'manage' })}>🛠 להתחיל לנהל את הליגה ←</button>
       </Sheet>
     );
   }

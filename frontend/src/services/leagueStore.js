@@ -18,13 +18,15 @@ export const setLeague = (id) => {
 
 // מעבר לליגה אחרת: נשמר בשרת לפעם הבאה, והאפליקציה נטענת מחדש - כל מסך
 // מתחיל נקי מנתוני הליגה הקודמת
-export const switchLeague = async (id) => {
+// tab: לשונית לפתוח אחרי המעבר (למשל 'manage' מיד אחרי פתיחת ליגה)
+export const switchLeague = async (id, { tab } = {}) => {
   setLeague(id);
   try {
     await fetch(`${API_URL}/private-leagues/select`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id })
     });
   } catch (e) { /* הבחירה נשמרה במכשיר */ }
+  if (tab) window.location.hash = `#/${tab}`;
   window.location.reload();
 };
 
