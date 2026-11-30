@@ -1,3 +1,4 @@
+import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import LiveTable from './LiveTable';
 import { formatScore } from '../../services/liveNumbers';
@@ -297,6 +298,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
   // רשימות שהשורות בהן זזות בתנועה כשהסדר משתנה
   const monthlyListRef = useRef(null);
   const weeklyListRef = useRef(null);
+  const avatarMap = useAvatarMap();
   const seasonalListRef = useRef(null);
   const generalListRef = useRef(null);
   useFlip(monthlyListRef, [monthlyScores, activeTab]);
@@ -345,6 +347,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
           }}>
             {bot ? <span role="img" aria-label="שחקן ממוחשב">🐒</span> : isTop3 ? <Medal place={place} /> : (scored ? place : '–')}
           </span>
+          {!bot && <Avatar id={avatarMap.byId.get(String(player.userId || player._id || '')) || avatarMap.byName.get(player.name)} name={player.name} size={isTop3 ? 34 : 28} />}
           <span style={{
             fontWeight: isMe ? '700' : '500',
             fontSize: 'var(--fs-sm)',
@@ -358,7 +361,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
               <span style={{ opacity: 0.7, fontSize: 'var(--fs-xs)', marginRight: '4px', fontWeight: 600 }}> · לפי התחזית, בלי מקום</span>
             )}
             {isMe && (
-              <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)', marginRight: '3px', fontWeight: '600' }}> (אתה)</span>
+              <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)', marginRight: '3px', fontWeight: '600' }}> (אני)</span>
             )}
           </span>
         </div>

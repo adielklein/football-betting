@@ -18,6 +18,9 @@ const userSchema = new mongoose.Schema({
 
   // חשבונות מקושרים (למשל אדמין + חשבון שחקן של אותו אדם): מעבר בלחיצה בלי
   // סיסמה. הקישור דורש את הסיסמה של החשבון השני ונשמר בשני הצדדים
+  // הדמות שהשחקן בחר (מזהה מתוך frontend/src/avatars.js). ריק = האות הראשונה
+  avatar: { type: String, default: '' },
+
   linkedAccounts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
   // עותק קריא של הסיסמה, כדי שמנהל יוכל לעזור למי ששכח.

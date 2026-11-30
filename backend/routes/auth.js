@@ -58,6 +58,7 @@ const sessionUser = (user) => ({
   defaultTab: user.defaultTab || 'betting',
   extendedStats: !!user.extendedStats,
   nameLocked: !!user.nameLocked,
+  avatar: user.avatar || '',
   hasLinked: !!(user.linkedAccounts && user.linkedAccounts.length),
   // הטוקן נשמר עם המשתמש במכשיר ונשלח בכל בקשה. בלעדיו השרת לא מזהה אותו
   token: authToken.sign({ uid: user._id, tv: user.tokenVersion || 0 })
@@ -172,7 +173,7 @@ router.get('/users', async (req, res) => {
       query = { _id: { $in: ids } };
     }
     const users = await User.find(query)
-      .select('name username role theme pushSettings nameLocked defaultTab extendedStats')
+      .select('name username role theme pushSettings nameLocked defaultTab extendedStats avatar')
       .lean();
 
     // הנתיב הזה פתוח - האפליקציה צריכה את שמות השחקנים כדי להציג טבלאות.
@@ -207,7 +208,7 @@ router.get('/users', async (req, res) => {
     const isAdminReq = req.authUser?.role === 'admin';
     res.json(users.map((u) => (isAdminReq || String(u._id) === me
       ? { ...u, pushSettings: summarize(u.pushSettings) }
-      : { _id: u._id, name: u.name, role: u.role, theme: u.theme })));
+      : { _id: u._id, name: u.name, role: u.role, theme: u.theme, avatar: u.avatar || '' })));
   } catch (error) {
     console.error('Error getting users:', error);
     res.status(500).json({ message: error.message });
@@ -336,6 +337,13 @@ router.patch('/users/:id/profile', requireSelfOrAdmin((req) => req.params.id), a
       updates.extendedStats = Boolean(req.body.extendedStats);
     }
 
+    // דמות: מזהה קצר בלבד (הקבצים עצמם באפליקציה). ריק = בלי דמות
+    if (req.body.avatar !== undefined) {
+      const av = String(req.body.avatar || '').trim();
+      if (av && !/^[a-z0-9-]{1,40}$/.test(av)) return res.status(400).json({ message: 'דמות לא תקינה' });
+      updates.avatar = av;
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ message: 'אין מה לעדכן' });
     }
@@ -344,6 +352,7 @@ router.patch('/users/:id/profile', requireSelfOrAdmin((req) => req.params.id), a
     const changes = [];
     if (updates.name !== undefined && updates.name !== user.name) changes.push(`שם: ${user.name} ← ${updates.name}`);
     if (updates.defaultTab !== undefined && updates.defaultTab !== (user.defaultTab || 'betting')) changes.push(`מסך פתיחה: ${TAB_HE[updates.defaultTab] || updates.defaultTab}`);
+    if (updates.avatar !== undefined && updates.avatar !== (user.avatar || '')) changes.push(`דמות: ${updates.avatar || 'בלי'}`);
     if (updates.extendedStats !== undefined && updates.extendedStats !== !!user.extendedStats) changes.push(`נתונים מורחבים ${updates.extendedStats ? 'הופעלו' : 'כובו'}`);
 
     Object.assign(user, updates);
@@ -353,7 +362,7 @@ router.patch('/users/:id/profile', requireSelfOrAdmin((req) => req.params.id), a
       require('../services/activityLog').logActivity({ user, action: 'profile_change', details: changes.join(' · ') });
     }
 
-    res.json({ name: user.name, defaultTab: user.defaultTab, extendedStats: !!user.extendedStats, nameLocked: user.nameLocked });
+    res.json({ name: user.name, defaultTab: user.defaultTab, extendedStats: !!user.extendedStats, nameLocked: user.nameLocked, avatar: user.avatar || '' });
   } catch (error) {
     console.error('Error updating profile:', error);
     res.status(500).json({ message: error.message });
@@ -548,8 +557,8 @@ const linkedOf = async (uid) => {
   const ids = (me?.linkedAccounts || []).map(String);
   if (!ids.length) return [];
   // רק קישורים הדדיים (אם צד אחד ביטל - אין מעבר)
-  const others = await User.find({ _id: { $in: ids }, linkedAccounts: uid, role: { $ne: 'bot' } }, 'name username role theme').lean();
-  return others.map((o) => ({ id: o._id, name: o.name, username: o.username, role: o.role, theme: o.theme || 'default' }));
+  const others = await User.find({ _id: { $in: ids }, linkedAccounts: uid, role: { $ne: 'bot' } }, 'name username role theme avatar').lean();
+  return others.map((o) => ({ id: o._id, name: o.name, username: o.username, role: o.role, theme: o.theme || 'default', avatar: o.avatar || '' }));
 };
 
 router.get('/linked', requireUser, async (req, res) => {

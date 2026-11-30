@@ -130,7 +130,8 @@ function App() {
         serverUser.name !== localUser.name ||
         serverUser.defaultTab !== localUser.defaultTab ||
         !!serverUser.extendedStats !== !!localUser.extendedStats ||
-        !!serverUser.nameLocked !== !!localUser.nameLocked
+        !!serverUser.nameLocked !== !!localUser.nameLocked ||
+        (serverUser.avatar || '') !== (localUser.avatar || '')
       );
 
       if (changed) {
@@ -146,7 +147,8 @@ function App() {
           role: serverUser.role || localUser.role,
           defaultTab: serverUser.defaultTab || localUser.defaultTab || 'betting',
           extendedStats: !!serverUser.extendedStats,
-          nameLocked: !!serverUser.nameLocked
+          nameLocked: !!serverUser.nameLocked,
+          avatar: serverUser.avatar || ''
         };
         
         // שמור ב-localStorage

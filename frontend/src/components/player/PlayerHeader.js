@@ -8,6 +8,7 @@ import { SCORES_UPDATED } from '../../services/scoresVersion';
 import HotCoin from './HotCoin';
 import { LeagueBadge } from './LeagueSheets';
 import { useLinkedAccounts, switchAccount } from '../LinkedAccounts';
+import Avatar from '../Avatar';
 
 
 // ── תפריט הכותרת ────────────────────────────────────────────────────
@@ -54,7 +55,9 @@ function HeaderMenu({ user, onOpenSettings, settingsOpen, onLogout }) {
     <>
       <button ref={btnRef} type="button" className={`header-menu-btn${settingsOpen ? ' is-on' : ''}`} onClick={toggle}
         aria-haspopup="menu" aria-expanded={open} aria-label="תפריט: הגדרות, תצוגה ויציאה" data-tour="settings">
-        <span className="header-menu-btn__avatar" aria-hidden="true">{initial}</span>
+        {user?.avatar
+          ? <Avatar id={user.avatar} name={user.name} size={34} style={{ margin: '-4px 0' }} />
+          : <span className="header-menu-btn__avatar" aria-hidden="true">{initial}</span>}
         <span aria-hidden="true" className="header-menu-btn__bars">☰</span>
       </button>
       {open && createPortal(

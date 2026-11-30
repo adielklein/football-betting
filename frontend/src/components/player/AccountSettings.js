@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import GroupedPicker from '../GroupedPicker';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
+import AvatarSetting from './AvatarPicker';
 
 // החשבון של המשתמש: שם תצוגה, מסך פתיחה, וסיסמה.
 //
@@ -109,7 +110,8 @@ function AccountSettings({ user, onProfileChange }) {
 
   return (
     <div>
-      <div>
+      <AvatarSetting user={user} onProfileChange={onProfileChange} />
+      <div style={section}>
         <label style={label}>שם התצוגה</label>
         <div style={{ display: 'flex', gap: '0.4rem' }}>
           <input
