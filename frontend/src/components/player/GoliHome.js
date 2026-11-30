@@ -130,9 +130,11 @@ export default function GoliHome({ saved, total, urgent }) {
       {line && (
         <span key={stage || line} role="status" style={{
           background: 'var(--surface-3, #eef0f3)', color: 'var(--text, #23272f)', borderRadius: 12, padding: '3px 8px',
-          fontSize: 'var(--fs-xs)', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+          // עד שתי שורות במקום חיתוך ב"..." - כשאין מקום המשפט נגמר בשורה השנייה
+          fontSize: 'var(--fs-xs)', fontWeight: 800, lineHeight: 1.25, minWidth: 0, overflow: 'hidden',
+          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere',
           animation: still ? 'none' : 'gh-in .25s ease-out both'
-        }}>{line}</span>
+        }}>{String(line).replace(/ (\S+)$/, "\u00a0$1")}</span>
       )}
     </span>
   );

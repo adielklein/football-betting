@@ -20,9 +20,9 @@ export const PET_ROUND = PET_STEP * PET_ORDER.length;
 export const petStage = (n) => (n > 0 && n % PET_STEP === 0 ? PET_ORDER[n / PET_STEP - 1] || null : null);
 
 export const PET_LINES = {
-  tickle: 'חחח, זה מדגדג! ☺️',
-  laugh: 'די, אני מת מצחוק! 😂',
-  dizzy: 'וואו, הכל מסתובב... 💫',
+  tickle: 'חחח, מדגדג! ☺️',
+  laugh: 'מת מצחוק! 😂',
+  dizzy: 'הכל מסתובב! 💫',
   enough: 'די, אני בעבודה! 😤',
   ready: 'אני תופס! 🙌',
   caught: 'תפסתי! 😎',

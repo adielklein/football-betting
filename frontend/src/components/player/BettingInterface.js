@@ -494,10 +494,11 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
           {/* הוספת משחקי השבוע ליומן של הטלפון */}
           {matches.some((m) => new Date(m.fullDate).getTime() > Date.now()) && (
-            <button type="button" onClick={() => setCalendarOpen(true)} aria-label="הוסף את המשחקים ליומן" style={{
+            // אייקון בלבד: המקום בשורה שייך לבועה של גולי
+            <button type="button" onClick={() => setCalendarOpen(true)} aria-label="הוסף את המשחקים ליומן" title="הוספה ליומן" style={{
               border: 'none', background: 'var(--surface-3, #eef0f3)', color: 'var(--text-2, #3d434c)', borderRadius: '12px',
-              padding: '3px 9px', fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit'
-            }}>📅 ליומן</button>
+              padding: '3px 8px', fontSize: 'var(--fs-sm)', lineHeight: 1.3, cursor: 'pointer', fontFamily: 'inherit'
+            }}>📅</button>
           )}
           <span ref={counterRef} style={{
             fontSize: 'var(--fs-xs)',
