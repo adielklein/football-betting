@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { API_URL } from '../../config';
 import { leagueImageUrl, switchLeague, inviteLink, clearPendingJoin } from '../../services/leagueStore';
 import { resizeImage } from '../../services/imageResize';
+import StoryViewer from './StoryViewer';
 
 // ליגות פרטיות אצל השחקן: הסמל של ליגה, בורר הליגות, הצטרפות בקוד ופתיחת
 // ליגה. הכל בחלונות מלמטה, באותו עיצוב של שאר האפליקציה.
@@ -150,13 +151,34 @@ export function JoinLeagueSheet({ initialCode = '', onClose }) {
 const EMOJIS = ['⚽', '🏆', '🔥', '🦁', '🐺', '🦅', '👑', '🍻', '🎯', '⭐', '🐒', '🚀'];
 const COLORS = ['#1f8a4c', '#a50044', '#004d98', '#7c3aed', '#ea580c', '#0f766e', '#be123c', '#111827'];
 
+// סיור קצר וממוקד בפעם הראשונה שפותחים "ליגה חדשה" (ושוב מ"❔ איך זה עובד")
+const CREATE_TOUR_KEY = 'create_league_tour';
+const createTourSlides = () => [
+  { theme: 'team', kicker: '➕ ליגה חדשה', title: 'ליגה משלך, עם החבר׳ה שלך', hero: 'עולם נפרד לגמרי', sub2: 'הימורים, טבלה וסטטיסטיקה משלה', mood: 'wave' },
+  { theme: 'green', kicker: '🎨 איך היא תיראה', title: 'שם, סמל וצבע', lines: ['1. כותבים שם לליגה', '2. בוחרים אימוג׳י - או 📷 מעלים תמונה משלכם', '3. בוחרים צבע, ולוחצים "לפתוח את הליגה"'], mood: 'idle' },
+  { theme: 'purple', kicker: '🔗 מזמינים', title: 'קישור הזמנה אחד וזהו', lines: ['מיד אחרי הפתיחה מקבלים קישור', 'שולחים בוואטסאפ, והחברים מצטרפים לבד', 'אפשר לשנות שם, תמונה וצבע גם אחר כך'], mood: 'celebrate' },
+  { theme: 'blue', kicker: '🛠 ניהול', title: 'הניהול אצלך', lines: ['בלשונית "ניהול" פותחים שבועות ובוחרים משחקים', 'התוצאות והניקוד מתעדכנים לבד', 'ואפשר לעבור בין הליגות שלך מתי שרוצים'], mood: 'wave' }
+];
+
 export function CreateLeagueSheet({ onClose }) {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('⚽');
   const [color, setColor] = useState(COLORS[0]);
+  const [image, setImage] = useState(''); // תמונה שנבחרה בטופס (מוקטנת), עולה מיד אחרי הפתיחה
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [tour, setTour] = useState(() => {
+    try { return !localStorage.getItem(CREATE_TOUR_KEY); } catch (e) { return false; }
+  });
+  const closeTour = () => { try { localStorage.setItem(CREATE_TOUR_KEY, '1'); } catch (e) { /* כלום */ } setTour(false); };
+
+  const pickImage = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try { setImage(await resizeImage(file)); setError(''); } catch (err) { setError('לא הצלחנו לקרוא את התמונה'); }
+  };
 
   const create = async () => {
     setBusy(true); setError('');
@@ -166,7 +188,16 @@ export function CreateLeagueSheet({ onClose }) {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.message || 'הפתיחה נכשלה');
-      setCreated(j);
+      let league = j;
+      if (image) {
+        try {
+          const ri = await fetch(`${API_URL}/private-leagues/${j._id}/image`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl: image }) });
+          const ji = await ri.json();
+          if (!ri.ok) throw new Error(ji.message || 'ההעלאה נכשלה');
+          league = { ...j, ...ji };
+        } catch (err) { setError(`הליגה נפתחה, אבל התמונה לא עלתה: ${err.message}`); }
+      }
+      setCreated(league);
     } catch (e) { setError(e.message); }
     setBusy(false);
   };
@@ -202,8 +233,20 @@ export function CreateLeagueSheet({ onClose }) {
 
   return (
     <Sheet title="➕ ליגה חדשה" sub="הניהול שלה יהיה אצלך, ואפשר להזמין אליה חברים" onClose={onClose}>
-      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.8rem' }}>
-        <LeagueBadge league={{ emoji, color }} size={64} />
+      {tour && <StoryViewer slides={createTourSlides()} onClose={closeTour} actionLabel="יאללה, פותחים!" onAction={closeTour} labelledBy="create-league-tour-title" />}
+      <button type="button" onClick={() => setTour(true)} style={{ marginTop: '0.45rem', border: 'none', background: 'var(--surface-3, #f0f2f5)', color: 'var(--text-2, #3d434c)', borderRadius: 999, padding: '0.3rem 0.65rem', fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>❔ איך זה עובד</button>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: '0.8rem', gap: 6 }}>
+        {image
+          ? <img src={image} alt="תמונת הליגה" width={64} height={64} style={{ width: 64, height: 64, borderRadius: '50%', objectFit: 'cover' }} />
+          : <LeagueBadge league={{ emoji, color }} size={64} />}
+        <div style={{ display: 'flex', gap: 6 }}>
+          <label style={{ ...ghostBtn, marginTop: 0, width: 'auto', padding: '0.4rem 0.85rem', fontSize: 'var(--fs-xs)', display: 'inline-block' }}>
+            📷 {image ? 'תמונה אחרת' : 'להעלות תמונה'}
+            <input type="file" accept="image/*" onChange={pickImage} style={{ display: 'none' }} aria-label="תמונה לליגה" />
+          </label>
+          {image && <button type="button" onClick={() => setImage('')} style={{ ...ghostBtn, marginTop: 0, width: 'auto', padding: '0.4rem 0.85rem', fontSize: 'var(--fs-xs)' }}>✕ בלי תמונה</button>}
+        </div>
+        {!image && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>או לבחור אימוג׳י וצבע:</div>}
       </div>
       <input style={{ ...inputStyle, marginTop: '0.7rem' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="שם הליגה" maxLength={40} aria-label="שם הליגה" />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: '0.6rem', justifyContent: 'center' }}>
