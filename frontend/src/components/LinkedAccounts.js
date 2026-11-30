@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { API_URL } from '../config';
-import { setToken } from '../services/authSession';
-import { setLeague } from '../services/leagueStore';
 import { Sheet, primaryBtn, inputStyle } from './player/LeagueSheets';
 
 // חשבונות מקושרים: אותו אדם עם חשבון אדמין וחשבון שחקן (או כמה). מקשרים
@@ -33,14 +31,12 @@ export async function switchAccount(id) {
   const r = await fetch(`${API_URL}/auth/switch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.user) throw new Error(j.message || 'המעבר נכשל');
-  const { token, ...user } = j.user;
-  if ('caches' in window) { try { await caches.delete('gamball-api-v1'); } catch (e) { /* כלום */ } }
-  setToken(token);
-  try { localStorage.setItem('football_betting_user', JSON.stringify(user)); } catch (e) { /* כלום */ }
-  setLeague(null);
-  window.location.hash = '';
-  window.location.reload();
+  // App מחליף את המשתמש במקום (בלי רענון הדף - הרבה יותר מהיר)
+  window.dispatchEvent(new CustomEvent('account-switch', { detail: j.user }));
 }
+
+// מסך האדמין נטען בנפרד; טוענים אותו מראש כשיש לאן לעבור, כדי שהמעבר יהיה מיידי
+const preloadAdmin = () => { import('./admin/AdminView').catch(() => {}); };
 
 const rowBtn = { border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', borderRadius: 10, padding: '0.4rem 0.7rem', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit' };
 
@@ -147,7 +143,8 @@ export function SwitchAccountButton({ user, style, always = false }) {
   const { list } = linked;
   if (!list.length && !always) return null;
   const only = list.length === 1 ? list[0] : null;
-  const label = only ? (only.role === 'admin' ? '🛠 אדמין' : '👤 שחקן') : '🔁';
+  const label = only ? (only.role === 'admin' ? '🛠' : '👤') : '🔁';
+  if (only && only.role === 'admin') preloadAdmin();
   const click = async () => {
     if (!only) { setOpen(true); return; }
     setBusy(true);
@@ -157,7 +154,7 @@ export function SwitchAccountButton({ user, style, always = false }) {
     <>
       <button type="button" onClick={click} onContextMenu={(e) => { e.preventDefault(); setOpen(true); }} disabled={busy}
         aria-label={only ? `מעבר לחשבון ${only.name} (${only.role === 'admin' ? 'אדמין' : 'שחקן'})` : 'החשבונות שלי'} style={style}>
-        {busy ? '...' : label}
+        {busy ? <span aria-hidden="true" style={{ display: 'inline-block', animation: 'spin 0.8s linear infinite' }}>⏳</span> : label}
       </button>
       {open && <LinkedAccountsSheet user={user} linked={linked} onClose={() => setOpen(false)} />}
     </>

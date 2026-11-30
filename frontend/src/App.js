@@ -271,6 +271,26 @@ function App() {
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
+  // מעבר בין חשבונות מקושרים (אדמין ↔ שחקן) - במקום, בלי טעינה מחדש של הדף:
+  // הטוקן והמשתמש מתחלפים, והמסך של התפקיד השני נבנה מאפס
+  useEffect(() => {
+    const onSwitch = (e) => {
+      const { token, ...user } = e.detail || {};
+      if (!token || !user.role) return;
+      if ('caches' in window) caches.delete('gamball-api-v1').catch(() => {});
+      setToken(token);
+      setLeague(null);
+      if (!user.theme) user.theme = 'default';
+      try { localStorage.setItem('football_betting_user', JSON.stringify(user)); } catch (err) { /* כלום */ }
+      window.location.hash = '/';
+      applyTheme(user);
+      setCurrentUser(user);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('account-switch', onSwitch);
+    return () => window.removeEventListener('account-switch', onSwitch);
+  }, []);
+
   // הערכה כותבת רקע וטקסט בסגנון מוטבע, ולכן מעבר בהיר/כהה מחייב
   // להחיל אותה מחדש - אחרת הרקע נשאר של המצב הקודם.
   useEffect(() => onSchemeChange(() => applyTheme(currentUser)), [currentUser]);
@@ -313,10 +333,11 @@ function App() {
         <Login onLogin={handleLogin} notice={loginNotice} inviteCode={getPendingJoin()} />
       ) : currentUser.role === 'admin' ? (
         <Suspense fallback={<div className="loading" style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--text-3, #5f6670)' }}><BallLoader size={48} /><div style={{ marginTop: '0.6rem' }}>טוען...</div></div>}>
-          <AdminView user={currentUser} onLogout={handleLogout} />
+          <AdminView key={currentUser.id || currentUser._id} user={currentUser} onLogout={handleLogout} />
         </Suspense>
       ) : (
         <PlayerView
+          key={currentUser.id || currentUser._id}
           user={currentUser}
           onLogout={handleLogout}
           onThemeChange={handleThemeChange}

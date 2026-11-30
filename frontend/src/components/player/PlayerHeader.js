@@ -138,7 +138,7 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
             )}
             <SwitchAccountButton user={user} style={{
               background: 'linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.08) 100%)', color: 'white',
-              padding: '0 0.6rem', minHeight: '44px', fontSize: 'var(--fs-sm)', margin: 0, borderRadius: '10px',
+              padding: '0 0.6rem', minHeight: '44px', minWidth: '44px', fontSize: 'var(--fs-md)', margin: 0, borderRadius: '10px', lineHeight: 1,
               border: '1px solid rgba(255,255,255,0.15)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap'
             }} />
             <button onClick={onLogout} className="btn" style={{
