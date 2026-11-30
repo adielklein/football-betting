@@ -108,6 +108,25 @@ function WeekWizard({ onDone }) {
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  // משחקי הליגה הראשית שפתוחים עכשיו להימורים - אפשר למשוך אותם כמו שהם
+  const [mainOpen, setMainOpen] = useState(null);
+  const [fromMain, setFromMain] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_URL}/private-leagues/main-open-matches`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (j && Array.isArray(j.matches) && j.matches.length) setMainOpen(j);
+    }).catch(() => {});
+  }, []);
+
+  const pullFromMain = () => {
+    const list = mainOpen.matches;
+    setFixtures(list);
+    setPicked(new Set(list.map((f) => f.key)));
+    if (list[0]?.fullDate) setFrom(ymd(new Date(list[0].fullDate)));
+    if (mainOpen.weekName) setName(mainOpen.weekName);
+    setFromMain(true);
+    setStep(2);
+  };
 
   useEffect(() => {
     fetch(`${API_URL}/leagues/active`).then((r) => r.json()).then((l) => {
@@ -133,6 +152,7 @@ function WeekWizard({ onDone }) {
       } catch (e) { /* ליגה שנכשלה - ממשיכים עם השאר */ }
     }
     setFixtures(out);
+    setFromMain(false);
     setLoading(false);
     setStep(2);
   };
@@ -147,7 +167,7 @@ function WeekWizard({ onDone }) {
       await api.bulkCreateMatches({
         weekId: week._id,
         matches: chosenFx.map((f) => ({
-          team1: f.team1, team2: f.team2, date: f.date, time: f.time, externalId: f.apiId, externalProvider: f.provider, round: f.round || null,
+          team1: f.team1, team2: f.team2, date: f.date, time: f.time, externalId: f.apiId || f.externalId || null, externalProvider: f.provider || f.externalProvider || null, round: f.round || null,
           leagueId: f.leagueId, team1LogoUrl: f.team1LogoUrl, team2LogoUrl: f.team2LogoUrl, team1ExternalId: f.team1ExternalId, team2ExternalId: f.team2ExternalId,
           team1Color: f.team1Color || null, team2Color: f.team2Color || null,
           ...(f.odds && f.odds.homeWin ? { odds: { homeWin: f.odds.homeWin, draw: f.odds.draw, awayWin: f.odds.awayWin } } : {})
@@ -175,9 +195,24 @@ function WeekWizard({ onDone }) {
         ))}
       </div>
 
+      {step === 1 && mainOpen && (
+        <button type="button" onClick={pullFromMain} style={{
+          ...card, width: '100%', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'right',
+          color: 'var(--text, #23272f)', border: '2px dashed var(--theme-primary, #a50044)'
+        }}>
+          <span aria-hidden="true" style={{ fontSize: 26 }}>📥</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>למשוך את המשחקים של {mainOpen.leagueName || 'הליגה הראשית'}</b>
+            <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>
+              {mainOpen.matches.length} משחקים פתוחים להימורים עכשיו{mainOpen.weekName ? ` · ${mainOpen.weekName}` : ''} · התוצאות מתעדכנות לבד
+            </span>
+          </span>
+          <span aria-hidden="true" style={{ fontWeight: 900, color: 'var(--theme-primary, #a50044)' }}>←</span>
+        </button>
+      )}
       {step === 1 && (
         <div style={card}>
-          <GoliTip>מאילו ליגות לבחור משחקים, ובאילו תאריכים?</GoliTip>
+          <GoliTip>{mainOpen ? 'או לבחור בעצמך: מאילו ליגות, ובאילו תאריכים?' : 'מאילו ליגות לבחור משחקים, ובאילו תאריכים?'}</GoliTip>
           <LeagueMultiPicker leagues={leagues} value={chosen} onChange={(n) => { setChosen(n); try { localStorage.setItem('wizard_leagues', JSON.stringify([...n])); } catch (e) { /* כלום */ } }} />
           <div style={{ display: 'flex', gap: 8, marginTop: '0.8rem' }}>
             <label style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>מתאריך<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inputStyle, marginTop: 4 }} /></label>
@@ -189,7 +224,7 @@ function WeekWizard({ onDone }) {
 
       {step === 2 && (
         <div>
-          <GoliTip mood={fixtures.length ? 'idle' : 'sad'}>{fixtures.length ? `מצאתי ${fixtures.length} משחקים. מסמנים את אלה שנכנסים לשבוע` : 'לא מצאתי משחקים בתאריכים האלה'}</GoliTip>
+          <GoliTip mood={fixtures.length ? 'idle' : 'sad'}>{fromMain ? `אלה ${fixtures.length} המשחקים הפתוחים בליגה הראשית - כולם מסומנים. אפשר להוריד מה שלא רוצים` : fixtures.length ? `מצאתי ${fixtures.length} משחקים. מסמנים את אלה שנכנסים לשבוע` : 'לא מצאתי משחקים בתאריכים האלה'}</GoliTip>
           {fixtures.map((f) => {
             const on = picked.has(f.key);
             return (

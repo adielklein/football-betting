@@ -12,7 +12,7 @@ const PrivateLeague = require('../models/PrivateLeague');
 const Membership = require('../models/Membership');
 const User = require('../models/User');
 const { requireUser, requireAdmin } = require('../middleware/requireAdmin');
-const { requireLeagueManager, fromLeagueParam } = require('../middleware/leagueManager');
+const { requireLeagueManager, fromLeagueParam, fromCurrentLeague } = require('../middleware/leagueManager');
 const { getSetting, setSetting, sanitizeLeagueCreation, sanitizeLeagueDeletion, canCreateLeague } = require('../services/appSettings');
 const { logAdminAction } = require('../services/auditService');
 
@@ -115,6 +115,45 @@ router.post('/', requireUser, async (req, res) => {
 
 // ── הצטרפות בקישור הזמנה ───────────────────────────────────────────
 // תצוגה מקדימה של ליגה לפי קוד (פתוח - גם למי שעוד לא רשום, כדי להראות לו
+// ── משיכת משחקים מהליגה הראשית ─────────────────────────────────────
+// מנהל של ליגה אחרת יכול להעתיק לשבוע שלו את משחקי הליגה הראשית - רק מה
+// שפתוח שם להימורים עכשיו: שבוע פעיל ולא נעול, משחק שעוד לא התחיל ולא נדחה.
+// מוחזר בפורמט של יצירת משחקים (matches/bulk), כולל המזהה החיצוני - כך
+// שהתוצאות והניקוד מתעדכנים לבד גם בליגה שמשכה
+router.get('/main-open-matches', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
+  try {
+    const main = await PrivateLeague.findOne({ isMain: true, deletedAt: null }, 'name').lean();
+    if (!main) return res.json({ matches: [] });
+    if (req.league?.id && String(req.league.id) === String(main._id)) return res.json({ matches: [], isMain: true });
+    const Week = require('../models/Week');
+    const Match = require('../models/Match');
+    const now = new Date();
+    const weeks = await Week.find({ privateLeagueId: main._id, active: true, locked: { $ne: true } }, 'name lockMode lockTime month season').lean();
+    const open = weeks.filter((w) => w.lockMode === 'match' || !w.lockTime || new Date(w.lockTime) > now);
+    if (!open.length) return res.json({ matches: [], leagueName: main.name });
+    const weekName = new Map(open.map((w) => [String(w._id), w.name]));
+    const list = await Match.find({ weekId: { $in: open.map((w) => w._id) }, fullDate: { $gt: now }, postponed: { $ne: true } })
+      .populate('leagueId', 'name').sort({ fullDate: 1 }).lean();
+    res.json({
+      leagueName: main.name,
+      weekName: open.length === 1 ? open[0].name : null,
+      matches: list.map((m) => ({
+        key: `main:${m._id}`, weekName: weekName.get(String(m.weekId)) || '',
+        team1: m.team1, team2: m.team2, date: m.date, time: m.time, fullDate: m.fullDate,
+        externalId: m.externalId || null, externalProvider: m.externalProvider || null, round: m.round || null,
+        leagueId: m.leagueId?._id || m.leagueId, leagueName: m.leagueId?.name || '',
+        team1LogoUrl: m.team1LogoUrl || null, team2LogoUrl: m.team2LogoUrl || null,
+        team1ExternalId: m.team1ExternalId || null, team2ExternalId: m.team2ExternalId || null,
+        team1Color: m.team1Color || null, team2Color: m.team2Color || null,
+        odds: m.odds && m.odds.homeWin ? { homeWin: m.odds.homeWin, draw: m.odds.draw, awayWin: m.odds.awayWin } : null
+      }))
+    });
+  } catch (e) {
+    console.error('main-open-matches error:', e);
+    res.status(500).json({ message: 'שגיאה בטעינת המשחקים' });
+  }
+});
+
 // לאן הוזמן). מחזיר רק שם ותמונה
 const leagueByCode = async (code) => {
   const c = String(code || '').trim().toUpperCase();
