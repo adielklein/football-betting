@@ -566,11 +566,9 @@ router.post('/sync-results/:weekId', requireLeagueManager(fromWeekParam('weekId'
             console.warn(`🔁 [sync] ${m.team1} - ${m.team2}: אצל הספק ${result.homeName} בבית - התוצאה הוכנסה בסדר שלנו (${result.team1Goals}-${result.team2Goals})`);
           }
         }
-        const newResult = {
-          team1Goals: result.team1Goals,
-          team2Goals: result.team2Goals
-        };
-        if (result.finalScore) newResult.finalScore = result.finalScore;
+        // משחק שהגיע להארכה נספר לפי הגדרת הליגה (90 דקות / משחק מלא)
+        const { modeOfWeek, scoringResult } = require('../services/scoringMode');
+        const newResult = scoringResult(result, await modeOfWeek(m.weekId));
 
         // התוצאה כבר זהה למה שבמסד - לא נוגעים ולא מדווחים כעדכון.
         // בלי הבדיקה הזו כל ריצת cron הייתה "מעדכנת" מחדש כל משחק שהסתיים,
@@ -952,7 +950,7 @@ router.get('/live-table/:weekId', async (req, res) => {
       ? await playersFilter({ league: { id: week.privateLeagueId, all: false } })
       : { role: { $nin: ['admin', 'bot'] } };
     const [matches, players, bets, exclusions] = await Promise.all([
-      Match.find({ weekId }, 'team1 team2 result odds externalId fullDate').lean(),
+      Match.find({ weekId }, 'team1 team2 result odds externalId fullDate liveSnapshot').lean(),
       User.find(playersQ, 'name').lean(),
       Bet.find({ weekId }, 'userId matchId prediction').lean(),
       MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean()
@@ -962,7 +960,8 @@ router.get('/live-table/:weekId', async (req, res) => {
     const excluded = new Set(exclusions.map((e) => String(e.userId)));
     const inPlay = players.filter((p) => !excluded.has(String(p._id)));
 
-    const live = await liveScores.getLiveForWeek(weekId, matches);
+    const { modeOfWeek, applyRegulation } = require('../services/scoringMode');
+    const live = applyRegulation(await liveScores.getLiveForWeek(weekId, matches), matches, await modeOfWeek(weekId));
     const table = buildLiveTable(inPlay, matches, bets, live);
 
     res.json({
@@ -987,10 +986,11 @@ router.get('/live/:weekId', async (req, res) => {
     const { weekInScope } = require('../services/leagueScope');
     if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json({ games: [], live: false });
     // השמות נחוצים לזיהוי משחק שאצלנו בסדר הפוך מזה של 365
-    const matches = await Match.find({ weekId: req.params.weekId }, 'externalId fullDate team1 team2');
+    const matches = await Match.find({ weekId: req.params.weekId }, 'externalId fullDate team1 team2 liveSnapshot');
     if (matches.length === 0) return res.json({ games: [], live: false });
 
-    const games = await liveScores.getLiveForWeek(req.params.weekId, matches);
+    const { modeOfWeek, applyRegulation } = require('../services/scoringMode');
+    const games = applyRegulation(await liveScores.getLiveForWeek(req.params.weekId, matches), matches, await modeOfWeek(req.params.weekId));
     res.json({
       games,
       live: games.some((g) => g.status === 'live'),

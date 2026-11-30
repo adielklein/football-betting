@@ -16,6 +16,9 @@ const privateLeagueSchema = new mongoose.Schema({
   isMain: { type: Boolean, default: false },
   // McCannkey 🐒 מהמר בליגה ומופיע בטבלה שלה
   mccannkey: { type: Boolean, default: false },
+  // משחק שהגיע להארכה: '90' - הניקוד לפי 90 הדקות (כולל תוספת הזמן), 'full' -
+  // לפי התוצאה בסוף ההארכה (פנדלים לא נספרים)
+  scoringMode: { type: String, enum: ['90', 'full'], default: '90' },
   // הצטרפות בקישור הזמנה. קוד חדש מבטל את הקודם
   inviteCode: { type: String, default: null },
   inviteOpen: { type: Boolean, default: true },

@@ -174,6 +174,8 @@ const toLiveEntry = (match, game) => {
     // "45+1'" בזמן משחק, ריק לפני ואחרי, ו"מחצית" בהפסקה
     halftime,
     minute: halftime ? 'מחצית' : (game.gameTimeDisplay || null),
+    // הארכה (services/scoringMode.js): לא נספרת בליגה שמוגדרת ל-90 דקות
+    extraTime: game.statusGroup === STATUS_LIVE && require('./scoringMode').isExtraTime(`${game.shortStatusText || ''} ${game.statusText || ''}`, game.gameTimeDisplay),
     team1Goals: scoreOf(side1),
     team2Goals: scoreOf(side2),
     justEnded: !!game.justEnded

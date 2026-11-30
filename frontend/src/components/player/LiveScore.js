@@ -39,7 +39,11 @@ function LiveScore({ live, prediction, result, compact = false }) {
   const status = liveBetStatus(prediction, live);
   const tone = status ? TONE[status] : (isLive ? NEUTRAL_LIVE : NEUTRAL_DONE);
 
-  const stateText = isLive ? live.minute || live.statusText || 'חי' : 'הסתיים';
+  // הארכה בליגה שנספרת לפי 90 דקות: המספרים הם התוצאה שנספרת (סוף 90),
+  // והתוצאה האמיתית בהארכה מופיעה ליד, בסוגריים
+  const stateText = isLive
+    ? (live.actual ? `הארכה (${live.actual.team1Goals}-${live.actual.team2Goals}) · נספר 90 דק'` : (live.minute || live.statusText || 'חי'))
+    : 'הסתיים';
   // הצבע לבדו לא נגיש - מי שלא מבחין בגוונים צריך את המילה עצמה.
   const label = status
     ? `${live.team1Goals}-${live.team2Goals}, ${stateText}, ${STATUS_LABEL[status]}`

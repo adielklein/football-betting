@@ -549,6 +549,27 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
         <Toggle on={lg.inviteOpen} onChange={(v) => patch({ inviteOpen: v }, v ? 'ההצטרפות פתוחה' : 'ההצטרפות נסגרה')} label="הצטרפות בקישור פתוחה" sub="כשכבוי - הקישור לא עובד, גם למי שכבר קיבל אותו" />
       </div>
 
+      {/* משחק שהגיע להארכה: לפי 90 הדקות או לפי סוף ההארכה. חל על תוצאות
+          שמתעדכנות מעכשיו; פנדלים לא נספרים בשום מצב */}
+      <div style={card}>
+        <b style={{ fontSize: 'var(--fs-sm)' }}>⏱️ משחק שהגיע להארכה נספר לפי</b>
+        <div role="radiogroup" aria-label="ניקוד במשחק עם הארכה" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: '0.5rem' }}>
+          {[['90', '90 דקות', 'כולל תוספת הזמן'], ['full', 'משחק מלא', 'כולל הארכה, בלי פנדלים']].map(([v, t, sub]) => {
+            const on = (lg.scoringMode || '90') === v;
+            return (
+              <button key={v} type="button" role="radio" aria-checked={on} onClick={() => !on && patch({ scoringMode: v }, v === 'full' ? 'מעכשיו נספר כולל הארכה' : 'מעכשיו נספר לפי 90 דקות')} style={{
+                padding: '0.55rem 0.4rem', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', color: 'var(--text, #23272f)',
+                border: on ? '2px solid var(--theme-primary, #a50044)' : '1.5px solid var(--border, #e5e7eb)', background: on ? 'var(--surface-2, #f8f9fc)' : 'var(--surface, #fff)'
+              }}>
+                <b style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>{on ? '✓ ' : ''}{t}</b>
+                <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{sub}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 6 }}>חל על משחקים שהתוצאה שלהם תתעדכן מעכשיו</div>
+      </div>
+
       <div style={card}>
         <Toggle on={lg.mccannkey} onChange={(v) => patch({ mccannkey: v }, v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה')} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקה, ומופיע בטבלה בלי מקום" />
       </div>

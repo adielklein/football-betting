@@ -502,6 +502,10 @@ const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
     }
     const { events, next, changed } = detectEvents(prev, live, Date.now(), { voids: voidCounts(detailsForVoids) });
     if (!changed) continue;
+    // התוצאה בסוף 90 הדקות נשמרת ברגע הראשון שרואים הארכה (התמונה הקודמת
+    // היא עוד מלפני ההארכה), ונשארת עד סוף המשחק
+    next.reg1 = prev?.reg1 ?? (live.extraTime ? (prev?.team1Goals ?? null) : null);
+    next.reg2 = prev?.reg2 ?? (live.extraTime ? (prev?.team2Goals ?? null) : null);
 
     // התמונה נשמרת בכל מקרה, גם כשאין למי לשלוח, כי היא קו הבסיס להפרש הבא.
     //
@@ -550,7 +554,10 @@ const notifyLiveEvents = async (matches, games, sentInThisPoll = new Set()) => {
       if (event.type === 'end') continue;
 
       // דרמה בדקה ה-90: גול מאוחר ששינה את מצב ההימור (services/lateDrama)
-      if (event.type === 'goal' && require('./services/lateDrama').isLate(live.minute)) {
+      // במצב 90 דקות - רק תוספת הזמן של המחצית השנייה, לא גולים בהארכה
+      // (הם לא משנים את התוצאה שנספרת). במצב משחק מלא - גם סוף ההארכה
+      if (event.type === 'goal' && require('./services/scoringMode').isLateFor(
+        await require('./services/scoringMode').modeOfWeek(match.weekId), live.minute, !!live.extraTime)) {
         await notifyLateDrama(match, prev, event, eventKey(event), sentInThisPoll)
           .catch((e) => console.warn('🎭 [LIVE] התראת דקה 90 נכשלה:', e.message));
       }

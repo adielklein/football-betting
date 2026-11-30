@@ -67,7 +67,10 @@ const matchSchema = new mongoose.Schema({
     dropFrom2: { type: Number, default: null },
     cancels: { type: Number, default: null },
     voidSeen1: { type: Number, default: null },
-    voidSeen2: { type: Number, default: null }
+    voidSeen2: { type: Number, default: null },
+    // התוצאה בסוף 90 הדקות, כשהמשחק עבר להארכה (נקלטת ברגע המעבר)
+    reg1: { type: Number, default: null },
+    reg2: { type: Number, default: null }
   },
 
   // חתימות האירועים שכבר יצאה עליהם התראה על המשחק הזה. תמונת המצב לבדה
