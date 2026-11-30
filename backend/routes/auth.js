@@ -562,8 +562,10 @@ router.post('/link', requireUser, async (req, res) => {
     const { username, password } = req.body || {};
     // אדמין מקשר בלי סיסמה (הוא ממילא מנהל את כל החשבונות). שחקן - רק עם
     // הסיסמה של החשבון השני
+    // רק האדמין מקשר (את חשבון השחקן שלו). שחקנים לא רואים את האפשרות בכלל
     const isAdmin = req.authUser.role === 'admin';
-    if (!username || (!password && !isAdmin)) return res.status(400).json({ message: 'שם משתמש וסיסמה נדרשים' });
+    if (!isAdmin) return res.status(403).json({ message: 'הפעולה הזו מותרת למנהלים בלבד' });
+    if (!username) return res.status(400).json({ message: 'צריך לבחור חשבון' });
     const ip = clientIp(req);
     const uname = normalizeUsername(username);
     const waitMs = loginLimiter.blockedFor(ip, uname);

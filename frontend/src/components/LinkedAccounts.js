@@ -113,8 +113,8 @@ export function LinkedAccountsSheet({ user, linked, onClose }) {
         ))}
       </div>
 
-      {!showForm && <button type="button" style={{ ...rowBtn, width: '100%', marginTop: '0.7rem', padding: '0.6rem' }} onClick={() => setShowForm(true)}>➕ לקשר עוד חשבון</button>}
-      {showForm && (
+      {isAdmin && !showForm && <button type="button" style={{ ...rowBtn, width: '100%', marginTop: '0.7rem', padding: '0.6rem' }} onClick={() => setShowForm(true)}>➕ לקשר עוד חשבון</button>}
+      {isAdmin && showForm && (
         <div style={{ marginTop: '0.9rem' }}>
           <div style={{ fontWeight: 800, fontSize: 'var(--fs-sm)' }}>➕ קישור חשבון</div>
           <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', margin: '0.15rem 0 0.5rem' }}>{isAdmin ? 'בוחרים את החשבון השני שלך (למשל חשבון השחקן) - בלי סיסמה. שימו לב: מהחשבון הזה יהיה אפשר לעבור לאדמין' : 'שם המשתמש והסיסמה של החשבון השני - פעם אחת בלבד'}</div>
