@@ -1,3 +1,4 @@
+import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
@@ -25,6 +26,7 @@ import { toast } from '../../services/toast';
 import LiveSummary, { liveMineFor, LIVE_TONE } from './LiveSummary';
 
 function AllBetsViewer({ weeks, user, active = true }) {
+  const avatarMap = useAvatarMap();
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
   const [allBets, setAllBets] = useState([]);
@@ -579,12 +581,13 @@ function AllBetsViewer({ weeks, user, active = true }) {
                           boxShadow: isMe ? '0 2px 8px rgba(0,0,0,0.15)' : undefined,
                           borderRadius: '6px', fontSize: 'var(--fs-sm)'
                         }}>
+                          <Avatar id={avatarMap.byId.get(String(player._id)) || avatarMap.byName.get(player.name)} name={player.name} size={24} style={{ marginInlineEnd: 6 }} />
                           <span style={{
                             fontWeight: isMe ? '700' : '400', flex: 1, minWidth: 0,
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-2, #444)'
                           }}>
                             {player.name}
-                            {isMe && <span style={{ color: 'var(--theme-tile-fg, #fff)', opacity: 0.8, fontSize: 'var(--fs-xs)' }}> (אתה)</span>}
+                            {isMe && <span style={{ color: 'var(--theme-tile-fg, #fff)', opacity: 0.8, fontSize: 'var(--fs-xs)' }}> (אני)</span>}
                           </span>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                             {bet && bet.hidden ? (

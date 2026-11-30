@@ -375,7 +375,7 @@ function HistoryViewer({ weeks, user, active = true }) {
                         </span>
                         <span style={{ fontWeight: isMe ? '700' : '500', fontSize: 'var(--fs-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: rowFg }}>
                           {player.name}
-                          {isMe && <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)' }}> (אתה)</span>}
+                          {isMe && <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)' }}> (אני)</span>}
                         </span>
                       </div>
                       <span style={{

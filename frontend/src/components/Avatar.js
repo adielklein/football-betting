@@ -1,13 +1,35 @@
 import React, { useEffect, useState } from 'react';
 import { API_URL } from '../config';
-import { getAvatar, avatarUrl } from '../avatars';
+import { getAvatar, avatarUrl, crestUrl } from '../avatars';
+
+// תג הסמל האמיתי בפינה התחתונה של דמות קבוצה. ישירות מ-365, ואם נחסם -
+// דרך המעבר בשרת שלנו; אם גם זה לא עובד - בלי תג
+export function CrestBadge({ c, size }) {
+  const [src, setSrc] = useState(crestUrl(c));
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  const d = Math.round(size * 0.42);
+  return (
+    <span aria-hidden="true" style={{
+      position: 'absolute', bottom: Math.round(-size * 0.04), left: Math.round(-size * 0.06), width: d, height: d, borderRadius: '50%',
+      background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.35)', display: 'grid', placeItems: 'center', overflow: 'hidden'
+    }}>
+      <img src={src} alt="" width={d} height={d} loading="lazy" decoding="async"
+        onError={() => { if (src.startsWith('https://imagecache')) setSrc(`${API_URL}/image-proxy?u=${encodeURIComponent(crestUrl(c))}`); else setGone(true); }}
+        style={{ width: '78%', height: '78%', objectFit: 'contain' }} />
+    </span>
+  );
+}
 
 // הדמות של שחקן (משפחת גולי). בלי דמות - עיגול עם האות הראשונה של השם.
-export default function Avatar({ id, name = '', size = 32, ring = false, style }) {
+// crest: תג סמל הקבוצה בדמויות קבוצה (ברירת מחדל: רק כשהדמות מספיק גדולה
+// כדי שהתג ייראה - 34px ומעלה)
+export default function Avatar({ id, name = '', size = 32, ring = false, style, crest }) {
   const av = getAvatar(id);
   const [broken, setBroken] = useState(false);
+  const showCrest = !!(av && av.c) && (crest !== undefined ? crest : size >= 34);
   const box = {
-    width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center',
+    position: 'relative', width: size, height: size, borderRadius: '50%', flexShrink: 0, display: 'inline-grid', placeItems: 'center',
     overflow: 'visible', boxShadow: ring ? '0 0 0 2px rgba(255,255,255,0.85)' : 'none', ...style
   };
   if (av && !broken) {
@@ -15,6 +37,7 @@ export default function Avatar({ id, name = '', size = 32, ring = false, style }
       <span aria-hidden="true" style={box}>
         <img src={avatarUrl(av.id)} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setBroken(true)}
           style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.18))' }} />
+        {showCrest && <CrestBadge c={av.c} size={size} />}
       </span>
     );
   }

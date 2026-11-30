@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API_URL } from '../../config';
 import { AVATARS, AVATAR_CATEGORIES, getAvatar, avatarUrl } from '../../avatars';
-import Avatar from '../Avatar';
+import Avatar, { CrestBadge } from '../Avatar';
 import { Sheet } from './LeagueSheets';
 import { toast } from '../../services/toast';
 
@@ -94,7 +94,10 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
         border: on ? '2px solid var(--theme-primary, #a50044)' : '1.5px solid transparent', background: on ? 'var(--surface-2, #f4f6fa)' : 'transparent',
         opacity: saving && saving !== a.id ? 0.6 : 1, color: 'var(--text, #23272f)', flex: '0 0 76px', scrollSnapAlign: 'start'
       }}>
-        <img src={avatarUrl(a.id)} alt="" width={58} height={58} loading="lazy" decoding="async" style={{ width: 58, height: 58, objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.18))' }} />
+        <span style={{ position: 'relative', width: 58, height: 58 }}>
+          <img src={avatarUrl(a.id)} alt="" width={58} height={58} loading="lazy" decoding="async" style={{ width: 58, height: 58, objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.18))' }} />
+          {a.c && <CrestBadge c={a.c} size={58} />}
+        </span>
         <span style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.15, textAlign: 'center', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.name}</span>
       </button>
     );
