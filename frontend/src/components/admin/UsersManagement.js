@@ -251,22 +251,8 @@ function UsersManagement({ users, loadData, user }) {
         fontWeight: '600',
         border: theme.colors.primary === '#ffffff' ? '1px solid #ddd' : 'none'
       }}>
-        {theme.logoType === 'image' ? (
-          <img
-            src={theme.logo}
-            alt={theme.name}
-            className="theme-logo-image"
-            onError={(e) => {
-              e.target.style.display = 'none';
-              e.target.nextSibling.style.display = 'inline';
-            }}
-          />
-        ) : (
-          <span style={{ fontSize: 'var(--fs-sm)' }}>{theme.logo}</span>
-        )}
-        {theme.logoType === 'image' && (
-          <span style={{ fontSize: 'var(--fs-sm)', display: 'none' }}>🖼️</span>
-        )}
+        {/* אותו סמל כמו בבחירת הערכה (קבוצה לפי שם, תמונה, או אמוג'י) */}
+        <ThemeIcon themeKey={themeName} size={20} />
         {theme.name}
       </span>
     );
