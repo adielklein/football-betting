@@ -5,6 +5,7 @@
 //   - רק שבועות פעילים באותו חודש ועונה
 //   - שחקן שהוחרג מהחודש לא נספר; מנהלים לא נספרים
 //   - תיקו חולק מקום (1, 1, 3)
+//   - לפני שמישהו צבר נקודות החודש - בלי מקום (rank: null)
 const DEFAULT_SEASON = '2025-26';
 const monthOf = (w) => w.month || new Date(w.createdAt).getMonth() + 1;
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -28,6 +29,9 @@ const computeStanding = ({ weeks, scores, excludedUserIds = [], userId }) => {
     if (weekIds.has(String(s.weekId))) totals.set(uid, totals.get(uid) + (s.weeklyScore || 0));
   }
   const me = String(userId);
+  // החודש עוד לא התחיל באמת (אף אחד לא צבר נקודות) - אין מקום להציג, כולם "ראשונים"
+  const started = [...totals.values()].some((v) => round1(v) > 0);
+  if (!started) return { month, season, rank: null, of: totals.size, points: 0 };
   if (!totals.has(me)) return { month, season, rank: null, of: totals.size, points: 0 };
   const mine = round1(totals.get(me));
   const rank = 1 + [...totals.values()].filter((v) => round1(v) > mine).length;

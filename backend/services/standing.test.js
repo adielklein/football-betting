@@ -32,3 +32,10 @@ test('excluded players are not counted and get no rank', () => {
 test('no active weeks -> null', () => {
   assert.equal(computeStanding({ weeks: [], scores, userId: 'a' }), null);
 });
+
+test('no rank before anyone scored this month', () => {
+  const weeks = [{ _id: 'w1', active: true, month: 12, season: '2026-27', createdAt: '2026-12-01' }];
+  const scores = [{ userId: 'a', weekId: 'w1', weeklyScore: 0 }, { userId: 'b', weekId: 'w1', weeklyScore: 0 }];
+  assert.equal(computeStanding({ weeks, scores, userId: 'a' }).rank, null);
+  assert.equal(computeStanding({ weeks, scores: [], userId: 'a' }).rank, null);
+});
