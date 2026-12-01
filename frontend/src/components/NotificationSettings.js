@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { toast } from '../services/toast';
 import { syncPushSubscription } from '../services/pushSync';
 import { askNotificationPermission } from '../services/notifyPermission';
@@ -258,12 +258,22 @@ function NotificationSettings({ user, embedded = false }) {
         body: JSON.stringify({ userId, hoursBeforeLock, soundEnabled: true, exactScoreAlerts, ...eventAlerts })
       });
 
-      if (response.ok) toast.success('הגדרות עודכנו בהצלחה!');
+      if (response.ok) toast.success('נשמר ✓');
       else throw new Error('Failed to update');
     } catch (error) {
       toast.error('שגיאה בעדכון הגדרות: ' + error.message);
     }
   };
+
+  // נשמר לבד בכל שינוי (בלי כפתור "שמור"). רק שינוי של המשתמש - לא הטעינה
+  // מהשרת; כמה לחיצות מהירות נשמרות פעם אחת
+  const touched = useRef(false);
+  const touch = (fn) => (v) => { touched.current = true; fn(v); };
+  useEffect(() => {
+    if (!touched.current || !isSubscribed) return undefined;
+    const t = setTimeout(updateSettings, 500);
+    return () => clearTimeout(t);
+  }, [hoursBeforeLock, exactScoreAlerts, eventAlerts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendTestNotification = async () => {
     try {
@@ -408,7 +418,7 @@ function NotificationSettings({ user, embedded = false }) {
               </label>
               <select
                 value={hoursBeforeLock}
-                onChange={(e) => setHoursBeforeLock(Number(e.target.value))}
+                onChange={(e) => touch(setHoursBeforeLock)(Number(e.target.value))}
                 className="input"
                 style={{
                   flex: 1, fontSize: 'var(--fs-sm)', padding: '0.35rem 0.5rem',
@@ -429,7 +439,7 @@ function NotificationSettings({ user, embedded = false }) {
             <ToggleRow
               label="🎯 התראה על ניחוש מדויק"
               checked={exactScoreAlerts}
-              onChange={setExactScoreAlerts}
+              onChange={touch(setExactScoreAlerts)}
             />
 
             <div style={{
@@ -445,21 +455,13 @@ function NotificationSettings({ user, embedded = false }) {
                   label={label}
                   hint={hint}
                   checked={eventAlerts[key]}
-                  onChange={(value) => setEventAlerts((prev) => ({ ...prev, [key]: value }))}
+                  onChange={(value) => { touched.current = true; setEventAlerts((prev) => ({ ...prev, [key]: value })); }}
                 />
               ))}
             </div>
 
             {isSubscribed && (
               <div style={{ display: 'flex', gap: '0.3rem' }}>
-                <button onClick={updateSettings} disabled={loading} style={{
-                  flex: 1, padding: '0.35rem',
-                  background: 'linear-gradient(135deg, #28a745, #20c997)',
-                  color: 'white', border: 'none', borderRadius: '8px',
-                  fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-                }}>
-                  💾 שמור
-                </button>
                 <button onClick={sendTestNotification} disabled={loading} style={{
                   flex: 1, padding: '0.35rem',
                   background: 'linear-gradient(135deg, #17a2b8, #138496)',
