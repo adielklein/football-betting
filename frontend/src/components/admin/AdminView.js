@@ -23,6 +23,8 @@ import useTabRoute from '../../services/useTabRoute';
 import { syncPushSubscription } from '../../services/pushSync';
 import { API_URL as API_BASE } from '../../config';
 
+const WEEK_KEY = 'admin_selected_week';
+
 function AdminView({ user, onLogout }) {
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState(null);
@@ -113,7 +115,13 @@ function AdminView({ user, onLogout }) {
       setUsers(Array.isArray(usersData) ? usersData.filter(u => u && u._id) : []);
 
       if (weeksData && weeksData.length > 0) {
-        const activeWeek = weeksData.find(w => w && w.active) || weeksData[0];
+        // אותו שבוע כמו בלשונית "שבועות": מה שנבחר לאחרונה (שורד רענון),
+        // ואם אין - השבוע החדש ביותר. לא "הפעיל הראשון" - זה היה שבוע ישן
+        // (או של ליגה אחרת) שעוד מסומן פעיל, וההימורים של השבוע הנוכחי לא הופיעו
+        const list = weeksData.filter(w => w && w._id);
+        let savedId = null;
+        try { savedId = sessionStorage.getItem(WEEK_KEY); } catch (e) { /* כלום */ }
+        const activeWeek = list.find(w => w._id === savedId) || list[list.length - 1];
         if (activeWeek && activeWeek._id) {
           setSelectedWeek(activeWeek);
           await loadWeekData(activeWeek._id);
@@ -157,6 +165,7 @@ function AdminView({ user, onLogout }) {
 
   const handleWeekSelect = async (week) => {
     setSelectedWeek(week);
+    try { if (week && week._id) sessionStorage.setItem(WEEK_KEY, week._id); } catch (e) { /* כלום */ }
     if (week && week._id) {
       await loadWeekData(week._id);
     }

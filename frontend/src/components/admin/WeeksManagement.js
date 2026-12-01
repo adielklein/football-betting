@@ -130,7 +130,8 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
         handleSelectWeek(wanted);
       // בחר את השבוע האחרון (החדש ביותר) כבררת מחדל
       } else if (reversedWeeks.length > 0 && !selectedWeek) {
-        const latestWeek = reversedWeeks[0];
+        // השבוע שנבחר במסך הניהול (גם אחרי רענון), ואם אין - החדש ביותר
+        const latestWeek = (parentSelectedWeek && reversedWeeks.find((w) => w._id === parentSelectedWeek._id)) || reversedWeeks[0];
         setSelectedWeek(latestWeek);
         if (onWeekSelect) {
           onWeekSelect(latestWeek);
