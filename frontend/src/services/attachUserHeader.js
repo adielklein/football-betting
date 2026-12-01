@@ -9,7 +9,7 @@
 
 import { getToken, setToken, signalExpired } from './authSession';
 import { reportOffline, reportOnline } from './connectivity';
-import { getLeague } from './leagueStore';
+import { getRequestLeague } from './leagueStore';
 
 const originalFetch = window.fetch.bind(window);
 
@@ -21,7 +21,7 @@ window.fetch = async (input, init = {}) => {
   if (!isApiRequest(url)) return originalFetch(input, init);
 
   const token = getToken();
-  const league = getLeague();
+  const league = getRequestLeague();
   let request = init;
   let skipLeague = false;
   if (token || league) {

@@ -9,6 +9,13 @@ export const getLeague = () => {
   try { return localStorage.getItem(KEY) || null; } catch (e) { return null; }
 };
 
+// פאנל הניהול ב"כל הליגות יחד": מסכים שהנתונים בהם שונים מליגה לליגה (שבוע,
+// הימורים, שחקנים) מציגים ליגה אחת שבוחרים בהם. הבחירה הזו נשלחת לשרת רק
+// בזמן שמסך כזה פתוח, בלי לשנות את "עובדים על"
+let viewLeague = null;
+export const setViewLeague = (id) => { viewLeague = id || null; };
+export const getRequestLeague = () => getLeague() || viewLeague;
+
 export const setLeague = (id) => {
   try {
     if (id) localStorage.setItem(KEY, String(id));

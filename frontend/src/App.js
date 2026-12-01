@@ -281,7 +281,9 @@ function App() {
       if (!token || !user.role) return;
       if ('caches' in window) caches.delete('gamball-api-v1').catch(() => {});
       setToken(token);
-      setLeague(null);
+      // שחקן: הליגה שלו נקבעת מחדש בשרת. אדמין: נשאר על אותה ליגה שהייתה
+      // פתוחה בחשבון השחקן (ולא "כל הליגות יחד", שמערבב שבועות של כל הליגות)
+      if (user.role !== 'admin') setLeague(null);
       if (!user.theme) user.theme = 'default';
       try { localStorage.setItem('football_betting_user', JSON.stringify(user)); } catch (err) { /* כלום */ }
       window.location.hash = '/';

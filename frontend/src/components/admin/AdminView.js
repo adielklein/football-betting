@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { runningCommit } from '../../services/appVersion';
-import { api } from '../../services/api';
 import AdminHeader from './AdminHeader';
 import { StadiumBackdrop } from '../StadiumDecor';
 import WeeksManagement from './WeeksManagement';
@@ -22,8 +21,10 @@ import LoadingSpinner from './LoadingSpinner';
 import useTabRoute from '../../services/useTabRoute';
 import { syncPushSubscription } from '../../services/pushSync';
 import { API_URL as API_BASE } from '../../config';
+import { getLeague, setViewLeague } from '../../services/leagueStore';
 
 const WEEK_KEY = 'admin_selected_week';
+const VIEW_KEY = 'admin_view_league';
 
 function AdminView({ user, onLogout }) {
   const [weeks, setWeeks] = useState([]);
@@ -72,6 +73,29 @@ function AdminView({ user, onLogout }) {
     return () => window.removeEventListener(ADMIN_LEAGUE_EVENT, onChange);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "כל הליגות יחד": שבוע ושחקנים (הימורים, משתמשים) שונים מליגה לליגה, ולכן
+  // שם בוחרים ליגה אחת להצגה (ברירת מחדל: הראשית). שאר המסכים - מבט על הכל
+  const allMode = isPrimaryAdmin && !getLeague();
+  const [leagueList, setLeagueList] = useState([]);
+  const [viewLeague, setViewLeagueState] = useState(() => { try { return sessionStorage.getItem(VIEW_KEY) || null; } catch (e) { return null; } });
+  const scopedTab = activeTab === 'week' || activeTab === 'players';
+  // לפני שהמסכים שמתחת נטענים (הם קוראים לשרת אחרי הציור)
+  setViewLeague(allMode && scopedTab ? viewLeague : null);
+  // הנתונים של המסך הזה (שבועות, שחקנים, הימורים) שייכים לשבוע/שחקנים - תמיד
+  // של ליגת התצוגה, גם כשהם נטענים בזמן שלשונית אחרת פתוחה
+  const viewRef = useRef(null);
+  viewRef.current = allMode ? viewLeague : null;
+  const scopedGet = (url) => fetch(url, viewRef.current ? { headers: { 'X-League': viewRef.current } } : undefined)
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+  const chooseView = (id) => {
+    try { sessionStorage.setItem(VIEW_KEY, id); sessionStorage.removeItem(WEEK_KEY); } catch (e) { /* כלום */ }
+    setViewLeague(id);
+    viewRef.current = id;
+    setViewLeagueState(id);
+    setLeagueKey((k) => k + 1);
+    loadData();
+  };
+
   // גם מי שעובד רק במסך הניהול צריך שהמנוי שלו יסונכרן: זה מה שמרענן את
   // זיהוי המכשיר, וגם מה שנרשם מחדש כשהדפדפן ביטל את המנוי בשקט
   useEffect(() => {
@@ -106,9 +130,27 @@ function AdminView({ user, onLogout }) {
   const loadData = async () => {
     try {
       setLoading(true);
+      // רשימת הליגות (לבורר שבמסכי שבוע/שחקנים), וב"כל הליגות" - ליגת התצוגה
+      // היא הראשית עד שבוחרים אחרת
+      if (isPrimaryAdmin) {
+        const leagues = await fetch(`${API_URL}/private-leagues`).then(r => (r.ok ? r.json() : [])).catch(() => []);
+        const list = (Array.isArray(leagues) ? leagues : []).filter(l => !l.deletedAt);
+        setLeagueList(list);
+        if (!getLeague()) {
+          let cur = null;
+          try { cur = sessionStorage.getItem(VIEW_KEY); } catch (e) { /* כלום */ }
+          if (!list.some(l => String(l._id) === String(cur))) {
+            const main = list.find(l => l.isMain) || list[0];
+            cur = main ? String(main._id) : null;
+            try { if (cur) sessionStorage.setItem(VIEW_KEY, cur); } catch (e) { /* כלום */ }
+          }
+          viewRef.current = cur;
+          setViewLeagueState(cur);
+        }
+      }
       const [weeksData, usersData] = await Promise.all([
-        api.getWeeks(),
-        api.getUsers()
+        scopedGet(`${API_URL}/weeks`),
+        scopedGet(`${API_URL}/auth/users`)
       ]);
 
       setWeeks(Array.isArray(weeksData) ? weeksData.filter(w => w && w._id) : []);
@@ -141,11 +183,10 @@ function AdminView({ user, onLogout }) {
 
     try {
       const [matchesData, betsResponse] = await Promise.all([
-        api.getMatches(weekId),
-        fetch(`${API_URL}/bets/week/${weekId}`)
+        scopedGet(`${API_URL}/matches/week/${weekId}`),
+        scopedGet(`${API_URL}/bets/week/${weekId}`).catch(() => [])
       ]);
-
-      const betsData = await betsResponse.json();
+      const betsData = betsResponse;
 
       setMatches(Array.isArray(matchesData) ? matchesData : []);
       setAllBets(Array.isArray(betsData) ? betsData : []);
@@ -298,6 +339,22 @@ function AdminView({ user, onLogout }) {
             );
           })}
         </div>
+
+        {allMode && scopedTab && leagueList.length > 0 && (
+          <label style={{
+            display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.7rem', padding: '0.45rem 0.7rem', borderRadius: 12,
+            background: 'var(--surface-2, #f8f9fc)', border: '1.5px dashed var(--border, #d6dae1)', fontSize: 'var(--fs-sm)', fontWeight: 700
+          }}>
+            <span aria-hidden="true">🌐</span>
+            <span style={{ whiteSpace: 'nowrap', color: 'var(--text-3, #5f6670)' }}>במסך הזה מוצגת:</span>
+            <select value={viewLeague || ''} onChange={(e) => chooseView(e.target.value)} aria-label="ליגה להצגה במסך הזה" style={{
+              flex: 1, minWidth: 0, padding: '0.35rem 0.5rem', borderRadius: 10, border: '1.5px solid var(--border, #d6dae1)',
+              background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', fontWeight: 800, fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
+            }}>
+              {leagueList.map(l => <option key={l._id} value={l._id}>{l.emoji ? `${l.emoji} ` : ''}{l.name}{l.isMain ? ' (ראשית)' : ''}</option>)}
+            </select>
+          </label>
+        )}
 
         <div style={{ animation: 'scaleIn 0.2s ease' }}>
           {/* תקלה במסך אחד מוחלפת בהודעה, ולא מוחקת את כל מסך הניהול */}
