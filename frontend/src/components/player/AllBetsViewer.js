@@ -581,7 +581,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
                           boxShadow: isMe ? '0 2px 8px rgba(0,0,0,0.15)' : undefined,
                           borderRadius: '6px', fontSize: 'var(--fs-sm)'
                         }}>
-                          <Avatar id={avatarMap.byId.get(String(player._id)) || avatarMap.byName.get(player.name)} name={player.name} size={24} style={{ marginInlineEnd: 6 }} />
+                          <Avatar id={avatarMap.byId.get(String(player._id)) || avatarMap.byName.get(player.name)} name={player.name} size={28} crest style={{ marginInlineEnd: 6 }} />
                           <span style={{
                             fontWeight: isMe ? '700' : '400', flex: 1, minWidth: 0,
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-2, #444)'
