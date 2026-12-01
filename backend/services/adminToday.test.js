@@ -193,3 +193,11 @@ test('נעילה לפי משחק: כולם הימרו על המשחק הקרוב
   assert.ok(keys(s).includes('all_bet'));
   assert.ok(!keys(s).includes('pending_bettors'));
 });
+
+test('נעילה לפי משחק: מוצג מתי נסגר המשחק הבא, והאחרון בנפרד', () => {
+  const s = status({ week: week({ lockMode: 'match', lockTime: new Date(NOW + 50 * H) }), matches: [match('m1', 4), match('m2', 50)] });
+  const lock = s.items.find((i) => i.key === 'locks_at');
+  assert.equal(new Date(lock.at).getTime(), NOW + 4 * H);
+  assert.equal(lock.atLabel, 'המשחק הבא נסגר');
+  assert.equal(new Date(s.items.find((i) => i.key === 'last_lock').at).getTime(), NOW + 50 * H);
+});

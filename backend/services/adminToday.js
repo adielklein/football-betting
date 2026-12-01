@@ -90,7 +90,15 @@ function buildWeekStatus({ week, matches = [], bets = [], players = [], users = 
     if (!week.lockTime) {
       add('warn', 'no_lock_time', 'אין שעת נעילה - ההימורים לא ייסגרו מעצמם', { action: { type: 'goto', weekId: wid, step: 'activate' } });
     } else {
-      add('info', 'locks_at', week.lockMode === 'match' ? 'פתוח להימורים (כל משחק נסגר כשהוא מתחיל)' : 'פתוח להימורים', { at: new Date(week.lockTime) });
+      // נעילה לפי משחק: שעת הנעילה של השבוע היא של המשחק האחרון, ולכן מוצג
+      // קודם מתי נסגר המשחק הבא (כמו שהשחקנים רואים), והאחרון רק כתוספת
+      const nextKick = week.lockMode === 'match' ? kickoffs.filter((k) => k > now).sort((a, b) => a - b)[0] : null;
+      if (nextKick) {
+        add('info', 'locks_at', 'פתוח להימורים (כל משחק נסגר כשהוא מתחיל)', { at: new Date(nextKick), atLabel: 'המשחק הבא נסגר' });
+        if (lastKickoff && lastKickoff > nextKick) add('info', 'last_lock', 'האחרון בשבוע', { at: new Date(lastKickoff), atLabel: 'נסגר' });
+      } else {
+        add('info', 'locks_at', week.lockMode === 'match' ? 'פתוח להימורים (כל משחק נסגר כשהוא מתחיל)' : 'פתוח להימורים', { at: new Date(week.lockTime) });
+      }
       if (week.lockMode !== 'match' && firstKickoff && new Date(week.lockTime).getTime() > firstKickoff) {
         add('warn', 'lock_after_kickoff', 'הנעילה אחרי תחילת המשחק הראשון - אפשר יהיה להמר על משחק שכבר התחיל', { action: { type: 'goto', weekId: wid, step: 'activate' } });
       }
