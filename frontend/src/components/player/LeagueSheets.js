@@ -25,14 +25,14 @@ export function LeagueBadge({ league, size = 28, ring = false }) {
 }
 
 // חלון מלמטה (כמו "להוסיף ליומן")
-export function Sheet({ title, sub, onClose, children, labelId = 'league-sheet-title' }) {
+export function Sheet({ title, sub, onClose, children, labelId = 'league-sheet-title', z = 10450 }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby={labelId} dir="rtl" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 10450, background: 'rgba(0,0,0,0.42)', display: 'flex', alignItems: 'flex-end' }}>
+    <div role="dialog" aria-modal="true" aria-labelledby={labelId} dir="rtl" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: z, background: 'rgba(0,0,0,0.42)', display: 'flex', alignItems: 'flex-end' }}>
       <div onClick={(e) => e.stopPropagation()} style={{
         width: '100%', maxWidth: 560, margin: '0 auto', background: 'var(--surface, #fff)', color: 'var(--text, #23272f)',
         borderRadius: '22px 22px 0 0', padding: '0.8rem 1rem calc(1.1rem + env(safe-area-inset-bottom, 0px))',

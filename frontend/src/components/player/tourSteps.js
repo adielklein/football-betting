@@ -1,5 +1,6 @@
 import React from 'react';
 import { lockModeOf } from '../../services/betLock';
+import { TourAvatarPick } from './AvatarPicker';
 
 // שלבי הסיור המודרך (components/Walkthrough.js), בקול של גולי - הכדור שמנחה.
 // רק מה שצריך כדי לשחק: איך מהמרים, מתי נסגר, איך צוברים נקודות ואיפה
@@ -13,7 +14,7 @@ const B = ({ children }) => <strong style={{ color: 'var(--text, #23272f)' }}>{c
 // שלבים שצריכים שבוע פעיל עם משחקים על המסך
 const BETTING = new Set(['week', 'countdown', 'score', 'points', 'stats']);
 
-export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
+export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange } = {}) => {
   // בלי שבוע ידוע - ברירת המחדל לשבוע חדש: כל משחק נסגר בנפרד
   const perMatch = week ? lockModeOf(week) === 'match' : true;
 
@@ -25,6 +26,18 @@ export const buildTourSteps = ({ week, hasMatches = true } = {}) => {
       body: <>אראה לך בדקה איך הכל עובד. אפשר לדלג מתי שרוצים.</>,
       cta: 'יאללה'
     },
+    // דמות משלך ממשפחת גולי - מופיעה בכותרת ובטבלה. אפשר לדלג ולבחור אחר כך
+    ...(user ? [{
+      id: 'avatar',
+      tab: 'betting',
+      title: 'קודם כל - דמות!',
+      body: (
+        <>
+          בוחרים דמות ממשפחת גולי. היא תופיע <B>ליד השם שלך בטבלה</B>.
+          <TourAvatarPick user={user} onProfileChange={onProfileChange} />
+        </>
+      )
+    }] : []),
     {
       id: 'week',
       tab: 'betting',

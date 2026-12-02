@@ -440,7 +440,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
 
       {tourOpen && (
         <Walkthrough
-          steps={buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0 })}
+          steps={buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0, user, onProfileChange })}
           onTab={(key) => { if (key !== activeTab) goTab(key); }}
           onClose={closeTour}
         />

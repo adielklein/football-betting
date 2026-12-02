@@ -19,7 +19,16 @@ const chip = (on) => ({
   background: on ? 'var(--theme-tile, #2f6fd0)' : 'var(--surface-3, #eef0f3)', color: on ? 'var(--theme-tile-fg, #fff)' : 'var(--text-2, #3d434c)'
 });
 
-export function AvatarPickerSheet({ user, onClose, onSaved }) {
+// שמירת הדמות בשרת + עדכון כל המסכים במכשיר (הטבלה, הכותרת)
+const saveAvatar = async (user, id) => {
+  const userId = user?._id || user?.id;
+  const r = await fetch(`${API_URL}/auth/users/${userId}/profile`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatar: id }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || 'השמירה נכשלה');
+  window.dispatchEvent(new CustomEvent('avatar-changed', { detail: { userId, name: user?.name, avatar: id } }));
+};
+
+export function AvatarPickerSheet({ user, onClose, onSaved, z }) {
   const userId = user?._id || user?.id;
   const [current, setCurrent] = useState(user?.avatar || '');
   const suggested = getAvatar(THEME_AVATAR[user?.theme]);
@@ -75,12 +84,9 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
     if (saving) return;
     setSaving(id || 'none');
     try {
-      const r = await fetch(`${API_URL}/auth/users/${userId}/profile`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ avatar: id }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.message || 'השמירה נכשלה');
+      await saveAvatar(user, id);
       setCurrent(id);
       onSaved && onSaved(id);
-      window.dispatchEvent(new CustomEvent('avatar-changed', { detail: { userId, name: user?.name, avatar: id } }));
       toast.success(id ? `${getAvatar(id)?.name || 'הדמות'} - זה את/ה עכשיו!` : 'הדמות הוסרה');
     } catch (e) { toast.error(e.message); }
     setSaving('');
@@ -104,7 +110,7 @@ export function AvatarPickerSheet({ user, onClose, onSaved }) {
   };
 
   return (
-    <Sheet title="🎭 הדמות שלי" sub="הדמות מופיעה בכותרת ובטבלה, ליד השם שלך" onClose={onClose} labelId="avatar-picker-title">
+    <Sheet title="🎭 הדמות שלי" sub="הדמות מופיעה בכותרת ובטבלה, ליד השם שלך" onClose={onClose} labelId="avatar-picker-title" z={z}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: '0.7rem' }}>
         <Avatar id={current} name={user?.name} size={56} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -175,6 +181,51 @@ export default function AvatarSetting({ user, onProfileChange }) {
       </div>
       <button type="button" className="btn btn-primary" onClick={() => setOpen(true)} style={{ margin: 0, padding: '0.5rem 0.9rem' }}>{user?.avatar ? 'החלפה' : 'בחירה'}</button>
       {open && <AvatarPickerSheet user={user} onClose={() => setOpen(false)} onSaved={(id) => onProfileChange && onProfileChange({ avatar: id })} />}
+    </div>
+  );
+}
+
+// בסיור המודרך: כמה דמויות לבחירה מהירה (של הקבוצה שלך קודם), ו"עוד" פותח
+// את כל הדמויות מעל הסיור
+const QUICK = ['ponytail', 'lion', 'chef', 'astronaut', 'panda', 'wizard', 'braids', 'robot', 'fox', 'shades'];
+export function TourAvatarPick({ user, onProfileChange }) {
+  const [current, setCurrent] = useState(user?.avatar || '');
+  const [saving, setSaving] = useState('');
+  const [all, setAll] = useState(false);
+  const team = THEME_AVATAR[user?.theme];
+  const ids = [...new Set([team, current, ...QUICK].filter((x) => x && getAvatar(x)))].slice(0, 8);
+  const done = (id) => { setCurrent(id); onProfileChange && onProfileChange({ avatar: id }); };
+  const pick = async (id) => {
+    if (saving || id === current) return;
+    setSaving(id);
+    try { await saveAvatar(user, id); done(id); } catch (e) { toast.error(e.message); }
+    setSaving('');
+  };
+  return (
+    <div style={{ marginTop: '0.5rem' }}>
+      <div style={{ display: 'flex', gap: 4, overflowX: 'auto', padding: '2px 0 4px', scrollbarWidth: 'none' }}>
+        {ids.map((id) => {
+          const a = getAvatar(id);
+          const on = current === id;
+          return (
+            <button key={id} type="button" onClick={() => pick(id)} aria-pressed={on} aria-label={a.name} title={a.name} style={{
+              flex: '0 0 auto', width: 54, padding: '3px 0 2px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
+              border: on ? '2px solid var(--theme-primary, #a50044)' : '1.5px solid transparent', background: on ? 'var(--surface-2, #f4f6fa)' : 'transparent',
+              opacity: saving && saving !== id ? 0.55 : 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, color: 'var(--text, #23272f)'
+            }}>
+              <span style={{ position: 'relative', width: 44, height: 44 }}>
+                <img src={avatarUrl(id)} alt="" width={44} height={44} style={{ width: 44, height: 44, objectFit: 'contain', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.18))' }} />
+                {a.c && <CrestBadge c={a.c} size={44} />}
+              </span>
+              <span style={{ fontSize: 9.5, fontWeight: 700, maxWidth: 52, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{id === team ? 'הקבוצה שלך' : a.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" onClick={() => setAll(true)} style={{ border: 'none', background: 'none', padding: '2px 0', color: 'var(--theme-primary-text, #a50044)', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', fontSize: 'var(--fs-xs)' }}>
+        עוד {AVATARS.length} דמויות ←
+      </button>
+      {all && <AvatarPickerSheet user={{ ...user, avatar: current }} z={12500} onClose={() => setAll(false)} onSaved={done} />}
     </div>
   );
 }
