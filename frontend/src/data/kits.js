@@ -95,6 +95,58 @@ export const KITS = {
   478: { p: 'solid', body: '#E01E13', collar: '#1F2D5C' },              // ליל
   1789: { p: 'halves', body: W, alt: '#E30613', collar: '#E30613' },    // סלאביה פראג
 
+  // ===== נוספו: כל הקבוצות שיש להן דמות גולי =====
+  12: { p: 'solid', body: '#6C1D45', sleeves: '#99D6EA', collar: '#99D6EA' }, // ברנלי
+  113: { p: 'solid', body: '#7A263A', sleeves: '#1BB1E7', collar: '#1BB1E7' }, // ווסטהאם
+  15: { p: 'solid', body: '#FDB913', collar: K },                       // וולבס
+  175: { p: 'stripes', body: '#CD2534', alt: W, collar: '#CD2534' },    // ג'ירונה
+  142: { p: 'solid', body: '#E20613', collar: K },                      // מיורקה
+  193: { p: 'solid', body: '#0046AD', collar: W },                      // אוביידו
+  333: { p: 'solid', body: K, sleeves: '#E32221', collar: '#E32221' },  // לברקוזן
+  337: { p: 'solid', body: K, collar: '#E1000F' },                      // איינטרכט פרנקפורט
+  354: { p: 'solid', body: '#E2001A', collar: K },                      // פרייבורג
+  351: { p: 'solid', body: '#1C63B7', collar: W },                      // הופנהיים
+  332: { p: 'solid', body: '#1D9053', collar: W },                      // ורדר ברמן
+  339: { p: 'solid', body: '#65B32E', sleeves: W, collar: W },          // וולפסבורג
+  349: { p: 'solid', body: W, collar: '#00A651' },                      // גלדבאך
+  392: { p: 'solid', body: '#EB1923', collar: W },                      // אוניון ברלין
+  358: { p: 'halves', body: '#BA3733', alt: '#46714D', collar: W },     // אאוגסבורג
+  352: { p: 'solid', body: '#ED1C24', collar: W },                      // מיינץ
+  434: { p: 'solid', body: '#E2001A', sleeves: '#003B79', collar: '#003B79' }, // היידנהיים
+  359: { p: 'solid', body: '#624839', collar: W },                      // סנט פאולי
+  350: { p: 'solid', body: W, collar: '#ED1C24' },                      // קלן
+  334: { p: 'solid', body: W, collar: '#0A3F86' },                      // המבורג
+  232: { p: 'stripes', body: '#1E71B8', alt: K, collar: K },            // אטאלנטה
+  245: { p: 'stripes', body: '#A21C26', alt: '#1A2F48', collar: '#1A2F48' }, // בולוניה
+  243: { p: 'halves', body: '#B0102B', alt: '#002350', collar: '#002350' }, // קליארי
+  290: { p: 'stripes', body: '#C8102E', alt: '#8A8D8F', collar: '#8A8D8F' }, // קרמונזה
+  228: { p: 'solid', body: '#5B2B82', collar: W },                      // פיורנטינה
+  231: { p: 'halves', body: '#C8102E', alt: '#002147', collar: '#002147' }, // ג'נואה
+  316: { p: 'solid', body: '#003E81', sleeves: '#FFD700', collar: '#FFD700' }, // ורונה
+  226: { p: 'stripes', body: K, alt: W, collar: K },                    // יובנטוס
+  236: { p: 'solid', body: '#87D8F7', collar: W },                      // לאציו
+  246: { p: 'stripes', body: '#FFD700', alt: '#D71920', collar: '#D71920' }, // לצ'ה
+  227: { p: 'stripes', body: '#FB090B', alt: K, collar: K },            // מילאן
+  241: { p: 'solid', body: W, collar: K },                              // פארמה
+  248: { p: 'stripes', body: K, alt: '#0055A4', collar: K },            // פיזה
+  266: { p: 'stripes', body: '#00A752', alt: K, collar: K },            // סאסואולו
+  235: { p: 'solid', body: '#8A1E03', collar: W },                      // טורינו
+  229: { p: 'stripes', body: K, alt: W, collar: K },                    // אודינזה
+  569: { p: 'solid', body: '#FFD200', collar: '#C8102E' },              // מ.ס. אשדוד
+  606: { p: 'solid', body: '#0055A4', collar: W },                      // עירוני טבריה
+  45617: { p: 'solid', body: '#0B8A3E', collar: W },                    // מכבי בני ריינה
+  469: { p: 'solid', body: W, collar: '#2FAEE0' },                      // מרסיי
+  471: { p: 'halves', body: '#E51B22', alt: W, collar: '#E51B22' },     // מונאקו
+  690: { p: 'centerband', body: W, alt: '#D2122E', collar: W },         // אייאקס
+  888: { p: 'solid', body: '#E83030', collar: W },                      // בנפיקה
+  754: { p: 'hoops', body: '#018749', alt: W, collar: '#018749' },      // סלטיק
+  753: { p: 'solid', body: '#1B458F', collar: W },                      // ריינג'רס
+  947: { p: 'halves', body: K, alt: W, collar: K },                     // בשיקטאש
+  465: { p: 'solid', body: W, collar: '#DA0812' },                      // ליון
+  866: { p: 'band', body: '#003A70', alt: '#FFC72C', collar: '#003A70' }, // בוקה ג'וניורס
+  868: { p: 'sash', body: W, alt: '#E30613', collar: K },               // ריבר פלייט
+  7549: { p: 'solid', body: '#FFD100', collar: '#1E3A8A' },             // אל-נאסר
+
   // ===== נבחרות =====
   5055: { p: 'checks', body: W, alt: '#FF0000', collar: '#1B2A5C' },    // קרואטיה
   2378: { p: 'stripes', body: '#75AADB', alt: W, collar: K },           // ארגנטינה
@@ -147,7 +199,12 @@ export const shirtsForMatch = (match) => {
   const team1 = k1 ? { kit: k1 } : c1 ? { color: c1 } : null;
   const homeMain = k1?.body || c1;
   let team2 = k2 ? { kit: k2 } : c2 ? { color: c2 } : null;
-  if (k2 && c2 && distance(homeMain, k2.body) < CLASH && distance(homeMain, c2) >= CLASH) {
+  // שתי חולצות עם תבנית ושני צבעים (ברצלונה מול אתלטיקו) נבדלות גם כשהצבע
+  // הראשי קרוב - מתנגשות רק אם גם הצבע השני דומה (ברנטפורד מול סנדרלנד).
+  // אחרת אתלטיקו יצאה חולצה לבנה אחידה שלא דומה לשום דבר שלה
+  const twoTone = (k) => k && k.alt && k.p !== 'solid';
+  const altsDiffer = twoTone(k1) && twoTone(k2) && distance(k1.alt, k2.alt) >= CLASH;
+  if (k2 && c2 && !altsDiffer && distance(homeMain, k2.body) < CLASH && distance(homeMain, c2) >= CLASH) {
     team2 = { color: c2 };
   }
   return { team1, team2 };

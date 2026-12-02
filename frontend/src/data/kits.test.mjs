@@ -29,3 +29,14 @@ test('ids work as numbers or strings', () => {
   assert.ok(kitFor('116'));
   assert.equal(kitFor(null), null);
 });
+
+test('two striped kits with different second colors do not clash (Barcelona v Atletico)', () => {
+  const s = shirtsForMatch({ team1ExternalId: 132, team2ExternalId: 134, team1Color: '#282E60', team2Color: '#FFFFFF' });
+  assert.equal(s.team2.kit.p, 'stripes');
+  assert.equal(s.team2.kit.body, '#CB3524');
+});
+
+test('two red-white striped kits still clash (Brentford v Sunderland)', () => {
+  const s = shirtsForMatch({ team1ExternalId: 63, team2ExternalId: 117, team1Color: '#E30613', team2Color: '#111111' });
+  assert.deepEqual(s.team2, { color: '#111111' });
+});
