@@ -25,7 +25,7 @@ export default function ShirtViewer3D({ shirt, crestSrc, size = 96 }) {
   useEffect(() => {
     let gone = false, stage = null, view = null, built = null;
     (async () => {
-      const svgEl = flatRef.current && flatRef.current.querySelector('svg');
+      const svgEl = flatRef.current && (flatRef.current.querySelector('svg[data-tex]') || flatRef.current.querySelector('svg'));
       const [st, tex] = await Promise.all([getStage(), shirtCanvases(svgEl, crestSrc)]);
       if (gone || !st || !tex || !canvasRef.current) return;
       stage = st;

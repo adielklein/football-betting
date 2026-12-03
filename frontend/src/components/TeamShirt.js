@@ -68,6 +68,100 @@ function Pattern({ kit }) {
   );
 }
 
+// ===== הגזרה הקודמת - רק כטקסטורה לתלת-ממד =====
+const L_SHIRT = 'M15 3 L7 7 L1 15 L7.5 21.5 L11.5 18.5 L11.5 42 L36.5 42 L36.5 18.5 L40.5 21.5 L47 15 L41 7 L33 3 Q24 9 15 3 Z';
+const L_SLEEVE_L = '1,15 7,7 15,3 13.2,4.2 11.5,10 11.5,18.5 7.5,21.5';
+const L_SLEEVE_R = '47,15 41,7 33,3 34.8,4.2 36.5,10 36.5,18.5 40.5,21.5';
+const L_COLLAR = 'M15 3 Q24 9 33 3';
+
+// התבנית עצמה, בתוך גבולות החולצה (נחתכת לצורה ב-clipPath)
+function LegacyPattern({ kit }) {
+  const { p, body, alt } = kit;
+  const rects = [];
+  if (p === 'stripes') {
+    // פס ברוחב 5, כשהפס המרכזי בצבע הבסיס - כמו ברוב החולצות המפוספסות
+    for (let x = -1.5, i = 0; x < 48; x += 5, i++) {
+      if (i % 2 === 1) rects.push(<rect key={x} x={x} y="0" width="5" height="44" fill={alt} />);
+    }
+  } else if (p === 'hoops') {
+    for (let y = 9, i = 0; y < 44; y += 5, i++) {
+      if (i % 2 === 0) rects.push(<rect key={y} x="0" y={y} width="48" height="5" fill={alt} />);
+    }
+  } else if (p === 'halves') {
+    rects.push(<rect key="h" x="24" y="0" width="24" height="44" fill={alt} />);
+  } else if (p === 'sash') {
+    rects.push(<polygon key="s" points="10,7 17,2.5 40,40 33,44.5" fill={alt} />);
+  } else if (p === 'checks') {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 9; c++) {
+        if ((r + c) % 2 === 1) rects.push(<rect key={`${r}-${c}`} x={c * 5.4 + 0.3} y={r * 5.4 + 1} width="5.4" height="5.4" fill={alt} />);
+      }
+    }
+  } else if (p === 'band') {
+    rects.push(<rect key="b" x="0" y="17" width="48" height="6" fill={alt} />);
+  } else if (p === 'centerband') {
+    rects.push(<rect key="w" x="18.5" y="0" width="11" height="44" fill="#FFFFFF" />);
+    rects.push(<rect key="c" x="19.8" y="0" width="8.4" height="44" fill={alt} />);
+  }
+  return (
+    <>
+      <rect x="0" y="0" width="48" height="44" fill={body} />
+      {rects}
+      {kit.sleeves && (
+        <>
+          <polygon points={L_SLEEVE_L} fill={kit.sleeves} />
+          <polygon points={L_SLEEVE_R} fill={kit.sleeves} />
+        </>
+      )}
+    </>
+  );
+}
+
+
+// הטקסטורה של החולצה התלת-ממדית (סיבוב בלחיצה, חלון הנתונים): הגזרה
+// הקודמת, השטוחה, שהמודל התלת-ממדי (three/shirt.js) בנוי לפי המידות שלה.
+// מוסתרת - רק המקור לציור על המודל
+function LegacyShirtSvg({ id, shape }) {
+  const outline = { stroke: 'rgba(0,0,0,0.3)' };
+  return (
+    <svg data-tex="" viewBox="0 0 48 44" width="48" height="44" aria-hidden="true" style={{ display: 'none' }}>
+      <defs>
+        <clipPath id={`${id}L-c`}><path d={L_SHIRT} /></clipPath>
+                {/* אור מלמעלה-שמאל */}
+        <linearGradient id={`${id}L-g`} x1="0" y1="0" x2="0.6" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.30" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.16" />
+        </linearGradient>
+        {/* גוף עגול: הצדדים כהים מהמרכז */}
+        <linearGradient id={`${id}L-s`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0.2" stopColor="#000" stopOpacity="0.20" />
+          <stop offset="0.38" stopColor="#000" stopOpacity="0" />
+          <stop offset="0.62" stopColor="#000" stopOpacity="0" />
+          <stop offset="0.8" stopColor="#000" stopOpacity="0.20" />
+        </linearGradient>
+      </defs>
+      <g clipPath={`url(#${id}L-c)`}>
+        <LegacyPattern kit={shape} />
+        <rect x="11.5" y="0" width="25" height="44" fill={`url(#${id}L-s)`} />
+        {/* שוליים כהים בקצה השרוולים ובתחתית */}
+        <polygon points="1,15 7.5,21.5 9,20.3 2.6,13.6" fill="#000" opacity="0.22" />
+        <polygon points="47,15 40.5,21.5 39,20.3 45.4,13.6" fill="#000" opacity="0.22" />
+        <rect x="11.5" y="40.3" width="25" height="1.7" fill="#000" opacity="0.14" />
+        <path d={L_SHIRT} fill={`url(#${id}L-g)`} />
+        {/* ברק סאטן שעובר על הבד מדי פעם, חתוך לצורת החולצה. ראה .shirt-shine */}
+        {/* ברק: האנימציה של SVG עצמו (animate) ולא CSS - טרנספורם CSS על אלמנט
+            בתוך SVG לא רץ בכל הטלפונים. מוסתר אצל מי שביקש פחות תנועה */}
+              </g>
+      {/* תפרי השרוולים */}
+      <path d="M11.5 10 L11.5 18.5 M36.5 10 L36.5 18.5" style={outline} strokeWidth="0.8" />
+      {shape.collar && <path d={L_COLLAR} fill="none" stroke={shape.collar} strokeWidth="2.6" strokeLinecap="round" />}
+      <path d={L_SHIRT} fill="none" style={outline} strokeWidth="1.1" strokeLinejoin="round" />
+      <path d={L_COLLAR} fill="none" style={outline} strokeWidth="0.9" />
+    </svg>
+  );
+}
+
 let uid = 0;
 
 
@@ -183,10 +277,11 @@ function TeamShirt({ color, kit, size = 44, shine = false, state = null, jumpAt 
           הראשונה צוירה - כך אין הבהוב אם הספרייה עוד נטענת */}
       <span ref={flatRef} style={{ display: 'block', visibility: flipping && glReady ? 'hidden' : 'visible' }}>
         {svg}
+        <LegacyShirtSvg id={id} shape={shape} />
         {crest}
       </span>
       {flipping && !still && (
-        <ShirtSpinGL svgEl={flatRef.current && flatRef.current.querySelector('svg')}
+        <ShirtSpinGL svgEl={flatRef.current && (flatRef.current.querySelector('svg[data-tex]') || flatRef.current.querySelector('svg'))}
           crestSrc={flatRef.current && flatRef.current.querySelector('img') ? flatRef.current.querySelector('img').src : null}
           size={size} onReady={markReady} />
       )}

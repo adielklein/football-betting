@@ -19,6 +19,7 @@ export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
   const clone = svgEl.cloneNode(true);
   const texH = Math.round(texW * VB_H / VB_W);
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.style.display = ''; // הטקסטורה מוסתרת במסך (TeamShirt: LegacyShirtSvg)
   clone.setAttribute('width', String(texW));
   clone.setAttribute('height', String(texH));
   clone.querySelectorAll('.shirt-shine').forEach((n) => n.remove());
