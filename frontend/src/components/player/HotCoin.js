@@ -4,7 +4,8 @@ import { reducedMotion } from '../../services/motion';
 // איסטר אג: נגיעות בסמל הקבוצה שבכותרת מחממות אותו. הוא מאדים, רועד ויוצא
 // ממנו אדים, ובנגיעה השביעית הוא קופץ מהכותרת. אם גולי נראה בכרטיס
 // ההתקדמות (GoliHome) - המטבע עף אליו, גולי תופס ("אאוץ', חם") ומחזיר
-// אותו. אחרת המטבע רק קופץ ונוחת בחזרה. מתקרר לבד אם מפסיקים לגעת.
+// אותו. בטבלה הוא נוחת על השורה שלך, ובשאר המסכים - פינבול או זיקוקים
+// לסירוגין. מתקרר לבד אם מפסיקים לגעת.
 export const COIN_TAPS = 7;
 const COOL_AFTER = 800;
 const COOL_STEP = 0.06;
@@ -14,6 +15,124 @@ export const themeIcon = () => {
   const img = cs.getPropertyValue('--theme-icon-image').trim();
   const emoji = cs.getPropertyValue('--theme-icon').trim().replace(/^["']|["']$/g, '');
   return { img: img && img !== 'none' ? img : '', emoji };
+};
+
+// סדר הטריקים כשאין גולי במסך: פינבול, זיקוקים, פינבול...
+let trick = 0;
+const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+const teamColors = () => {
+  const cs = getComputedStyle(document.documentElement);
+  return ['--theme-primary', '--theme-secondary', '--theme-accent']
+    .map((v) => cs.getPropertyValue(v).trim()).filter(Boolean).concat(['#ffd54a', '#ffffff']);
+};
+
+// רעיון 2 (טבלה): המטבע עף לשורה שלך, השורה קופצת ומבהיקה, והמטבע חוזר
+const landOnRow = (coin, from, size, row, end) => {
+  const r0 = row.getBoundingClientRect();
+  const off = r0.top < 90 || r0.bottom > window.innerHeight - 90;
+  if (off) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => {
+    const r = row.getBoundingClientRect();
+    const a = center(from);
+    // נוחת בצד של השורה שבו אין ניקוד (צד שמאל הוא הניקוד ב-RTL)
+    const dx = r.left + r.width * 0.5 - a.x, dy = r.top + r.height / 2 - a.y;
+    const there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(.55)`;
+    coin.animate([
+      { transform: 'translate(0,0) rotate(0) scale(1)' },
+      { transform: `translate(${dx * 0.5}px, ${Math.min(dy * 0.5, dy - 80)}px) rotate(360deg) scale(.9)`, offset: 0.55 },
+      { transform: there }
+    ], { duration: 750, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+      row.animate([
+        { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(255,200,0,0)' },
+        { transform: 'scale(1.06) translateY(-4px)', boxShadow: '0 0 0 4px var(--theme-accent, #ffd54a), 0 0 26px 6px var(--theme-accent, #ffd54a)', offset: 0.3 },
+        { transform: 'scale(.98)', offset: 0.55 },
+        { transform: 'scale(1.02)', boxShadow: '0 0 0 3px var(--theme-accent, #ffd54a), 0 0 18px 4px var(--theme-accent, #ffd54a)', offset: 0.75 },
+        { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(255,200,0,0)' }
+      ], { duration: 1100, easing: 'ease-out' });
+      sparks(center(r), 14, 70);
+      coin.animate([{ transform: there }, { transform: `translate(${dx}px, ${dy - 26}px) rotate(900deg) scale(.6)` }, { transform: there }],
+        { duration: 500, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+        setTimeout(() => {
+          coin.animate([
+            { transform: there },
+            { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 60}px) rotate(1080deg) scale(.85)`, offset: 0.5 },
+            { transform: 'translate(0,0) rotate(1440deg) scale(1)', filter: 'none' }
+          ], { duration: 800, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => { coin.remove(); end(); };
+        }, 500);
+      };
+    };
+  }, off ? 450 : 0);
+};
+
+// רעיון 4: פינבול - המטבע נזרק, מקפץ בין קצוות המסך ומאט, ואז חוזר לכותרת
+const pinball = (coin, from, size, end) => {
+  const W = window.innerWidth, H = window.innerHeight;
+  const a = center(from);
+  let x = a.x, y = a.y, vx = (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 4), vy = 13;
+  let rot = 0, t = 0, bounces = 0;
+  const r = size / 2;
+  const step = () => {
+    t++;
+    x += vx; y += vy; vy += 0.35; rot += vx * 4;
+    if (x < r) { x = r; vx = -vx * 0.92; bounces++; }
+    if (x > W - r) { x = W - r; vx = -vx * 0.92; bounces++; }
+    if (y > H - r - 70) { y = H - r - 70; vy = -Math.abs(vy) * 0.86; bounces++; sparks({ x, y: y + r }, 6, 30); }
+    if (y < r + 20) { y = r + 20; vy = Math.abs(vy); bounces++; }
+    coin.style.transform = `translate(${x - a.x}px, ${y - a.y}px) rotate(${rot}deg)`;
+    if (bounces < 9 && t < 260) { requestAnimationFrame(step); return; }
+    const last = coin.style.transform;
+    coin.animate([{ transform: last }, { transform: 'translate(0,0) rotate(0) scale(1)', filter: 'none' }],
+      { duration: 700, easing: 'cubic-bezier(.3,1.4,.6,1)', fill: 'forwards' }).onfinish = () => { coin.remove(); end(); };
+  };
+  requestAnimationFrame(step);
+};
+
+// רעיון 5: זיקוקים - המטבע עולה, מתפוצץ לניצוצות בצבעי הקבוצה ונבנה מחדש בכותרת
+const fireworks = (coin, from, size, end) => {
+  const a = center(from);
+  const up = Math.min(window.innerHeight * 0.32, 260);
+  coin.animate([
+    { transform: 'translate(0,0) scale(1) rotate(0)' },
+    { transform: `translate(0, ${up}px) scale(.7) rotate(540deg)` }
+  ], { duration: 650, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).onfinish = () => {
+    coin.style.visibility = 'hidden';
+    const burst = { x: a.x, y: a.y + up };
+    sparks(burst, 34, 150, true);
+    setTimeout(() => sparks({ x: burst.x - 70, y: burst.y + 50 }, 20, 90, true), 280);
+    setTimeout(() => sparks({ x: burst.x + 70, y: burst.y + 30 }, 20, 90, true), 520);
+    setTimeout(() => {
+      coin.style.visibility = 'visible';
+      coin.animate([
+        { transform: 'translate(0,0) scale(0) rotate(-180deg)', opacity: 0 },
+        { transform: 'translate(0,0) scale(1.25) rotate(20deg)', opacity: 1, offset: 0.7 },
+        { transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1, filter: 'none' }
+      ], { duration: 600, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { coin.remove(); end(); };
+    }, 1300);
+  };
+};
+
+// ניצוצות: נקודות צבעוניות שעפות לכל הכיוונים ונופלות. big - עם שובל
+const sparks = (at, n, dist, big = false) => {
+  const colors = teamColors();
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    const s = big ? 5 + Math.random() * 4 : 3 + Math.random() * 3;
+    const c = colors[i % colors.length];
+    Object.assign(d.style, {
+      position: 'fixed', zIndex: 10401, pointerEvents: 'none', left: `${at.x - s / 2}px`, top: `${at.y - s / 2}px`,
+      width: `${s}px`, height: `${s}px`, borderRadius: '50%', background: c,
+      boxShadow: big ? `0 0 6px 2px ${c}` : 'none'
+    });
+    document.body.appendChild(d);
+    const ang = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+    const r = dist * (0.6 + Math.random() * 0.5);
+    const tx = Math.cos(ang) * r, ty = Math.sin(ang) * r;
+    d.animate([
+      { transform: 'translate(0,0) scale(1)', opacity: 1 },
+      { transform: `translate(${tx}px, ${ty}px) scale(.9)`, opacity: 1, offset: 0.6 },
+      { transform: `translate(${tx * 1.1}px, ${ty * 1.1 + (big ? 40 : 18)}px) scale(.3)`, opacity: 0 }
+    ], { duration: big ? 1100 : 650, easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => d.remove();
+  }
 };
 
 export default function HotCoin({ onHeat }) {
@@ -65,13 +184,12 @@ export default function HotCoin({ onHeat }) {
 
     const target = detail.target;
     if (!target) {
-      // אף אחד לא תופס: קופץ ונוחת בחזרה
-      const hop = coin.animate([
-        { transform: 'translateY(0) rotate(0)' },
-        { transform: 'translateY(-46px) rotate(360deg)', offset: 0.5 },
-        { transform: 'translateY(0) rotate(720deg)' }
-      ], { duration: 850, easing: 'ease-in-out' });
-      hop.onfinish = () => { coin.remove(); puff(); done(); };
+      // אין גולי במסך: בטבלה המטבע נוחת על השורה שלך, ובשאר המסכים - לסירוגין
+      // פינבול בין קצוות המסך או זיקוקים בצבעי הקבוצה
+      const me = document.querySelector('[data-me-row]');
+      if (me && me.getClientRects().length) { landOnRow(coin, from, size, me, () => { puff(); done(); }); return; }
+      const fx = (trick++ % 2 === 0) ? pinball : fireworks;
+      fx(coin, from, size, () => { puff(); done(); });
       return;
     }
     // לאן: בין הידיים של גולי (GoliHome נותן נקודה וגודל), אחרת למרכז שלו.

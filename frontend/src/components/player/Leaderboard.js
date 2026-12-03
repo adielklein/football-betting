@@ -320,7 +320,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
     const rowFg = isMe ? 'var(--theme-tile-fg, #fff)' : (isTop3 ? rank.fg : 'var(--text, #333)');
 
     return (
-      <div key={player.name} data-flip-key={player.name} style={{
+      <div key={player.name} data-flip-key={player.name} data-me-row={isMe ? '' : undefined} style={{
         position: 'relative',
         overflow: 'hidden',
         display: 'flex',
