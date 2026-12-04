@@ -14,10 +14,8 @@ const X0 = 24 - A;   // 11.5
 const X1 = 24 + A;   // 36.5
 
 // SVG שעל המסך -> שני קנבסים (פנים עם סמל, גב בלי)
-export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
-  if (!svgEl) return null;
+const rasterize = async (svgEl, texW, texH) => {
   const clone = svgEl.cloneNode(true);
-  const texH = Math.round(texW * VB_H / VB_W);
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.style.display = ''; // הטקסטורה מוסתרת במסך (TeamShirt: LegacyShirtSvg)
   clone.setAttribute('width', String(texW));
@@ -31,17 +29,27 @@ export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
     i.src = url;
   });
   URL.revokeObjectURL(url);
+  return img;
+};
+
+// SVG שעל המסך -> שני קנבסים (פנים עם סמל, גב בלי). אם לידו יש ציור גב
+// משלו (svg[data-tex-back] - צווארון V או פולו נראה אחרת מאחור), הגב ממנו
+export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
+  if (!svgEl) return null;
+  const texH = Math.round(texW * VB_H / VB_W);
+  const backEl = svgEl.parentNode && svgEl.parentNode.querySelector('svg[data-tex-back]');
+  const [img, backImg] = await Promise.all([rasterize(svgEl, texW, texH), backEl ? rasterize(backEl, texW, texH) : null]);
   if (!img) return null;
   const crest = await loadImage(crestSrc);
-  const make = (withCrest) => {
+  const make = (withCrest, src = img) => {
     const c = document.createElement('canvas');
     c.width = texW;
     c.height = texH;
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, texW, texH);
+    ctx.drawImage(src, 0, 0, texW, texH);
     if (withCrest && crest) {
-      const s = texW * 0.22;
-      ctx.drawImage(crest, texW * 0.63 - s / 2, texH * 0.33 - s / 2, s, s);
+      const s = texW * 0.17;
+      ctx.drawImage(crest, texW * 0.635 - s / 2, texH * 0.36 - s / 2, s, s);
     }
     return c;
   };
@@ -58,7 +66,7 @@ export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
       collar = `rgb(${Math.round(d[0] * k)},${Math.round(d[1] * k)},${Math.round(d[2] * k)})`;
     } catch (e) { collar = '#888'; }
   }
-  return { front, back: make(false), collar };
+  return { front, back: make(false, backImg || img), collar };
 };
 
 // חצי גליל אליפטי. θ במרווחים שווים; כל נקודה לוקחת מהטקסטורה את ה-x

@@ -2,54 +2,75 @@ import React from 'react';
 import ShirtSpinGL from './ShirtSpinGL';
 
 // חולצה של קבוצה, והסמל שלה על החזה.
-//   kit   - מבנה החולצה מ-data/kits.js (פסים, חצאים, שרוולים...)
+//   kit   - מבנה החולצה מ-data/kits.js: תבנית (פסים, חצאים...), ולקבוצות
+//           הגדולות גם פרטים - סוג הצווארון (neck), פס שני בצווארון (trim2),
+//           שוליים בשרוול (cuff, cuff2), פנלים בצדדים (side), פס בצד (piping),
+//           כפתורים בצווארון פולו (button, placket)
 //   color - בלי מבנה ידוע: חולצה אחידה בצבע מ-365
 //
 // קו מתאר: כהה במצב בהיר ובהיר במצב כהה (‎--shirt-outline‎ ב-index.css).
-// חולצה לבנה על כרטיס לבן, או שחורה במצב כהה, הייתה נעלמת בלעדיו. ההצללה
-// (gradient) מעל הכל נותנת לה מעט נפח.
-// גזרה מחוטבת ומעוגלת (viewBox 0 0 60 60): שרוולים, גוף שמתרחב מעט
-// ותחתית מעוגלת. הצווארון V, ומעליו רואים את הפנים הכהים של הגב
-const SHIRT = 'M20 6 C17 6 13 7 9.5 9.5 L2.5 18 C2 18.8 2.2 19.6 3 20.2 L9.5 25 C10.2 25.4 11 25.2 11.4 24.6 L13 22.5 L12.6 50 C12.6 51.5 13.5 52.6 15 52.8 C25 54 35 54 45 52.8 C46.5 52.6 47.4 51.5 47.4 50 L47 22.5 L48.6 24.6 C49 25.2 49.8 25.4 50.5 25 L57 20.2 C57.8 19.6 58 18.8 57.5 18 L50.5 9.5 C47 7 43 6 40 6 C37 9 34 10.5 30 10.5 C26 10.5 23 9 20 6 Z';
-const SLEEVE_L = 'M20 6 C17 6 13 7 9.5 9.5 L2.5 18 L3 20.2 L9.5 25 L11.4 24.6 L13 22.5 L14.5 14 C16 10 18 7.5 20 6Z';
-const SLEEVE_R = 'M40 6 C43 6 47 7 50.5 9.5 L57.5 18 L57 20.2 L50.5 25 L48.6 24.6 L47 22.5 L45.5 14 C44 10 42 7.5 40 6Z';
-const CUFF_L = 'M3 20.2 L9.5 25 L11.4 24.6 L5 18.6Z';
-const CUFF_R = 'M57 20.2 L50.5 25 L48.6 24.6 L55 18.6Z';
-const NECK_BACK = 'M20 6 C23 9 26 10.5 30 10.5 C34 10.5 37 9 40 6 C37 13 33 16 30 17 C27 16 23 13 20 6Z';
-const COLLAR = 'M20 6 C23 12 27 15.5 30 16.5 C33 15.5 37 12 40 6';
+// הגזרה ב-viewBox של 100: שרוולים, גוף שמתרחב מעט ותחתית מעוגלת. הצווארון
+// הוא טבעת סביב הצוואר - החלק האחורי עולה מאחורה, ובפנים רואים את גב
+// החולצה בצל. פרטים דקים (מרקם, תפרים, צלעות בצווארון) רק בגודל 24 ומעלה
+const BODY = 'M33 10 C28 10 21 12 15 16 L4 30 C3.3 31.2 3.6 32.4 4.8 33.2 L15 40.5 C16.2 41.2 17.4 40.9 18 40 L21 36.5 L20.5 84 C20.5 86.5 22 88.3 24.5 88.6 C41.5 90.6 58.5 90.6 75.5 88.6 C78 88.3 79.5 86.5 79.5 84 L79 36.5 L82 40 C82.6 40.9 83.8 41.2 85 40.5 L95.2 33.2 C96.4 32.4 96.7 31.2 96 30 L85 16 C79 12 72 10 67 10 C62 14.5 56.5 16.5 50 16.5 C43.5 16.5 38 14.5 33 10 Z';
+const SLEEVE_L = 'M33 10 C28 10 21 12 15 16 L4 30 L4.8 33.2 L15 40.5 L18 40 L21 36.5 L23.5 22 C26 16 29.5 12 33 10Z';
+const SLEEVE_R = 'M67 10 C72 10 79 12 85 16 L96 30 L95.2 33.2 L85 40.5 L82 40 L79 36.5 L76.5 22 C74 16 70.5 12 67 10Z';
+const CUFF_L = 'M4.8 33.2 L15 40.5 L18 40 L21 36.5 L19.6 35 L16.7 38.1 L7 31.2Z';
+const CUFF_R = 'M95.2 33.2 L85 40.5 L82 40 L79 36.5 L80.4 35 L83.3 38.1 L93 31.2Z';
+const BACK_TOP = 'M33.5 9.4 C38.5 6.6 44 6 50 6 C56 6 61.5 6.6 66.5 9.4';
+const NECKS = {
+  crew: {
+    hole: 'M37.2 10.6 C41 14.6 45 16.4 50 16.4 C55 16.4 59 14.6 62.8 10.6 C59 8.9 55 8.3 50 8.3 C45 8.3 41 8.9 37.2 10.6Z',
+    ring: 'M32.6 9.8 C37.5 15.6 43.5 19.4 50 19.4 C56.5 19.4 62.5 15.6 67.4 9.8 C62 6.4 56 5.6 50 5.6 C44 5.6 38 6.4 32.6 9.8Z',
+    line: 'M34.9 10.4 C39.3 15.3 44.5 17.9 50 17.9 C55.5 17.9 60.7 15.3 65.1 10.4'
+  },
+  v: {
+    hole: 'M37.4 10.8 C41 15 45.5 20.5 50 25 C54.5 20.5 59 15 62.6 10.8 C59 9 55 8.4 50 8.4 C45 8.4 41 9 37.4 10.8Z',
+    ring: 'M32.4 9.8 C37.5 16.5 44 24 50 30.2 C56 24 62.5 16.5 67.6 9.8 C62 6.4 56 5.6 50 5.6 C44 5.6 38 6.4 32.4 9.8Z',
+    line: 'M34.8 10.4 C39.4 16.4 44.7 22.6 50 27.8 C55.3 22.6 60.6 16.4 65.2 10.4'
+  },
+  polo: {
+    hole: 'M38.5 10.4 C42 13.6 46 15.4 50 15.4 C54 15.4 58 13.6 61.5 10.4 C58 8.8 54 8.3 50 8.3 C46 8.3 42 8.8 38.5 10.4Z',
+    ring: 'M35 9.6 C39 13.6 44.5 17 50 17 C55.5 17 61 13.6 65 9.6 C61 6.6 55.5 5.8 50 5.8 C44.5 5.8 39 6.6 35 9.6Z'
+  }
+};
+const POLO_L = 'M33.4 9.4 C37.5 13.5 42.5 16.3 49.6 17.2 L44.2 25.6 C43.8 26.2 43 26.3 42.4 25.9 L29.8 15.6 C29.3 15.2 29.3 14.5 29.8 14Z';
+const POLO_R = 'M66.6 9.4 C62.5 13.5 57.5 16.3 50.4 17.2 L55.8 25.6 C56.2 26.2 57 26.3 57.6 25.9 L70.2 15.6 C70.7 15.2 70.7 14.5 70.2 14Z';
 
 // התבנית עצמה, בתוך גבולות החולצה (נחתכת לצורה ב-clipPath)
 function Pattern({ kit }) {
   const { p, body, alt } = kit;
   const rects = [];
   if (p === 'stripes') {
-    // פס ברוחב 5.5, כשהפס המרכזי בצבע הבסיס - כמו ברוב החולצות המפוספסות
-    for (let x = -5.75, i = 0; x < 60; x += 5.5, i++) {
-      if (i % 2 === 1) rects.push(<rect key={x} x={x} y="0" width="5.5" height="60" fill={alt} />);
+    // פס ברוחב 9, כשהפס המרכזי בצבע הבסיס - כמו ברוב החולצות המפוספסות
+    const w = kit.sw || 9;
+    for (let x = 50 - w / 2 - w * 6, i = 0; x < 100; x += w, i++) {
+      if (i % 2 === 1) rects.push(<rect key={x} x={x} y="0" width={w} height="100" fill={alt} />);
     }
   } else if (p === 'hoops') {
-    for (let y = 12, i = 0; y < 60; y += 5.5, i++) {
-      if (i % 2 === 0) rects.push(<rect key={y} x="0" y={y} width="60" height="5.5" fill={alt} />);
+    for (let y = 20, i = 0; y < 100; y += 9, i++) {
+      if (i % 2 === 0) rects.push(<rect key={y} x="0" y={y} width="100" height="9" fill={alt} />);
     }
   } else if (p === 'halves') {
-    rects.push(<rect key="h" x="30" y="0" width="30" height="60" fill={alt} />);
+    rects.push(<rect key="h" x="50" y="0" width="50" height="100" fill={alt} />);
   } else if (p === 'sash') {
-    rects.push(<polygon key="s" points="12,8 20,3 50,52 42,57" fill={alt} />);
+    rects.push(<polygon key="s" points="20,14 33,6 83,86 70,94" fill={alt} />);
   } else if (p === 'checks') {
     for (let r = 0; r < 9; r++) {
       for (let c = 0; c < 10; c++) {
-        if ((r + c) % 2 === 1) rects.push(<rect key={`${r}-${c}`} x={c * 6.6 - 3} y={r * 6.6 + 2} width="6.6" height="6.6" fill={alt} />);
+        if ((r + c) % 2 === 1) rects.push(<rect key={`${r}-${c}`} x={c * 11 - 5} y={r * 11 + 4} width="11" height="11" fill={alt} />);
       }
     }
   } else if (p === 'band') {
-    rects.push(<rect key="b" x="0" y="24" width="60" height="7" fill={alt} />);
+    rects.push(<rect key="b" x="0" y="40" width="100" height="12" fill={alt} />);
   } else if (p === 'centerband') {
-    rects.push(<rect key="w" x="23" y="0" width="14" height="60" fill="#FFFFFF" />);
-    rects.push(<rect key="c" x="24.6" y="0" width="10.8" height="60" fill={alt} />);
+    rects.push(<rect key="w" x="38" y="0" width="24" height="100" fill="#FFFFFF" />);
+    rects.push(<rect key="c" x="41" y="0" width="18" height="100" fill={alt} />);
   }
+  const cuff = kit.cuff || kit.collar;
   return (
     <>
-      <rect x="0" y="0" width="60" height="60" fill={body} />
+      <rect x="0" y="0" width="100" height="100" fill={body} />
       {rects}
       {kit.sleeves && (
         <>
@@ -57,31 +78,72 @@ function Pattern({ kit }) {
           <path d={SLEEVE_R} fill={kit.sleeves} />
         </>
       )}
-      {/* שוליים בקצה השרוולים - בצבע הצווארון */}
-      {kit.collar && (
+      {kit.side && (
         <>
-          <path d={CUFF_L} fill={kit.collar} opacity="0.9" />
-          <path d={CUFF_R} fill={kit.collar} opacity="0.9" />
+          <path d="M21 36.5 L20.5 84 C20.5 86.5 22 88.3 24.5 88.6 L27 88.9 L26.5 38Z" fill={kit.side} />
+          <path d="M79 36.5 L79.5 84 C79.5 86.5 78 88.3 75.5 88.6 L73 88.9 L73.5 38Z" fill={kit.side} />
         </>
       )}
+      {kit.piping && <path d="M21.6 37 L21.2 86 M78.4 37 L78.8 86" stroke={kit.piping} strokeWidth="1.2" />}
+      {/* שוליים בקצה השרוולים - בצבע הצווארון אם אין צבע משלהם */}
+      {cuff && (
+        <>
+          <path d={CUFF_L} fill={cuff} />
+          <path d={CUFF_R} fill={cuff} />
+        </>
+      )}
+      {kit.cuff2 && <path d="M6.2 32.3 L16.2 39.3 M93.8 32.3 L83.8 39.3" stroke={kit.cuff2} strokeWidth="1" />}
     </>
   );
 }
 
-// ===== הגזרה הקודמת - רק כטקסטורה לתלת-ממד =====
+// הצווארון: טבעת (עגול / V) או פולו עם כנפיים וכפתורים
+function Collar({ kit, fine }) {
+  const neck = NECKS[kit.neck] ? kit.neck : 'crew';
+  const n = NECKS[neck];
+  const trim = kit.collar || 'rgba(0,0,0,0.25)';
+  const edge = { stroke: '#000', strokeOpacity: 0.3, strokeWidth: 0.6 };
+  if (neck === 'polo') {
+    return (
+      <>
+        <path d="M46.2 16.6 L46.2 31.5 Q50 32.6 53.8 31.5 L53.8 16.6Z" fill={kit.placket || kit.body} {...edge} />
+        <circle cx="50" cy="21.5" r="1.2" fill={kit.button || '#fff'} />
+        <circle cx="50" cy="27" r="1.2" fill={kit.button || '#fff'} />
+        <path d={`${n.ring} ${n.hole}`} fill={trim} fillRule="evenodd" {...edge} />
+        <path d={POLO_L} fill={trim} {...edge} />
+        <path d={POLO_R} fill={trim} {...edge} />
+        {kit.trim2 && <path d="M31.4 15.2 L43.3 24.8 M68.6 15.2 L56.7 24.8" stroke={kit.trim2} strokeWidth="0.8" />}
+      </>
+    );
+  }
+  return (
+    <>
+      <path d={`${n.ring} ${n.hole}`} fill={trim} fillRule="evenodd" />
+      {kit.trim2 && <path d={n.line} fill="none" stroke={kit.trim2} strokeWidth="1.1" strokeLinejoin="round" />}
+      {fine && !kit.trim2 && <path d={n.line} fill="none" stroke="#000" strokeOpacity="0.18" strokeWidth="0.4" strokeDasharray="0.5 0.9" />}
+      <path d={`${n.ring} ${n.hole}`} fill="none" fillRule="evenodd" {...edge} />
+      <path d={BACK_TOP} fill="none" stroke="#000" strokeOpacity="0.18" strokeWidth="1.2" />
+    </>
+  );
+}
+
+// ===== הטקסטורה לתלת-ממד =====
+// המודל התלת-ממדי (three/shirt.js) בנוי לפי גזרה שטוחה ישנה ב-48x44.
+// מציירים בה את אותם פרטים (שוליים בשרוול, פנלים, צווארון V / פולו על החזה)
+// - פנים וגב בנפרד, כי הצווארון שונה מאחור. המודל עצמו מוסיף את טבעת
+// הצווארון והשוליים כצינורות, בצבע הקו בעובי 2.6
 const L_SHIRT = 'M15 3 L7 7 L1 15 L7.5 21.5 L11.5 18.5 L11.5 42 L36.5 42 L36.5 18.5 L40.5 21.5 L47 15 L41 7 L33 3 Q24 9 15 3 Z';
 const L_SLEEVE_L = '1,15 7,7 15,3 13.2,4.2 11.5,10 11.5,18.5 7.5,21.5';
 const L_SLEEVE_R = '47,15 41,7 33,3 34.8,4.2 36.5,10 36.5,18.5 40.5,21.5';
 const L_COLLAR = 'M15 3 Q24 9 33 3';
 
-// התבנית עצמה, בתוך גבולות החולצה (נחתכת לצורה ב-clipPath)
-function LegacyPattern({ kit }) {
+function LegacyPattern({ kit, back }) {
   const { p, body, alt } = kit;
   const rects = [];
   if (p === 'stripes') {
-    // פס ברוחב 5, כשהפס המרכזי בצבע הבסיס - כמו ברוב החולצות המפוספסות
-    for (let x = -1.5, i = 0; x < 48; x += 5, i++) {
-      if (i % 2 === 1) rects.push(<rect key={x} x={x} y="0" width="5" height="44" fill={alt} />);
+    const w = (kit.sw || 9) * 0.48;
+    for (let x = 24 - w / 2 - w * 6, i = 0; x < 48; x += w, i++) {
+      if (i % 2 === 1) rects.push(<rect key={x} x={x} y="0" width={w} height="44" fill={alt} />);
     }
   } else if (p === 'hoops') {
     for (let y = 9, i = 0; y < 44; y += 5, i++) {
@@ -103,6 +165,8 @@ function LegacyPattern({ kit }) {
     rects.push(<rect key="w" x="18.5" y="0" width="11" height="44" fill="#FFFFFF" />);
     rects.push(<rect key="c" x="19.8" y="0" width="8.4" height="44" fill={alt} />);
   }
+  const cuff = kit.cuff || kit.collar;
+  const neck = kit.neck;
   return (
     <>
       <rect x="0" y="0" width="48" height="44" fill={body} />
@@ -113,51 +177,64 @@ function LegacyPattern({ kit }) {
           <polygon points={L_SLEEVE_R} fill={kit.sleeves} />
         </>
       )}
+      {kit.side && (
+        <>
+          <rect x="11.5" y="17" width="1.8" height="26" fill={kit.side} />
+          <rect x="34.7" y="17" width="1.8" height="26" fill={kit.side} />
+        </>
+      )}
+      {kit.piping && <path d="M12.3 18 V42 M35.7 18 V42" stroke={kit.piping} strokeWidth="0.7" />}
+      {cuff && <path d="M1.6 15.6 L7.9 21.9 M46.4 15.6 L40.1 21.9" stroke={cuff} strokeWidth="2.6" />}
+      {kit.cuff2 && <path d="M2.6 14.8 L8.6 20.8 M45.4 14.8 L39.4 20.8" stroke={kit.cuff2} strokeWidth="0.55" />}
+      {!back && neck === 'v' && (
+        <>
+          <path d="M17.4 3.6 L24 11 L30.6 3.6 Q24 7 17.4 3.6Z" fill="#000" opacity="0.45" />
+          <path d="M16.2 3.8 L24 13.2 L31.8 3.8" fill="none" stroke={kit.collar || body} strokeWidth="2.3" strokeLinejoin="round" />
+          {kit.trim2 && <path d="M17.6 4.6 L24 12 L30.4 4.6" fill="none" stroke={kit.trim2} strokeWidth="0.55" />}
+        </>
+      )}
+      {!back && neck === 'polo' && (
+        <>
+          <rect x="22.3" y="6" width="3.4" height="8.4" fill={kit.placket || body} />
+          <circle cx="24" cy="8.8" r="0.55" fill={kit.button || '#fff'} />
+          <circle cx="24" cy="11.8" r="0.55" fill={kit.button || '#fff'} />
+          <path d="M15.2 3.3 Q19 6.5 23.6 7.2 L21 11.4 L13.6 5.6Z" fill={kit.collar || body} />
+          <path d="M32.8 3.3 Q29 6.5 24.4 7.2 L27 11.4 L34.4 5.6Z" fill={kit.collar || body} />
+          {kit.trim2 && <path d="M14.6 5.8 L21 10.6 M33.4 5.8 L27 10.6" stroke={kit.trim2} strokeWidth="0.4" />}
+        </>
+      )}
+      {(back || !neck || neck === 'crew') && kit.trim2 && <path d="M16 4.4 Q24 10.4 32 4.4" fill="none" stroke={kit.trim2} strokeWidth="0.6" />}
     </>
   );
 }
 
-
-// הטקסטורה של החולצה התלת-ממדית (סיבוב בלחיצה, חלון הנתונים): הגזרה
-// הקודמת, השטוחה, שהמודל התלת-ממדי (three/shirt.js) בנוי לפי המידות שלה.
-// מוסתרת - רק המקור לציור על המודל
-function LegacyShirtSvg({ id, shape }) {
+// מוסתרת - רק המקור לציור על המודל. data-tex: פנים, data-tex-back: גב
+function LegacyShirtSvg({ id, shape, back = false }) {
   const outline = { stroke: 'rgba(0,0,0,0.3)' };
+  const k = `${id}L${back ? 'b' : ''}`;
+  const attr = back ? { 'data-tex-back': '' } : { 'data-tex': '' };
   return (
-    <svg data-tex="" viewBox="0 0 48 44" width="48" height="44" aria-hidden="true" style={{ display: 'none' }}>
+    <svg {...attr} viewBox="0 0 48 44" width="48" height="44" aria-hidden="true" style={{ display: 'none' }}>
       <defs>
-        <clipPath id={`${id}L-c`}><path d={L_SHIRT} /></clipPath>
-                {/* אור מלמעלה-שמאל */}
-        <linearGradient id={`${id}L-g`} x1="0" y1="0" x2="0.6" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.30" />
+        <clipPath id={`${k}-c`}><path d={L_SHIRT} /></clipPath>
+        <linearGradient id={`${k}-g`} x1="0" y1="0" x2="0.6" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.22" />
           <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.16" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.12" />
         </linearGradient>
-        {/* גוף עגול: הצדדים כהים מהמרכז */}
-        <linearGradient id={`${id}L-s`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0.2" stopColor="#000" stopOpacity="0.20" />
-          <stop offset="0.38" stopColor="#000" stopOpacity="0" />
-          <stop offset="0.62" stopColor="#000" stopOpacity="0" />
-          <stop offset="0.8" stopColor="#000" stopOpacity="0.20" />
-        </linearGradient>
+        <pattern id={`${k}-m`} width="0.8" height="0.8" patternUnits="userSpaceOnUse">
+          <circle cx="0.4" cy="0.4" r="0.18" fill="#000" opacity="0.1" />
+        </pattern>
       </defs>
-      <g clipPath={`url(#${id}L-c)`}>
-        <LegacyPattern kit={shape} />
-        <rect x="11.5" y="0" width="25" height="44" fill={`url(#${id}L-s)`} />
-        {/* שוליים כהים בקצה השרוולים ובתחתית */}
-        <polygon points="1,15 7.5,21.5 9,20.3 2.6,13.6" fill="#000" opacity="0.22" />
-        <polygon points="47,15 40.5,21.5 39,20.3 45.4,13.6" fill="#000" opacity="0.22" />
-        <rect x="11.5" y="40.3" width="25" height="1.7" fill="#000" opacity="0.14" />
-        <path d={L_SHIRT} fill={`url(#${id}L-g)`} />
-        {/* ברק סאטן שעובר על הבד מדי פעם, חתוך לצורת החולצה. ראה .shirt-shine */}
-        {/* ברק: האנימציה של SVG עצמו (animate) ולא CSS - טרנספורם CSS על אלמנט
-            בתוך SVG לא רץ בכל הטלפונים. מוסתר אצל מי שביקש פחות תנועה */}
-              </g>
-      {/* תפרי השרוולים */}
-      <path d="M11.5 10 L11.5 18.5 M36.5 10 L36.5 18.5" style={outline} strokeWidth="0.8" />
+      <g clipPath={`url(#${k}-c)`}>
+        <LegacyPattern kit={shape} back={back} />
+        <path d="M11.5 40.6 H36.5" stroke="#000" strokeOpacity="0.3" strokeWidth="0.35" strokeDasharray="0.8 0.6" />
+        <rect width="48" height="44" fill={`url(#${k}-m)`} />
+        <path d={L_SHIRT} fill={`url(#${k}-g)`} />
+      </g>
+      <path d="M11.5 10 L11.5 18.5 M36.5 10 L36.5 18.5" style={outline} strokeWidth="0.6" />
       {shape.collar && <path d={L_COLLAR} fill="none" stroke={shape.collar} strokeWidth="2.6" strokeLinecap="round" />}
       <path d={L_SHIRT} fill="none" style={outline} strokeWidth="1.1" strokeLinejoin="round" />
-      <path d={L_COLLAR} fill="none" style={outline} strokeWidth="0.9" />
     </svg>
   );
 }
@@ -207,10 +284,12 @@ function TeamShirt({ color, kit, size = 44, shine = false, state = null, jumpAt 
   }, [flipAt]);
   // לא מפתח חדש בלחיצה: החלפת מפתח בונה את החולצה מחדש, וזה מה שהבהב
   const motion = recent(jumpAt) ? 'shirt-jump' : '';
+  const fine = size >= 24;
+  const neck = NECKS[shape.neck] ? shape.neck : 'crew';
   const svg = (
-    <svg viewBox="0 3 60 56" width={size} height={h} aria-hidden="true" style={{ display: 'block', overflow: 'visible' }}>
+    <svg viewBox="0 4 100 92" width={size} height={h} aria-hidden="true" style={{ display: 'block', overflow: 'visible' }}>
       <defs>
-        <clipPath id={`${id}-c`}><path d={SHIRT} /></clipPath>
+        <clipPath id={`${id}-c`}><path d={BODY} /></clipPath>
         {shine && (
           <linearGradient id="shirt-shine-g" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0" stopColor="#fff" stopOpacity="0" />
@@ -218,42 +297,56 @@ function TeamShirt({ color, kit, size = 44, shine = false, state = null, jumpAt 
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </linearGradient>
         )}
-        {/* אור רך מלמעלה-שמאל, וצדדים כהים - נפח */}
-        <radialGradient id={`${id}-g`} cx="0.38" cy="0.25" r="0.85">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.32" />
-          <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.28" />
+        {/* גוף עגול: הצדדים כהים מהמרכז; אור רך מלמעלה-שמאל; תחתית מעט כהה */}
+        <linearGradient id={`${id}-s`} x1="0" x2="1">
+          <stop offset="0.18" stopColor="#000" stopOpacity="0.26" />
+          <stop offset="0.36" stopColor="#000" stopOpacity="0" />
+          <stop offset="0.64" stopColor="#000" stopOpacity="0" />
+          <stop offset="0.82" stopColor="#000" stopOpacity="0.26" />
+        </linearGradient>
+        <radialGradient id={`${id}-g`} cx="0.38" cy="0.22" r="0.7">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.33" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
-        {/* מרקם אריג דק (נראה רק מקרוב) */}
-        <pattern id={`${id}-t`} width="2" height="2" patternUnits="userSpaceOnUse">
-          <rect width="1" height="1" fill="#000" opacity="0.06" />
-          <rect x="1" y="1" width="1" height="1" fill="#fff" opacity="0.06" />
-        </pattern>
+        <linearGradient id={`${id}-v`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0.6" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.18" />
+        </linearGradient>
+        {/* מרקם בד רשת (נראה רק מקרוב) */}
+        {fine && (
+          <pattern id={`${id}-t`} width="1.6" height="1.6" patternUnits="userSpaceOnUse">
+            <circle cx="0.8" cy="0.8" r="0.38" fill="#000" opacity="0.09" />
+          </pattern>
+        )}
       </defs>
       {/* צל קטן מתחת - החולצה מונחת, לא מודבקת */}
-      {size >= 24 && <ellipse cx="30" cy="56.2" rx="16" ry="1.6" fill="#000" opacity="0.14" />}
+      {fine && <ellipse cx="50" cy="92.5" rx="27" ry="2.4" fill="#000" opacity="0.13" />}
       <g clipPath={`url(#${id}-c)`}>
         <Pattern kit={shape} />
-        {size >= 24 && <rect width="60" height="60" fill={`url(#${id}-t)`} />}
-        {/* קפלים עדינים בבד, ותפרי השרוולים */}
-        <path d="M22 30 C26 34 25 42 21 50" stroke="#000" strokeOpacity="0.12" strokeWidth="2.2" fill="none" />
-        <path d="M40 28 C36 33 37 41 41 48" stroke="#000" strokeOpacity="0.10" strokeWidth="2" fill="none" />
-        <path d="M13 22.5 L14.5 14 M47 22.5 L45.5 14" stroke="#000" strokeOpacity="0.18" strokeWidth="0.8" />
-        <rect width="60" height="60" fill={`url(#${id}-g)`} />
+        {fine && <rect width="100" height="100" fill={`url(#${id}-t)`} />}
+        {/* תפרי השרוולים, תפר בשוליים וקפלים עדינים בבד */}
+        <path d="M23.5 22 L21 36.5 M76.5 22 L79 36.5" stroke="#000" strokeOpacity="0.22" strokeWidth="1" />
+        {fine && <path d="M24 85.6 C41.5 87.6 58.5 87.6 76 85.6" fill="none" stroke="#000" strokeOpacity="0.25" strokeWidth="0.7" strokeDasharray="1.6 1.2" />}
+        <path d="M34 48 C39 56 38 70 33 84" stroke="#000" strokeOpacity="0.10" strokeWidth="3.4" fill="none" />
+        <path d="M66 45 C61 54 62 68 67 80" stroke="#000" strokeOpacity="0.08" strokeWidth="3" fill="none" />
+        <rect x="20" width="60" height="100" fill={`url(#${id}-s)`} />
+        <rect width="100" height="100" fill={`url(#${id}-v)`} />
+        <rect width="100" height="100" fill={`url(#${id}-g)`} />
         {/* ברק: האנימציה של SVG עצמו (animate) ולא CSS - טרנספורם CSS על אלמנט
             בתוך SVG לא רץ בכל הטלפונים. מוסתר אצל מי שביקש פחות תנועה */}
         {shine && (
           <g className="shirt-shine" transform="skewX(-20)">
-            <rect x="-50" y="-8" width="20" height="76" fill="url(#shirt-shine-g)">
-              <animate attributeName="x" values="-50;-50;95" keyTimes="0;0.6;1" dur="6s" begin={shineDelay} repeatCount="indefinite" />
+            <rect x="-80" y="-10" width="34" height="120" fill="url(#shirt-shine-g)">
+              <animate attributeName="x" values="-80;-80;160" keyTimes="0;0.6;1" dur="6s" begin={shineDelay} repeatCount="indefinite" />
             </rect>
           </g>
         )}
       </g>
-      {/* הפנים של הגב בצווארון, והצווארון עצמו */}
-      <path d={NECK_BACK} fill="#000" opacity="0.35" />
-      {shape.collar && <path d={COLLAR} fill="none" stroke={shape.collar} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />}
-      <path d={SHIRT} fill="none" style={outline} strokeWidth="0.9" strokeLinejoin="round" />
+      <path d={BODY} fill="none" style={outline} strokeWidth="1.5" strokeLinejoin="round" />
+      {/* פנים הגב בצווארון: צבע הבד בצל */}
+      <path d={NECKS[neck].hole} fill={shape.body} />
+      <path d={NECKS[neck].hole} fill="#000" opacity="0.42" />
+      <Collar kit={shape} fine={fine} />
     </svg>
   );
   const crest = children && (
@@ -261,8 +354,8 @@ function TeamShirt({ color, kit, size = 44, shine = false, state = null, jumpAt 
         // אמיתית - כדי שהתבנית תישאר גלויה. צל דק מפריד אותו מהבד
         <span style={{
           // גובה החזה, בערך מול קצה השרוול - שם יושב סמל בחולצה אמיתית
-          position: 'absolute', left: '63%', top: '37%', transform: 'translate(-50%, -50%)',
-          width: size * 0.22, height: size * 0.22,
+          position: 'absolute', left: '65%', top: '35%', transform: 'translate(-50%, -50%)',
+          width: size * 0.2, height: size * 0.2,
           display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0,
           filter: 'drop-shadow(0 0 0.5px rgba(255,255,255,0.8)) drop-shadow(0 0.5px 0.8px rgba(0,0,0,0.35))'
         }}>
@@ -278,6 +371,7 @@ function TeamShirt({ color, kit, size = 44, shine = false, state = null, jumpAt 
       <span ref={flatRef} style={{ display: 'block', visibility: flipping && glReady ? 'hidden' : 'visible' }}>
         {svg}
         <LegacyShirtSvg id={id} shape={shape} />
+        <LegacyShirtSvg id={id} shape={shape} back />
         {crest}
       </span>
       {flipping && !still && (
