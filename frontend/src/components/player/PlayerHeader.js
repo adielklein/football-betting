@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { API_URL, IS_STAGING } from '../../config';
 import { applyTheme } from '../../themes';
 import { createPortal } from 'react-dom';
@@ -108,6 +108,28 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
     return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); window.removeEventListener(SCORES_UPDATED, load); };
   }, [user?.id, user?._id, selectedWeek?._id]);
 
+  // כשחוזרים לאפליקציה (מהרקע, מטאב אחר, אחרי שהטלפון ננעל) - מכריחים
+  // ציור מחדש של התוכן בכותרת. בכרום באנדרואיד השכבה הזו לפעמים חזרה ריקה
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    const repaint = () => {
+      const el = bodyRef.current;
+      if (!el || document.visibilityState === 'hidden') return;
+      el.style.outline = '1px solid transparent';
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (bodyRef.current) bodyRef.current.style.outline = ''; }));
+    };
+    document.addEventListener('visibilitychange', repaint);
+    window.addEventListener('pageshow', repaint);
+    window.addEventListener('focus', repaint);
+    const t = setInterval(repaint, 5000);
+    return () => {
+      document.removeEventListener('visibilitychange', repaint);
+      window.removeEventListener('pageshow', repaint);
+      window.removeEventListener('focus', repaint);
+      clearInterval(t);
+    };
+  }, []);
+
   return (
     <div className={`header header--crest header--b${IS_STAGING ? ' header--staging' : ''}`} style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
       {/* סמל הקבוצה של ערכת הנושא כמטבע תלת-ממדי שמסתובב. כמה שכבות של
@@ -115,7 +137,7 @@ function PlayerHeader({ user, selectedWeek, onLogout, onOpenSettings, settingsOp
           שכבה מסתובבת לבד ולא בתוך הקשר תלת-ממדי משותף */}
       <HeaderCrest heat={coin.heat} away={coin.away} />
       <HotCoin onHeat={(heat, away) => setCoin({ heat, away })} />
-      <div className="container header-b">
+      <div ref={bodyRef} className="container header-b">
         <div className="header-b__top">
           <h1 className="header-b__hello">שלום {user.name}!</h1>
           <HeaderMenu user={user} onOpenSettings={onOpenSettings} settingsOpen={settingsOpen} onLogout={onLogout} />

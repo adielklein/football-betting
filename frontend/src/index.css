@@ -1388,7 +1388,10 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
 .header--b { padding-bottom: 0.85rem; min-height: 0; }
 .header--b.header--staging { padding-top: calc(max(0.75rem, env(safe-area-inset-top, 0px)) + 18px) !important; }
 .header--b .header-crest { top: auto; bottom: 10px; height: 64px; -webkit-transform: translateX(-50%); transform: translateX(-50%); opacity: 0.42; }
-.header-b { position: relative; z-index: 2; }
+/* שכבה משלה ויציבה: המטבע שמאחור מסתובב בתלת-ממד (ו-WebGL), ובכרום
+   באנדרואיד התוכן שמעליו (שלום, תפריט, ליגה, מקום) נעלם לפעמים - בעיקר
+   כשחוזרים לאפליקציה מהרקע. ראה גם repaint ב-PlayerHeader */
+.header-b { position: relative; z-index: 2; -webkit-transform: translateZ(0); transform: translateZ(0); }
 .header-b__top { display: flex; align-items: center; gap: 0.5rem; }
 .header-b .header-b__hello { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.3px; font-size: var(--fs-xl, 1.45rem); }
 .header-b__row { display: flex; justify-content: space-between; align-items: flex-end; gap: 0.5rem; margin-top: 0.45rem; min-height: 60px; }
