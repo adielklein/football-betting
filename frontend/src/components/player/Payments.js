@@ -4,7 +4,7 @@ import { toast } from '../../services/toast';
 import { Sheet, primaryBtn, inputStyle } from './LeagueSheets';
 
 // 💳 תשלום חודשי לליגה - בביט, בלי חיבור לשום מערכת כספים (routes/payments.js).
-//   PayStrip      - פס דק בראש מסך ההימורים, רק למי שעוד לא שולם לו החודש.
+//   PayStrip      - פס דק בראש מסך ההימורים, רק למי שעוד לא סימן ששילם החודש.
 //                   לחיצה פותחת חלון: "לתשלום בביט" (הקישור של הליגה) ו"שילמתי"
 //   PaymentsPanel - למנהל הליגה: הקישור, ורשימת החברים לחודש עם אישור בלחיצה.
 // מי שילם רואה רק מנהל הליגה.
@@ -32,7 +32,8 @@ export function PayStrip({ leagueId }) {
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
     return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); clearInterval(t); };
   }, [leagueId]);
-  if (!info || !info.link || info.status === 'paid') return null;
+  // אחרי "שילמתי" הפס יורד מיד (גם לפני שמנהל הליגה אישר)
+  if (!info || !info.link || info.status !== 'none') return null;
   const pending = info.status === 'pending';
   const month = monthName(info.month);
   const paid = async () => {
