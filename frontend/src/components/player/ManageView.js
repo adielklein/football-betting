@@ -11,6 +11,7 @@ import StoryViewer from './StoryViewer';
 import LeagueMultiPicker from './LeagueMultiPicker';
 import { groupLeagues } from '../../utils/leagueGroups';
 import { resizeImage } from '../../services/imageResize';
+import { PaymentsPanel } from './Payments';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
 // שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
@@ -636,7 +637,7 @@ export default function ManageView({ league, onLeagueChanged }) {
     try { return !!league && !localStorage.getItem(introKey); } catch (e) { return false; }
   });
   const closeIntro = () => { try { localStorage.setItem(introKey, '1'); } catch (e) { /* כלום */ } setIntro(false); };
-  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['league', '🏟️ ליגה']], []);
+  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
   if (!league) return null;
   return (
     <div>
@@ -649,7 +650,7 @@ export default function ManageView({ league, onLeagueChanged }) {
         <button type="button" onClick={() => setIntro(true)} style={{ ...soft, padding: '0.35rem 0.6rem', fontSize: 'var(--fs-xs)' }}>❔ איך זה עובד</button>
       </div>
       {intro && <StoryViewer slides={introSlides(league)} onClose={closeIntro} actionLabel="יאללה, מתחילים!" onAction={closeIntro} labelledBy="manage-intro-title" />}
-      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
+      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
         {tabs.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{
             padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
@@ -660,6 +661,7 @@ export default function ManageView({ league, onLeagueChanged }) {
       </div>
       {tab === 'weeks' && <WeeksTab league={league} />}
       {tab === 'members' && <MembersTab league={league} />}
+      {tab === 'pay' && <PaymentsPanel league={league} />}
       {tab === 'league' && <LeagueTab league={league} onChanged={onLeagueChanged} />}
     </div>
   );

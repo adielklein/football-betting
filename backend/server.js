@@ -109,6 +109,7 @@ app.use('/api/bets', betsRoutes);
 app.use('/api/activity', require('./routes/activity'));
 // 🏟️ ליגות פרטיות
 app.use('/api/private-leagues', require('./routes/privateLeagues'));
+app.use('/api/payments', require('./routes/payments'));
 app.use('/api/scores', scoresRoutes);
 app.use('/api/leagues', leaguesRoutes);
 app.use('/api/exclusions', exclusionsRoutes);

@@ -22,6 +22,8 @@ const privateLeagueSchema = new mongoose.Schema({
   // הצטרפות בקישור הזמנה. קוד חדש מבטל את הקודם
   inviteCode: { type: String, default: null },
   inviteOpen: { type: Boolean, default: true },
+  // תשלום חודשי: קישור לקבוצת הביט של הליגה (routes/payments.js). ריק = אין
+  payLink: { type: String, default: '' },
   active: { type: Boolean, default: true },
   // מחיקה רכה: הליגה נעלמת מיד לכולם, ונמחקת סופית ב-purgeAt. purgeAt=null
   // אחרי מחיקה = לא נמחקת סופית בלי אישור של המנהל הראשי (services/leagueDelete.js)

@@ -3,6 +3,7 @@ import { API_URL } from '../../config';
 import { toast } from '../../services/toast';
 import { LeagueBadge, InviteShare, Sheet } from '../player/LeagueSheets';
 import { LeagueTab } from '../player/ManageView';
+import { PaymentsPanel } from '../player/Payments';
 
 // 🏟️ ליגות פרטיות - למנהל הראשי: כל הליגות (חברים, מנהלים, שבוע אחרון),
 // פתיחת ליגה, מינוי מנהל וצירוף שחקן, השהיה, ומי רשאי לפתוח ליגות.
@@ -157,6 +158,7 @@ function LeagueRow({ lg, users, reload }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
             <button type="button" style={action()} onClick={() => setEditing(true)}>✏️ עריכה</button>
             <button type="button" style={action(panel === 'appoint')} onClick={() => toggle('appoint')} aria-expanded={panel === 'appoint'}>👤 מינוי מנהל / צירוף</button>
+            <button type="button" style={action(panel === 'pay')} onClick={() => toggle('pay')} aria-expanded={panel === 'pay'}>💳 תשלום</button>
             {!lg.isMain && <button type="button" style={action(panel === 'invite')} onClick={() => toggle('invite')} aria-expanded={panel === 'invite'}>🔗 הזמנה</button>}
             {!lg.isMain && <button type="button" style={action()} onClick={() => call(`/private-leagues/${lg._id}`, 'PATCH', { active: !lg.active }, lg.active ? 'הליגה הושהתה' : 'הליגה פעילה שוב')}>{lg.active ? '⏸️ השהיה' : '▶️ הפעלה'}</button>}
             {!lg.isMain && <button type="button" style={{ ...action(), color: '#b3261e' }} onClick={softDelete}>🗑️ מחיקה</button>}
@@ -178,6 +180,7 @@ function LeagueRow({ lg, users, reload }) {
             </div>
           )}
           {panel === 'invite' && <InviteShare league={lg} />}
+          {panel === 'pay' && <div style={{ marginTop: 8 }}><PaymentsPanel league={lg} /></div>}
           {editing && (
             <Sheet title={`✏️ ${lg.name}`} sub="שם, תמונה, הזמנה ו-McCannkey" onClose={() => { setEditing(false); reload(); }}>
               <div style={{ marginTop: '0.6rem' }}><LeagueTab league={lg} hideDelete /></div>

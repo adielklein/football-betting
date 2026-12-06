@@ -25,6 +25,7 @@ import HolidayGreeting from './HolidayGreeting';
 import { reportActivity } from '../../services/activity';
 import { LeagueSwitcherSheet, JoinLeagueSheet, CreateLeagueSheet } from './LeagueSheets';
 import ManageView from './ManageView';
+import { PayStrip } from './Payments';
 import { SwitchAccountButton } from '../LinkedAccounts';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
@@ -375,6 +376,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
              דווקא מכבה גלילה לרוחב בטבלאות הרחבות שבפנים. */
         >
           {tabPane('betting', (
+            <>
+            <PayStrip leagueId={leagueInfo?.current || null} />
             <BettingInterface
               selectedWeek={selectedWeek}
               matches={matches}
@@ -386,6 +389,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               onBetsImported={() => selectedWeek && loadWeekData(selectedWeek._id)}
               active={activeTab === 'betting'}
             />
+            </>
           ))}
 
           {tabPane('allbets', (

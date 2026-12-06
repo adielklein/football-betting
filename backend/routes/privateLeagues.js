@@ -15,6 +15,7 @@ const { requireUser, requireAdmin } = require('../middleware/requireAdmin');
 const { requireLeagueManager, fromLeagueParam, fromCurrentLeague } = require('../middleware/leagueManager');
 const { getSetting, setSetting, sanitizeLeagueCreation, sanitizeLeagueDeletion, canCreateLeague } = require('../services/appSettings');
 const { logAdminAction } = require('../services/auditService');
+const { cleanPayLink } = require('../services/payments');
 
 const router = express.Router();
 const manager = requireLeagueManager(fromLeagueParam('id'));
@@ -353,6 +354,11 @@ router.patch('/:id', manager, async (req, res) => {
     if (b.color !== undefined && cleanColor(b.color)) set.color = cleanColor(b.color);
     if (b.mccannkey !== undefined) set.mccannkey = !!b.mccannkey;
     if (b.inviteOpen !== undefined) set.inviteOpen = !!b.inviteOpen;
+    if (b.payLink !== undefined) {
+      const link = cleanPayLink(b.payLink);
+      if (link === null) return res.status(400).json({ message: 'הקישור לא תקין (צריך להתחיל ב-https://)' });
+      set.payLink = link;
+    }
     if (b.scoringMode !== undefined) { set.scoringMode = b.scoringMode === 'full' ? 'full' : '90'; require('../services/scoringMode').forget(); }
     // השהיה - רק המנהל הראשי
     if (b.active !== undefined && req.authUser.role === 'admin') set.active = !!b.active;
