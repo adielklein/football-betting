@@ -19,11 +19,18 @@ export function PayStrip({ leagueId }) {
   const [info, setInfo] = useState(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // נטען מחדש כשחוזרים לאפליקציה, וכל 30 שניות בזמן שמחכים לאישור - כך
+  // הפס נעלם מיד אחרי שמנהל הליגה מאשר, בלי לרענן את הדף
   useEffect(() => {
     let alive = true;
     setInfo(null);
-    fetch(`${API_URL}/payments/mine`).then(json).then((x) => { if (alive) setInfo(x); }).catch(() => {});
-    return () => { alive = false; };
+    const load = () => fetch(`${API_URL}/payments/mine`).then(json).then((x) => { if (alive) setInfo(x); }).catch(() => {});
+    load();
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); clearInterval(t); };
   }, [leagueId]);
   if (!info || !info.link || info.status === 'paid') return null;
   const pending = info.status === 'pending';
