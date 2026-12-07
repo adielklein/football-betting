@@ -105,18 +105,11 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
       )
     },
     {
-      id: 'history',
-      tab: 'history',
-      target: 'tab-history',
-      title: 'היסטוריה',
-      body: <>כל השבועות הקודמים: מה הימרת ומה יצא.</>
-    },
-    {
       id: 'mystats',
       tab: 'stats',
       target: ['wrapped', 'stats-sections', 'tab-stats'],
       title: 'הסטטיסטיקה שלך',
-      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה.</>
+      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה. ב<B>ציר זמן</B> לחיצה על שבוע מראה מה הימרת ומה יצא.</>
     },
     {
       id: 'notifications',

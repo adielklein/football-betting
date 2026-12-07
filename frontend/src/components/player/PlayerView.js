@@ -5,7 +5,6 @@ import PlayerHeader from './PlayerHeader';
 import { StadiumBackdrop } from '../StadiumDecor';
 import BettingInterface from './BettingInterface';
 import Leaderboard from './Leaderboard';
-import HistoryViewer from './HistoryViewer';
 import AllBetsViewer from './AllBetsViewer';
 import PlayerStats from './PlayerStats';
 import SettingsView from './SettingsView';
@@ -71,12 +70,14 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   // במקום לצאת מהאפליקציה, ושרענון או קישור ינחתו במקום הנכון.
   // הלשוניות הנראות בסרגל. ההגדרות אינן ביניהן - הן מסך שלם שנפתח
   // מגלגל השיניים בכותרת, ולכן אין סיבה שיגזלו מקום בסרגל צר ממילא
-  const VISIBLE_TABS = ['betting', 'allbets', 'leaderboard', 'history', 'stats'];
+  const VISIBLE_TABS = ['betting', 'allbets', 'leaderboard', 'stats'];
   // ניהול - רק למנהל הליגה הנוכחית (הלשונית מופיעה בסרגל רק לו)
   const TAB_KEYS = [...VISIBLE_TABS, 'settings', 'manage'];
   // מסך הפתיחה הוא העדפה של המשתמש. לשונית שנשמרה ואינה קיימת יותר
   // נופלת להימורים, כדי שהעדפה ישנה לא תוביל למסך ריק
-  const preferredTab = VISIBLE_TABS.includes(user?.defaultTab) ? user.defaultTab : 'betting';
+  // היסטוריה כבר אינה לשונית (היא בתוך סטטיסטיקה), ומי שבחר בה נוחת שם
+  const savedTab = user?.defaultTab === 'history' ? 'stats' : user?.defaultTab;
+  const preferredTab = VISIBLE_TABS.includes(savedTab) ? savedTab : 'betting';
   const [activeTab, setActiveTab] = useTabRoute(
     TAB_KEYS,
     preferredTab,
@@ -300,7 +301,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     { key: 'betting', label: 'הימורים', icon: '⚽' },
     { key: 'allbets', label: 'כל ההימורים', icon: '👥' },
     { key: 'leaderboard', label: 'טבלה', icon: '🏆' },
-    { key: 'history', label: 'היסטוריה', icon: '📋' },
     { key: 'stats', label: 'סטטיסטיקה', icon: '📊' },
     ...(currentLeague?.role === 'manager' ? [{ key: 'manage', label: 'ניהול', icon: '🛠' }] : [])
   ];
@@ -398,10 +398,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
 
           {tabPane('leaderboard', (
             <Leaderboard leaderboard={leaderboard} user={user} active={activeTab === 'leaderboard'} />
-          ))}
-
-          {tabPane('history', (
-            <HistoryViewer weeks={weeks} user={user} active={activeTab === 'history'} />
           ))}
 
           {tabPane('stats', (

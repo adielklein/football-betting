@@ -4,97 +4,56 @@ import LeagueLogo from '../LeagueLogo';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
 import { formatScore } from '../../services/liveNumbers';
-import useReturnRefresh from '../../services/useReturnRefresh';
 import { SkeletonCards } from '../Skeleton';
 import { placesFor, anyScored } from '../../services/ranking';
-import { API_URL as API_BASE } from '../../config';
+import { API_URL } from '../../config';
 import { Medal } from '../Motifs';
+
+// שבוע מההיסטוריה, בחלון מלמטה: הניקוד והמקום שלי, ההימורים שלי ולוח
+// התוצאות של השבוע. נפתח מ"ציר זמן" בסטטיסטיקה - לחיצה על עמודה בגרף או
+// על שורה בפירוט - ובמקום לשונית "היסטוריה" עם שלוש רשימות נפתחות.
+// מעבר לשבוע הקודם/הבא בתוך החלון, לפי סדר ציר הזמן.
 
 // השורה שלי: צבע ערכת הנושא, עם הדגשה עדינה מעליו
 const ME_ROW_BG = 'linear-gradient(100deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%, rgba(0,0,0,0.12)), var(--theme-tile, #3b5bdb)';
 
-function HistoryViewer({ weeks, user, active = true }) {
-  const [selectedHistoryWeek, setSelectedHistoryWeek] = useState(null);
-  const [historyData, setHistoryData] = useState({ matches: [], bets: [], allBets: [] });
-  const [loading, setLoading] = useState(false);
+const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
-  const [selectedSeason, setSelectedSeason] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState('');
-  const [availableSeasons, setAvailableSeasons] = useState([]);
-  const [availableMonths, setAvailableMonths] = useState([]);
-  const [filteredWeeks, setFilteredWeeks] = useState([]);
-
-  const API_URL = API_BASE;
-
-  // הלשונית נשארת טעונה; חזרה אליה אחרי יותר מדקה מרעננת ברקע
-  useReturnRefresh(active, () => selectedHistoryWeek && loadHistoryData(selectedHistoryWeek._id, { silent: true }));
+function WeekDetails({ week, user }) {
+  const [historyData, setHistoryData] = useState({ matches: [], bets: {}, allBets: [] });
+  const [loading, setLoading] = useState(true);
+  const weekId = week?.weekId;
 
   useEffect(() => {
-    if (!weeks || weeks.length === 0) return;
-    const activeWeeks = weeks.filter(w => w && w.active);
-    const seasons = [...new Set(activeWeeks.map(w => w.season || '2025-26'))].sort().reverse();
-    setAvailableSeasons(seasons);
-    if (!selectedSeason && seasons.length > 0) setSelectedSeason(seasons[0]);
-  }, [weeks]);
-
-  useEffect(() => {
-    if (!weeks || !selectedSeason) return;
-    const weeksInSeason = weeks.filter(w => w && w.active && (w.season || '2025-26') === selectedSeason);
-    // Sort months by actual most recent week date, not month number
-    const monthLatestDate = {};
-    weeksInSeason.forEach(w => {
-      const date = new Date(w.createdAt).getTime();
-      if (!monthLatestDate[w.month] || date > monthLatestDate[w.month]) {
-        monthLatestDate[w.month] = date;
-      }
-    });
-    const months = [...new Set(weeksInSeason.map(w => w.month))].sort((a, b) => monthLatestDate[b] - monthLatestDate[a]);
-    setAvailableMonths(months);
-    if (!selectedMonth && months.length > 0) setSelectedMonth(months[0]);
-  }, [weeks, selectedSeason]);
-
-  useEffect(() => {
-    if (!weeks) return;
-    let filtered = weeks.filter(w => w && w.active);
-    if (selectedSeason) filtered = filtered.filter(w => (w.season || '2025-26') === selectedSeason);
-    if (selectedMonth) filtered = filtered.filter(w => w.month === selectedMonth);
-    filtered = filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    setFilteredWeeks(filtered);
-    if (filtered.length > 0 && !selectedHistoryWeek) {
-      setSelectedHistoryWeek(filtered[0]);
-      loadHistoryData(filtered[0]._id);
-    } else if (filtered.length === 0) {
-      setSelectedHistoryWeek(null);
-      setHistoryData({ matches: [], bets: [], allBets: [] });
-    }
-  }, [weeks, selectedSeason, selectedMonth]);
-
-  const loadHistoryData = async (weekId, { silent = false } = {}) => {
-    if (!weekId) return;
-    if (!silent) setLoading(true);
-    try {
-      const [matchesResponse, userBetsResponse, allBetsResponse] = await Promise.all([
-        fetch(`${API_URL}/matches/week/${weekId}`),
-        fetch(`${API_URL}/bets/user/${user.id}/week/${weekId}`),
-        fetch(`${API_URL}/bets/week/${weekId}`)
-      ]);
-      const matches = await matchesResponse.json();
-      const userBetsArray = await userBetsResponse.json();
-      const allBets = await allBetsResponse.json();
-      const userBetsObj = {};
-      if (Array.isArray(userBetsArray)) {
-        userBetsArray.forEach(bet => {
-          if (bet && bet.matchId) {
-            const matchId = typeof bet.matchId === 'object' ? bet.matchId._id : bet.matchId;
-            userBetsObj[matchId] = bet.prediction;
-          }
-        });
-      }
-      setHistoryData({ matches, bets: userBetsObj, allBets });
-    } catch (error) {
-      console.error('Error loading history:', error);
-    } finally { setLoading(false); }
-  };
+    if (!weekId) return undefined;
+    let gone = false;
+    setLoading(true);
+    (async () => {
+      try {
+        const [matchesResponse, userBetsResponse, allBetsResponse] = await Promise.all([
+          fetch(`${API_URL}/matches/week/${weekId}`),
+          fetch(`${API_URL}/bets/user/${user.id}/week/${weekId}`),
+          fetch(`${API_URL}/bets/week/${weekId}`)
+        ]);
+        const matches = await matchesResponse.json();
+        const userBetsArray = await userBetsResponse.json();
+        const allBets = await allBetsResponse.json();
+        const userBetsObj = {};
+        if (Array.isArray(userBetsArray)) {
+          userBetsArray.forEach(bet => {
+            if (bet && bet.matchId) {
+              const matchId = typeof bet.matchId === 'object' ? bet.matchId._id : bet.matchId;
+              userBetsObj[matchId] = bet.prediction;
+            }
+          });
+        }
+        if (!gone) setHistoryData({ matches: Array.isArray(matches) ? matches : [], bets: userBetsObj, allBets: Array.isArray(allBets) ? allBets : [] });
+      } catch (error) {
+        console.error('Error loading week:', error);
+      } finally { if (!gone) setLoading(false); }
+    })();
+    return () => { gone = true; };
+  }, [weekId, user.id]);
 
   const getLeagueColor = (match) => {
     if (match.leagueId && typeof match.leagueId === 'object' && match.leagueId.color) return match.leagueId.color;
@@ -107,7 +66,7 @@ function HistoryViewer({ weeks, user, active = true }) {
   };
 
   const calculateUserWeekScore = () => {
-    if (!selectedHistoryWeek || !historyData.allBets.length) return 0;
+    if (!historyData.allBets.length) return 0;
     // מעוגל: סכום של נקודות שבריות מייצר ערכים כמו 3.4000000000000004
     return Math.round(historyData.allBets
       .filter(bet => bet.userId && bet.userId._id === user.id)
@@ -126,12 +85,6 @@ function HistoryViewer({ weeks, user, active = true }) {
     return Object.values(playerScores).sort((a, b) => b.score - a.score);
   };
 
-  const months = [
-    { value: 1, label: 'ינואר' }, { value: 2, label: 'פברואר' }, { value: 3, label: 'מרץ' },
-    { value: 4, label: 'אפריל' }, { value: 5, label: 'מאי' }, { value: 6, label: 'יוני' },
-    { value: 7, label: 'יולי' }, { value: 8, label: 'אוגוסט' }, { value: 9, label: 'ספטמבר' },
-    { value: 10, label: 'אוקטובר' }, { value: 11, label: 'נובמבר' }, { value: 12, label: 'דצמבר' }
-  ];
 
   const getRankStyle = (index) => {
     // זוג רקע/טקסט שמתהפך יחד - ראה את אותה הערה ב-Leaderboard
@@ -147,72 +100,38 @@ function HistoryViewer({ weeks, user, active = true }) {
     return { bg: '#e3f2fd', color: '#1565c0', text: `✅ כיוון +${points}` };
   };
 
+
+  if (loading) return <SkeletonCards cards={3} label="טוען את השבוע..." />;
+
+  const hasAnyResult = historyData.matches.some((m) => m.result?.team1Goals !== undefined);
+  const board = hasAnyResult ? getScoreboardData() : [];
+  const boardPlaces = placesFor(board.map((p) => p.score));
+  const myIndex = board.findIndex((p) => p.name === user.name);
+  const myPlace = myIndex >= 0 && anyScored(board.map((p) => p.score)) ? boardPlaces[myIndex] : null;
+
   return (
-    <div>
-      {/* סינונים */}
-      <div className="card" style={{ marginBottom: '0.75rem', padding: '0.75rem' }}>
-        <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>📋 היסטוריית שבועות</h2>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', marginBottom: '0.4rem' }}>
-          <select value={selectedSeason} onChange={(e) => { setSelectedSeason(e.target.value); setSelectedMonth(''); setSelectedHistoryWeek(null); }}
-            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}>
-            <option value="">כל העונות</option>
-            {availableSeasons.map(s => <option key={s} value={s}>עונת {s}</option>)}
-          </select>
-          <select value={selectedMonth} onChange={(e) => { setSelectedMonth(parseInt(e.target.value) || ''); setSelectedHistoryWeek(null); }}
-            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
-            disabled={!selectedSeason || availableMonths.length === 0}>
-            <option value="">כל החודשים</option>
-            {availableMonths.map(m => <option key={m} value={m}>{months.find(x => x.value === m)?.label}</option>)}
-          </select>
-        </div>
-
-        <select value={selectedHistoryWeek?._id || ''} onChange={(e) => {
-          const week = filteredWeeks.find(w => w._id === e.target.value);
-          setSelectedHistoryWeek(week);
-          if (week) loadHistoryData(week._id);
-        }} className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
-          disabled={filteredWeeks.length === 0}>
-          <option value="">בחר שבוע ({filteredWeeks.length} זמינים)</option>
-          {filteredWeeks.map(w => <option key={w._id} value={w._id}>{w.name} - {months.find(m => m.value === w.month)?.label}</option>)}
-        </select>
-      </div>
-
-      {loading && <SkeletonCards cards={4} label="טוען היסטוריה..." />}
-
-      {!selectedHistoryWeek && !loading && filteredWeeks.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', padding: '2rem', background: 'var(--info-bg, #f8f9ff)' }}>
-          <div style={{ fontSize: '40px', marginBottom: '0.5rem' }}>📭</div>
-          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>אין שבועות מסוננים. נסה לשנות את הסינון.</p>
-        </div>
-      )}
-
-      {selectedHistoryWeek && !loading && (
-        <>
-          {/* כותרת שבוע + ניקוד */}
-          <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            marginBottom: '0.5rem', padding: '0.55rem 0.75rem',
-            background: 'var(--info-bg, #f0f7ff)',
-            borderRadius: '14px', border: '1px solid #c8dcf5',
-            animation: 'scaleIn 0.25s ease'
-          }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: '700', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>{selectedHistoryWeek.name}</div>
-              <div style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-xs)' }}>
-                {months.find(m => m.value === selectedHistoryWeek.month)?.label} {selectedHistoryWeek.season}
-              </div>
-            </div>
-            <div style={{
-              textAlign: 'center',
-              background: 'linear-gradient(135deg, #007bff, #0056d2)',
-              color: 'white', padding: '0.35rem 0.85rem', borderRadius: '12px',
-              flexShrink: 0, boxShadow: '0 4px 12px rgba(0,123,255,0.25)'
-            }}>
-              <div style={{ fontSize: 'var(--fs-xs)', opacity: 0.85, lineHeight: 1, textTransform: 'uppercase', letterSpacing: '0.5px' }}>הניקוד שלך</div>
-              <div style={{ fontSize: 'var(--fs-xl)', fontWeight: '800', lineHeight: 1.2 }}>{historyData.matches.some((m) => m.result?.team1Goals !== undefined) ? calculateUserWeekScore() : '–'}</div>
-            </div>
+    <>
+      {/* כותרת שבוע + ניקוד */}
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        marginBottom: '0.6rem', padding: '0.55rem 0.75rem',
+        background: 'var(--info-bg, #f0f7ff)', borderRadius: '14px', border: '1px solid var(--border, #c8dcf5)'
+      }}>
+        <div style={{ minWidth: 0 }}>
+          <div id="week-sheet-title" style={{ fontWeight: '800', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>{week.weekName}</div>
+          <div style={{ color: 'var(--text-3, #6b7280)', fontSize: 'var(--fs-xs)' }}>
+            {[MONTHS[week.month] && `${MONTHS[week.month]}${week.season ? ` ${week.season}` : ''}`, myPlace && `מקום ${myPlace} מתוך ${board.length}`].filter(Boolean).join(' · ')}
           </div>
+        </div>
+        <div style={{
+          textAlign: 'center', flexShrink: 0,
+          background: 'linear-gradient(135deg, var(--theme-primary, #007bff), var(--theme-secondary, #0056d2))',
+          color: 'white', padding: '0.35rem 0.85rem', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.18)'
+        }}>
+          <div style={{ fontSize: 'var(--fs-xs)', opacity: 0.85, lineHeight: 1 }}>הניקוד שלך</div>
+          <div style={{ fontSize: 'var(--fs-xl)', fontWeight: '800', lineHeight: 1.2 }}>{hasAnyResult ? formatScore(calculateUserWeekScore()) : '–'}</div>
+        </div>
+      </div>
 
           {/* ההימורים שלך */}
           <div style={{ marginBottom: '0.75rem' }}>
@@ -390,16 +309,48 @@ function HistoryViewer({ weeks, user, active = true }) {
             </div>
             );
           })()}
-        </>
-      )}
-
-      {!selectedHistoryWeek && !loading && filteredWeeks.length > 0 && (
-        <div className="card" style={{ textAlign: 'center', padding: '1.5rem' }}>
-          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>בחר שבוע מהרשימה למעלה</p>
-        </div>
-      )}
-    </div>
+    </>
   );
 }
 
-export default HistoryViewer;
+export default function WeekSheet({ weeks, index, user, onIndex, onClose }) {
+  const open = index != null && index >= 0 && index < weeks.length;
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  const week = weeks[index];
+  // ציר הזמן מסודר מהישן לחדש
+  const prev = index > 0 ? index - 1 : null;
+  const next = index < weeks.length - 1 ? index + 1 : null;
+  const navBtn = (enabled) => ({
+    border: 'none', background: 'none', padding: '0.4rem 0.2rem', fontFamily: 'inherit',
+    fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: enabled ? 'pointer' : 'default',
+    color: enabled ? 'var(--theme-primary-text, #a50044)' : 'var(--text-4, #c3c7ce)'
+  });
+
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="week-sheet-title" dir="rtl" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 10400, background: 'rgba(0,0,0,0.42)', display: 'flex', alignItems: 'flex-end' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{
+        width: '100%', maxWidth: 560, margin: '0 auto', maxHeight: '88vh', display: 'flex', flexDirection: 'column',
+        background: 'var(--surface, #fff)', color: 'var(--text, #23272f)',
+        borderRadius: '22px 22px 0 0', boxShadow: '0 -10px 40px rgba(0,0,0,0.25)', animation: 'slideUp .28s ease both'
+      }}>
+        <div style={{ padding: '0.6rem 1rem 0.3rem', flexShrink: 0 }}>
+          <div aria-hidden="true" style={{ width: 40, height: 5, borderRadius: 5, background: 'var(--border-2, #d6d9df)', margin: '0 auto 0.4rem' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <button type="button" onClick={() => prev != null && onIndex(prev)} disabled={prev == null} style={navBtn(prev != null)}>→ שבוע קודם</button>
+            <button type="button" onClick={onClose} aria-label="סגירה" style={{ border: 'none', background: 'var(--surface-3, #eef0f3)', color: 'var(--text-2, #3d434c)', width: 30, height: 30, borderRadius: '50%', fontSize: 15, cursor: 'pointer' }}>✕</button>
+            <button type="button" onClick={() => next != null && onIndex(next)} disabled={next == null} style={navBtn(next != null)}>שבוע הבא ←</button>
+          </div>
+        </div>
+        <div style={{ overflowY: 'auto', padding: '0.3rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px))', WebkitOverflowScrolling: 'touch' }}>
+          <WeekDetails key={week.weekId} week={week} user={{ ...user, id: user.id || user._id }} />
+        </div>
+      </div>
+    </div>
+  );
+}

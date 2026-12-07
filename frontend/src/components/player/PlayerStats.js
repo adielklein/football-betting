@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import GoliSprite from '../GoliSprite';
 import { useCountUp, reducedMotion } from '../../services/motion';
 import { SkeletonStats } from '../Skeleton';
+import WeekSheet from './WeekSheet';
 import NearMissView from './NearMissView';
 import TeamLogo from '../TeamLogo';
 import { getTheme } from '../../themes';
@@ -139,7 +140,7 @@ const WeeklyBarChart = ({ weeks, activeIndex, onSelect }) => {
         </div>
       )}
       <p style={{ margin: '6px 2px 0', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>
-        לחיצה על עמודה מציגה את שם השבוע
+        לחיצה על עמודה פותחת את ההימורים ולוח התוצאות של השבוע
       </p>
     </div>
   );
@@ -471,6 +472,9 @@ function PlayerStats({ user, active = true }) {
   const [activeSection, setActiveSection] = useState('overview');
   // השבוע שהכתובית בגרפים מציגה. null = השבוע האחרון
   const [selectedWeek, setSelectedWeek] = useState(null);
+  // שבוע שפתוח בחלון (במקום לשונית ההיסטוריה). null = סגור
+  const [openWeek, setOpenWeek] = useState(null);
+  const openWeekAt = (i) => { setSelectedWeek(i); setOpenWeek(i); };
 
   const API_URL = API_BASE;
 
@@ -680,7 +684,7 @@ function PlayerStats({ user, active = true }) {
           <SeasonRankCard history={insights.seasonRank} />
 
           <Card title="ניקוד שבועי" icon="📊">
-            <WeeklyBarChart weeks={timelineWeeks} activeIndex={activeWeek} onSelect={setSelectedWeek} />
+            <WeeklyBarChart weeks={timelineWeeks} activeIndex={activeWeek} onSelect={openWeekAt} />
           </Card>
 
           <Card title="ניקוד מצטבר" icon="📈">
@@ -693,7 +697,7 @@ function PlayerStats({ user, active = true }) {
               {timelineWeeks.map((week, i) => {
                 const isActive = i === activeWeek;
                 return (
-                  <div key={week.weekId || i} onClick={() => setSelectedWeek(i)} style={{
+                  <div key={week.weekId || i} role="button" tabIndex={0} onClick={() => openWeekAt(i)} onKeyDown={(e) => { if (e.key === 'Enter') openWeekAt(i); }} style={{
                     display: 'flex', alignItems: 'center', gap: '8px',
                     padding: '8px 10px', borderRadius: '8px', cursor: 'pointer',
                     background: isActive
@@ -727,6 +731,7 @@ function PlayerStats({ user, active = true }) {
                     }}>
                       מצטבר {pts(week.cumulativeScore)}
                     </span>
+                    <span aria-hidden="true" style={{ color: 'var(--theme-primary-text, #007bff)', fontWeight: 800 }}>‹</span>
                   </div>
                 );
               })}
@@ -734,6 +739,8 @@ function PlayerStats({ user, active = true }) {
           </Card>
         </div>
       )}
+
+      <WeekSheet weeks={timelineWeeks} index={openWeek} user={user} onIndex={openWeekAt} onClose={() => setOpenWeek(null)} />
 
       {/* === כמה קרוב היית === */}
       {activeSection === 'nearmiss' && <NearMissView nearMisses={nearMisses} userId={user._id || user.id} />}
