@@ -491,13 +491,13 @@ function newAckId(name, endpoint) {
 }
 
 router.post('/ack', (req, res) => {
-  const { ackId, status, error, permission } = req.body || {};
+  const { ackId, status, error, permission, visible, mine, ua } = req.body || {};
   const a = pendingAcks.get(String(ackId || ''));
   if (!a) return res.status(404).json({ ok: false });
   pendingAcks.delete(String(ackId));
   const secs = Math.round((Date.now() - a.at) / 1000);
   const clip = (v, n) => String(v || '').slice(0, n);
-  console.log(`📬 [PUSH] התראת בדיקה הגיעה למכשיר של ${a.name} (${a.host}) אחרי ${secs} שניות · ${clip(status, 20)} · הרשאה: ${clip(permission, 20)}${error ? ` · ${clip(error, 200)}` : ''}`);
+  console.log(`📬 [PUSH] התראת בדיקה הגיעה למכשיר של ${a.name} (${a.host}) אחרי ${secs} שניות · ${clip(status, 20)} · הרשאה: ${clip(permission, 20)} · מוצגות בדפדפן: ${visible ?? '?'} (שלה: ${mine ?? '?'})${error ? ` · ${clip(error, 200)}` : ''}\n   ${clip(ua, 250)}`);
   res.json({ ok: true });
 });
 

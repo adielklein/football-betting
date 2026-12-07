@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.1'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.2'; // עבודה בלי קליטה
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -183,11 +183,22 @@ self.addEventListener('push', (event) => {
       : /staging/i.test(host) ? 'https://football-betting-backend-staging.onrender.com/api'
       : 'https://football-betting-backend.onrender.com/api';
     const permission = typeof Notification !== 'undefined' ? Notification.permission : 'unknown';
-    return fetch(`${api}/notifications/ack`, {
+    // כמה התראות הדפדפן מחזיק כרגע כמוצגות, ואם זו שלנו ביניהן. מוצגת אצל
+    // הדפדפן ולא נראית בטלפון = אנדרואיד מסתיר אותה
+    const listed = self.registration.getNotifications
+      ? self.registration.getNotifications().catch(() => null)
+      : Promise.resolve(null);
+    return listed.then((list) => fetch(`${api}/notifications/ack`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ackId, status, permission, error: error ? String(error.message || error) : undefined })
-    }).catch(() => {});
+      body: JSON.stringify({
+        ackId, status, permission,
+        error: error ? String(error.message || error) : undefined,
+        visible: list ? list.length : null,
+        mine: list ? list.some((n) => n.tag === data.tag) : null,
+        ua: self.navigator && self.navigator.userAgent
+      })
+    })).catch(() => {});
   };
 
   event.waitUntil(
