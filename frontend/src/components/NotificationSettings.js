@@ -160,7 +160,18 @@ function NotificationSettings({ user, embedded = false }) {
         return;
       }
 
-      const permission = await withTimeout(askNotificationPermission(), 60000, step);
+      // יש מצבים (נראה ב-Samsung Internet באפליקציה מותקנת) שבהם בקשת ההרשאה
+      // פשוט לא עונה לעולם ולא מוצג שום חלון. במקום להיתקע: אחרי 8 שניות
+      // ממשיכים להרשמה עצמה. pushManager.subscribe מבקש את ההרשאה בדרך
+      // אחרת משלו, ואם היא באמת חסומה - הוא ייכשל עם שגיאה ברורה
+      let permission = await Promise.race([
+        askNotificationPermission(),
+        new Promise((r) => setTimeout(() => r('no-answer'), 8000))
+      ]);
+      if (permission === 'no-answer') {
+        reportPushFailure('permission', 'no answer after 8s - trying subscribe directly');
+        permission = 'granted';
+      }
       if (permission !== 'granted') {
         toast.warning(permission === 'denied'
           ? 'ההתראות חסומות. פתחו בהגדרות הטלפון: אפליקציות ← כרום (או האפליקציה) ← התראות, ואפשרו'
