@@ -17,6 +17,7 @@ import { API_URL } from '../config';
 const MAX = 512; // צד הקנבס המשותף בפיקסלים. תצוגות גדולות מזה מוקטנות
 
 let stagePromise = null;
+export const STAGE_LOST = 'three-stage-lost';
 
 export const loadThree = () => import('three');
 
@@ -37,8 +38,23 @@ export const getStage = () => {
     const views = new Set();
     const awake = new Set();
     let raf = 0;
+    let lost = false;
+
+    // באנדרואיד (בעיקר אחרי שהאפליקציה הייתה ברקע) הדפדפן יכול לקחת את
+    // הקשר ה-WebGL. מאז הבמה לא מציירת כלום - והסמל בכותרת נשאר תקוע או
+    // נעלם. במקרה כזה הבמה הזו נזרקת, הבאה תיבנה מחדש, ורכיבים שמאזינים
+    // ל-STAGE_LOST (הסמל בכותרת) בונים את עצמם מחדש
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      lost = true;
+      awake.clear();
+      stagePromise = null;
+      envPromise = null;
+      setTimeout(() => window.dispatchEvent(new Event(STAGE_LOST)), 300);
+    });
 
     const draw = (view) => {
+      if (lost) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.min(MAX, Math.round(view.width * dpr));
       const h = Math.min(MAX, Math.round(view.height * dpr));
@@ -79,7 +95,7 @@ export const getStage = () => {
       renderer,
       // ציור מיידי ומסונכרן של תצוגה (למי שמנהל לולאה משלו, כמו משחק הבעיטות)
       renderNow(view) { draw(view); },
-      add(view) { views.add(view); awake.add(view); kick(); },
+      add(view) { if (lost) return; views.add(view); awake.add(view); kick(); },
       remove(view) { views.delete(view); awake.delete(view); },
       wake(view) { if (views.has(view)) { awake.add(view); kick(); } },
     };

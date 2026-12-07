@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getStage, loadImage } from '../three/stage';
+import { getStage, loadImage, STAGE_LOST } from '../three/stage';
 import { crestTextureSource, buildCrest } from '../three/crest';
 
 // עיטורי האצטדיון, משותפים למסך השחקן ולמסך המנהל. ההסברים המלאים
@@ -43,7 +43,10 @@ export function HeaderCrest({ heat = 0, away = false }) {
       if (now !== last) { last = now; setThemeKey((k) => k + 1); }
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-    return () => obs.disconnect();
+    // הקשר ה-WebGL אבד (three/stage.js) - בונים את המטבע מחדש על במה חדשה
+    const rebuild = () => setThemeKey((k) => k + 1);
+    window.addEventListener(STAGE_LOST, rebuild);
+    return () => { obs.disconnect(); window.removeEventListener(STAGE_LOST, rebuild); };
   }, []);
 
   useEffect(() => {
