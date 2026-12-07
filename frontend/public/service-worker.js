@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.2'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.3'; // עבודה בלי קליטה
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -201,8 +201,18 @@ self.addEventListener('push', (event) => {
     })).catch(() => {});
   };
 
+  // בהתראת בדיקה מוצגת גם גרסה פשוטה (כותרת וטקסט בלבד), בתג נפרד.
+  // אם רק הפשוטה מופיעה בטלפון, הדפדפן בולע בשקט את אחת האפשרויות
+  // (רטט, סמל קטן, צליל) של ההתראה המלאה
+  const plainTwin = ackId
+    ? self.registration.showNotification('🧪 בדיקה פשוטה', {
+        body: 'אם רק ההתראה הזאת הופיעה - יש לנו כיוון',
+        tag: `${data.tag || 'default'}-plain`
+      }).catch(() => {})
+    : Promise.resolve();
+
   event.waitUntil(
-    self.registration.showNotification(data.title, notificationOptions)
+    plainTwin.then(() => self.registration.showNotification(data.title, notificationOptions))
       .then(() => {
         console.log('✅ [SW] Notification shown successfully');
         return ack('shown');
