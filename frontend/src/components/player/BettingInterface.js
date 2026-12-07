@@ -484,13 +484,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           alignItems: 'center',
           marginBottom: '0.4rem'
         }}>
-          <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flexShrink: 1 }}>{selectedWeek.name}</h2>
-          {/* הבית הקבוע של גולי: אומר כמה נשאר, מגיב לליטוף ותופס את המטבע מהכותרת.
-              צמוד לכותרת ולא ממורכז: אחרת כל שינוי באורך הבועה מזיז את גולי -
-              גם באמצע תפיסת המטבע */}
-          <span style={{ flex: '1 1 0', minWidth: 0, display: 'flex', justifyContent: 'flex-start', padding: '0 0.5rem' }}>
-            <GoliHome saved={savedCount} total={openMatches.length} urgent={!!timeLeft && timeLeft.total < 3600000} />
-          </span>
+          <h2 style={{ margin: 0, fontSize: 'var(--fs-md)', fontWeight: '700', color: 'var(--text, #333)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, flex: '1 1 auto' }}>{selectedWeek.name}</h2>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
           {/* הוספת משחקי השבוע ליומן של הטלפון */}
           {matches.some((m) => new Date(m.fullDate).getTime() > Date.now()) && (
@@ -512,6 +506,12 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
             {savedCount}/{openMatches.length}
           </span>
           </span>
+        </div>
+        {/* הבית הקבוע של גולי, בשורה משלו מתחת לשם השבוע: אומר כמה נשאר, מגיב
+            לליטוף ותופס את המטבע מהכותרת. בשורה של השם, עם שם ארוך ("ליגת
+            האלופות מחזור 6"), הבועה נחתכה ל"יאללה, מתחי..." */}
+        <div style={{ display: 'flex', justifyContent: 'flex-start', margin: '0.15rem 0 0.35rem' }}>
+          <GoliHome saved={savedCount} total={openMatches.length} urgent={!!timeLeft && timeLeft.total < 3600000} />
         </div>
         {/* Progress bar */}
         <div style={{
