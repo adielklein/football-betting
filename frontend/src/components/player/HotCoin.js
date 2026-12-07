@@ -201,21 +201,39 @@ export default function HotCoin({ onHeat }) {
       return { dx: pt.x - (from.left + from.width / 2), dy: pt.y - (from.top + from.height / 2), s: pt.size / size };
     };
     const a0 = aim();
-    const mid = `translate(${a0.dx * 0.4}px, -36px) rotate(300deg) scale(1)`;
+    const mx = a0.dx * 0.4, my = -36;
+    const mid = `translate(${mx}px, ${my}px) rotate(300deg) scale(1)`;
     let dx = a0.dx, dy = a0.dy, there = '';
-    const fly = { onfinish: null };
-    coin.animate([{ transform: 'translate(0, 0) rotate(0) scale(1)' }, { transform: mid }],
-      { duration: 380, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
-      ({ dx, dy } = aim());
-      there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(${aim().s})`;
-      coin.animate([{ transform: mid }, { transform: there }],
-        { duration: 520, easing: 'cubic-bezier(.5,0,.8,1)', fill: 'forwards' }).onfinish = () => fly.onfinish && fly.onfinish();
+    // שלב 2 מכוון לידיים בכל מסגרת מחדש (ולא פעם אחת בתחילת המעוף): אם גולי
+    // זז בדרך - הבועה שלו התחלפה, הכרטיס גדל או שגללו - המטבע עדיין נוחת
+    // בין הידיים. קודם זה כוון פעם אחת, ולפעמים נחת לידן
+    const up = coin.animate([{ transform: 'translate(0, 0) rotate(0) scale(1)' }, { transform: mid }],
+      { duration: 380, easing: 'ease-out', fill: 'forwards' });
+    up.onfinish = () => {
+      up.cancel();
+      coin.style.transform = mid;
+      const t0 = performance.now(), D = 520;
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / D);
+        const p = t * t * (1.6 - 0.6 * t); // מאיץ לקראת הידיים
+        const a = aim();
+        dx = a.dx; dy = a.dy;
+        coin.style.transform = `translate(${mx + (a.dx - mx) * p}px, ${my + (a.dy - my) * p}px) rotate(${300 + 420 * p}deg) scale(${1 + (a.s - 1) * p})`;
+        if (t < 1) { requestAnimationFrame(step); return; }
+        there = `translate(${a.dx}px, ${a.dy}px) rotate(720deg) scale(${a.s})`;
+        catchIt();
+      };
+      requestAnimationFrame(step);
     };
-    fly.onfinish = () => {
+    const catchIt = () => {
       // גולי מחזיק עכשיו מטבע משלו בין הידיים (GoliHome) - המעופף מוסתר
       // עד שהוא זורק אותו בחזרה
       if (detail.onCatch) { coin.style.visibility = 'hidden'; detail.onCatch(); }
       setTimeout(() => {
+        // זורק מאיפה שגולי נמצא עכשיו
+        const a = aim();
+        dx = a.dx; dy = a.dy;
+        there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(${a.s})`;
         coin.style.visibility = 'visible';
         if (detail.onThrow) detail.onThrow();
         const back = coin.animate([
