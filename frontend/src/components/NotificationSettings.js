@@ -286,9 +286,7 @@ function NotificationSettings({ user, embedded = false }) {
     return () => clearTimeout(t);
   }, [hoursBeforeLock, exactScoreAlerts, eventAlerts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // delaySec: השרת שולח אחרי כמה שניות, כדי שאפשר יהיה לצאת מהאפליקציה
-  // לפני שההתראה מגיעה. יש דפדפנים שלא מציגים התראה של אתר שפתוח מולך
-  const sendTestNotification = async (delaySec = 0) => {
+  const sendTestNotification = async () => {
     try {
       const userId = getUserId();
       if (!userId) { toast.error('שגיאה: לא ניתן לזהות את המשתמש'); return; }
@@ -296,12 +294,11 @@ function NotificationSettings({ user, embedded = false }) {
       const response = await fetch(`${API_URL}/notifications/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, delaySec })
+        body: JSON.stringify({ userId })
       });
 
       if (response.ok) {
         const result = await response.json();
-        if (result.scheduled) { toast.success(`ההתראה תישלח בעוד ${delaySec} שניות - אפשר לצאת מהאפליקציה`); return; }
         toast.success(result.sent > 1 ? `התראת בדיקה נשלחה ל-${result.sent} מכשירים!` : 'התראת בדיקה נשלחה!');
       } else {
         toast.error('שגיאה בשליחת בדיקה');
@@ -483,14 +480,6 @@ function NotificationSettings({ user, embedded = false }) {
                   fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
                 }}>
                   📢 בדיקה
-                </button>
-                <button onClick={() => sendTestNotification(10)} disabled={loading} style={{
-                  flex: 1, padding: '0.35rem',
-                  background: 'transparent', color: '#138496',
-                  border: '1.5px solid #17a2b8', borderRadius: '8px',
-                  fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-                }}>
-                  ⏱️ בדיקה בעוד 10 שניות
                 </button>
               </div>
             )}
