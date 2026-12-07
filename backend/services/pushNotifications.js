@@ -166,7 +166,9 @@ async function sendNotification(subscription, payload, errorSink = null) {
   try {
     console.log('📤 [PUSH] Sending notification...');
 
-    await webpush.sendNotification(subscription, JSON.stringify(payloadFor(subscription, payload)));
+    // urgency high: בלי זה אנדרואיד במצב שינה (Doze) יכול לעכב את ההתראה בשעות.
+    // TTL של יום: התראה ישנה מיום שלם כבר לא רלוונטית
+    await webpush.sendNotification(subscription, JSON.stringify(payloadFor(subscription, payload)), { urgency: 'high', TTL: 24 * 60 * 60 });
 
     console.log(`✅ [PUSH] Sent successfully → ${(subscription?.endpoint || '').replace(/^https?:\/\//, '').split('/')[0]}`);
     return true;
