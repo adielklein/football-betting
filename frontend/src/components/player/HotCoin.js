@@ -31,7 +31,21 @@ const landOnRow = (coin, from, size, row, end) => {
   const r0 = row.getBoundingClientRect();
   const off = r0.top < 90 || r0.bottom > window.innerHeight - 90;
   if (off) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setTimeout(() => {
+  // מכוונים רק אחרי שהגלילה נעצרה. קודם זה כוון אחרי 450ms קבועים, כשהגלילה
+  // עוד זזה - השורה המשיכה לעלות והמטבע נחת מתחתיה
+  const whenStill = (go) => {
+    if (!off) { go(); return; }
+    let last = null, still = 0;
+    const t0 = performance.now();
+    const tick = () => {
+      const top = row.getBoundingClientRect().top;
+      still = last !== null && Math.abs(top - last) < 0.5 ? still + 1 : 0;
+      last = top;
+      if (still >= 4 || performance.now() - t0 > 1500) go(); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  whenStill(() => {
     const r = row.getBoundingClientRect();
     const a = center(from);
     // נוחת בצד של השורה שבו אין ניקוד (צד שמאל הוא הניקוד ב-RTL)
@@ -61,7 +75,7 @@ const landOnRow = (coin, from, size, row, end) => {
         }, 500);
       };
     };
-  }, off ? 450 : 0);
+  });
 };
 
 // רעיון 4: פינבול - המטבע נזרק, מקפץ בין קצוות המסך ומאט, ואז חוזר לכותרת
