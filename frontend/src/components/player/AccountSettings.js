@@ -15,7 +15,6 @@ const API_URL = API_BASE;
 // חייב להתאים לרשימת הלשוניות של מסך השחקן
 const TAB_OPTIONS = [
   { id: 'betting', name: '⚽ הימורים' },
-  { id: 'allbets', name: '👥 כל ההימורים' },
   { id: 'leaderboard', name: '🏆 טבלה' },
   { id: 'stats', name: '📊 סטטיסטיקה' }
 ];
@@ -29,7 +28,7 @@ function AccountSettings({ user, onProfileChange }) {
   const [name, setName] = useState(user?.name || '');
   const [savingName, setSavingName] = useState(false);
 
-  const [tab, setTab] = useState(user?.defaultTab === 'history' ? 'stats' : (user?.defaultTab || 'betting'));
+  const [tab, setTab] = useState(user?.defaultTab === 'history' ? 'stats' : user?.defaultTab === 'allbets' ? 'betting' : (user?.defaultTab || 'betting'));
   const [extended, setExtended] = useState(!!user?.extendedStats);
 
   const [currentPassword, setCurrentPassword] = useState('');

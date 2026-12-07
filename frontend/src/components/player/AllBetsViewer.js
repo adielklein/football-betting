@@ -1,6 +1,6 @@
 import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
 import TeamShirt, { resultState } from '../TeamShirt';
 import { shirtsForMatch } from '../../data/kits';
@@ -24,8 +24,26 @@ import { goliPop } from '../../services/goliPop';
 import { REACTIONS, applyReaction, summarize, newReactionsOnMine } from '../../services/betReactions';
 import { toast } from '../../services/toast';
 import LiveSummary, { liveMineFor, LIVE_TONE } from './LiveSummary';
+import BetSection, { useSectionOpen, LiveDot } from './BetSection';
 
-function AllBetsViewer({ weeks, user, active = true }) {
+// משחק שהתחיל נחשב "הסתיים" כשיש לו תוצאה, כשהעדכון החי אומר שנגמר,
+// או (בלי עדכון חי בכלל) כשעברו שלוש שעות מהפתיחה
+const DONE_AFTER_MS = 3 * 3600 * 1000;
+export function isMatchDone(match, live, now = Date.now()) {
+  const r = match.result;
+  if (r && r.team1Goals !== undefined && r.team1Goals !== null) return true;
+  if (live && live.status) return live.status !== 'live' && live.status !== 'scheduled';
+  const start = new Date(match.fullDate).getTime();
+  return Number.isFinite(start) && now - start > DONE_AFTER_MS;
+}
+
+// embedded: בתוך לשונית ההימורים, מתחת למשחקים הפתוחים. בלי בוררי עונה/
+// חודש/שבוע: מציג את השבוע הנוכחי (currentWeek), ואם אין שבוע פתוח - את
+// השבוע האחרון שנחשף. המשחקים שהתחילו מתחלקים ל"חי עכשיו" ו"הסתיימו".
+function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWeek = null, onHasStarted }) {
+  const navigate = useNavigate();
+  const [liveOpen, toggleLive] = useSectionOpen('live');
+  const [doneOpen, toggleDone, setDoneOpen] = useSectionOpen('done');
   const avatarMap = useAvatarMap();
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
@@ -52,6 +70,14 @@ function AllBetsViewer({ weeks, user, active = true }) {
   const { liveByMatchId, anyLive, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
   // רק משחקים שכבר התחילו (ואי אפשר עוד להמר עליהם). מה שעוד פתוח - בלשונית ההימורים
   const startedMatches = selectedWeek ? matches.filter((m) => isMatchLocked(selectedWeek, m, matches)) : [];
+  const doneMatches = startedMatches.filter((m) => isMatchDone(m, liveByMatchId[m._id]));
+  const liveMatches = startedMatches.filter((m) => !isMatchDone(m, liveByMatchId[m._id]));
+  // לשונית ההימורים צריכה לדעת אם יש כאן מה להראות (כדי לוותר על כרטיס "ממתינים")
+  const hasStarted = startedMatches.length > 0;
+  // מדווחים רק אחרי שהשבוע נטען, כדי שכרטיס "ממתינים" לא יהבהב בינתיים
+  const [loadedFor, setLoadedFor] = useState(null);
+  const reportReady = !selectedWeek || loadedFor === selectedWeek._id;
+  useEffect(() => { if (embedded && onHasStarted && reportReady) onHasStarted(hasStarted); }, [embedded, hasStarted, reportReady]);
   const nextStart = selectedWeek ? nextLockAt(selectedWeek, matches) : null;
   // היפוך החולצה בלחיצה, לפי משחק וצד
   const [flipAt, setFlipAt] = useState({});
@@ -108,7 +134,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
   }, [active, matches, allBets, user.id, selectedWeek?.lockTime]);
 
   useEffect(() => {
-    if (!weeks || weeks.length === 0) return;
+    if (embedded || !weeks || weeks.length === 0) return;
     const lockedWeeks = weeks.filter(w => {
       // נחשף מרגע שמשחק אחד לפחות ננעל (services/betLock.js)
       return weekRevealed(w);
@@ -119,7 +145,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
   }, [weeks]);
 
   useEffect(() => {
-    if (!weeks || !selectedSeason) return;
+    if (embedded || !weeks || !selectedSeason) return;
     const lockedWeeks = weeks.filter(w => {
       // נחשף מרגע שמשחק אחד לפחות ננעל (services/betLock.js)
       return weekRevealed(w);
@@ -139,7 +165,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
   }, [weeks, selectedSeason]);
 
   useEffect(() => {
-    if (!weeks) return;
+    if (embedded || !weeks) return;
     let filtered = weeks.filter(w => {
       // נחשף מרגע שמשחק אחד לפחות ננעל (services/betLock.js)
       return weekRevealed(w);
@@ -155,6 +181,20 @@ function AllBetsViewer({ weeks, user, active = true }) {
       setSelectedWeek(null); setMatches([]); setAllBets([]); setUsers([]);
     }
   }, [weeks, selectedSeason, selectedMonth]);
+
+  // השבוע שמוצג במצב משולב: השבוע הפתוח להימורים, ואם אין - האחרון שנחשף.
+  // כשהגענו מהתראה לשבוע אחר, הוא נשאר עד שחוזרים לשבוע הנוכחי
+  const embeddedTarget = embedded && weeks
+    ? (currentWeek || [...weeks].filter((w) => weekRevealed(w)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] || null)
+    : null;
+  useEffect(() => {
+    if (!embedded || !weeks) return;
+    if (focusWeekId && focusApplied.current === search) return;
+    if ((embeddedTarget?._id || null) === (selectedWeek?._id || null)) return;
+    setSelectedWeek(embeddedTarget);
+    if (embeddedTarget) loadWeekData(embeddedTarget._id);
+    else { setMatches([]); setAllBets([]); setUsers([]); }
+  }, [embedded, weeks, embeddedTarget?._id, search]);
 
   // השבוע שאליו הפנתה ההתראה גובר על ברירת המחדל, וגם על הסינון: אם
   // הוא בחודש אחר, הסינון היה מסתיר אותו
@@ -180,6 +220,8 @@ function AllBetsViewer({ weeks, user, active = true }) {
     if (!matches.some((m) => m._id === focusMatchId)) return;
 
     setExpandedMatches((prev) => (prev[focusMatchId] ? prev : { ...prev, [focusMatchId]: true }));
+    // מקטע מקופל היה מסתיר את המשחק שההתראה הפנתה אליו
+    if (embedded) setDoneOpen(true);
 
     // אחרי הציור, אחרת האלמנט עוד לא במקומו
     const timer = setTimeout(() => {
@@ -234,7 +276,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
       console.error('Error loading week data:', error);
       if (seq !== loadSeq.current) return;
       setMatches([]); setAllBets([]); setUsers([]);
-    } finally { if (seq === loadSeq.current) setLoading(false); }
+    } finally { if (seq === loadSeq.current) { setLoading(false); setLoadedFor(weekId); } }
   };
 
   const getLeagueColor = (match) => {
@@ -305,83 +347,7 @@ function AllBetsViewer({ weeks, user, active = true }) {
     return { bg: '#e3f2fd', color: '#1565c0', text: `✅ +${points}` };
   };
 
-  return (
-    <div>
-      {/* סינונים */}
-      <div className="card" style={{ marginBottom: '0.75rem', padding: '0.75rem' }}>
-        <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>👥 הימורים של כל השחקנים</h2>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', marginBottom: '0.4rem' }}>
-          <select value={selectedSeason} onChange={(e) => { setSelectedSeason(e.target.value); setSelectedMonth(''); setSelectedWeek(null); }}
-            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}>
-            <option value="">כל העונות</option>
-            {availableSeasons.map(s => <option key={s} value={s}>עונת {s}</option>)}
-          </select>
-          <select value={selectedMonth} onChange={(e) => { setSelectedMonth(parseInt(e.target.value) || ''); setSelectedWeek(null); }}
-            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
-            disabled={!selectedSeason || availableMonths.length === 0}>
-            <option value="">כל החודשים</option>
-            {availableMonths.map(m => <option key={m} value={m}>{months.find(x => x.value === m)?.label}</option>)}
-          </select>
-        </div>
-
-        <select value={selectedWeek?._id || ''} onChange={(e) => {
-          const week = filteredWeeks.find(w => w._id === e.target.value);
-          setSelectedWeek(week || null);
-          if (week) loadWeekData(week._id);
-        }} className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
-          disabled={filteredWeeks.length === 0}>
-          <option value="">בחר שבוע נעול ({filteredWeeks.length} זמינים)</option>
-          {filteredWeeks.map(w => <option key={w._id} value={w._id}>{w.name} - {months.find(m => m.value === w.month)?.label}</option>)}
-        </select>
-
-        {filteredWeeks.length === 0 && selectedSeason && (
-          <div style={{ padding: '0.5rem', backgroundColor: 'var(--warn-bg, #fff8e1)', borderRadius: '8px', fontSize: 'var(--fs-sm)', color: 'var(--warn-fg, #f57f17)', marginTop: '0.4rem', border: '1px solid #ffe082' }}>
-            אין שבועות נעולים עבור הסינון הנבחר
-          </div>
-        )}
-      </div>
-
-      {!selectedWeek && filteredWeeks.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '2rem', background: 'var(--info-bg, #f8f9ff)' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.4rem' }}><GoliSprite mood="sleep" talk={false} size={84} /></div>
-          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>ההימורים של כולם ייחשפו כשהמשחקים יתחילו</p>
-        </div>
-      ) : !selectedWeek ? (
-        <div className="card" style={{ textAlign: 'center', padding: '1.5rem' }}>
-          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>בחר שבוע מהרשימה למעלה</p>
-        </div>
-      ) : loading ? (
-        <SkeletonCards cards={4} label="טוען הימורים..." />
-      ) : (
-        <div>
-          <div className="pitch-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-            <span style={{ fontWeight: '700', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>{selectedWeek.name}</span>
-            <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--warn-fg, #f57f17)', backgroundColor: 'var(--warn-bg, #fff8e1)', padding: '3px 10px', borderRadius: '10px', fontWeight: '700', border: '1px solid #ffe082' }}>
-              {selectedWeek.locked || (selectedWeek.lockTime && Date.now() >= new Date(selectedWeek.lockTime).getTime()) ? '🔒 נעול' : '⏳ נחשף משחק אחרי משחק'}
-            </span>
-          </div>
-
-          {matches.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '1rem' }}>
-              <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>אין משחקים בשבוע זה</p>
-            </div>
-          ) : startedMatches.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '1.6rem 1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.4rem' }}><GoliSprite mood="sleep" talk={false} size={76} /></div>
-              <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>
-                עוד לא התחיל אף משחק בשבוע הזה. ההימורים של כולם ייחשפו כשמשחק יתחיל
-                {nextStart ? ` (${new Date(nextStart).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })})` : ''}.
-              </p>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <LiveSummary
-                weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
-                myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
-                liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
-              />
-              {startedMatches.map((match, matchIndex) => (
+  const renderMatch = (match, matchIndex) => (
                 <div key={match._id} id={`match-${match._id}`} className="card" style={{
                   padding: '0.65rem',
                   position: 'relative',
@@ -653,7 +619,133 @@ function AllBetsViewer({ weeks, user, active = true }) {
                   </div>
                   </div>)}
                 </div>
-              ))}
+  );
+
+  if (embedded) {
+    if (!selectedWeek || startedMatches.length === 0) return null;
+    const isOtherWeek = currentWeek ? selectedWeek._id !== currentWeek._id : (embeddedTarget && selectedWeek._id !== embeddedTarget._id);
+    const summary = (
+      <LiveSummary
+        weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
+        myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
+        liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
+      />
+    );
+    return (
+      <div>
+        {/* הגענו מהתראה לשבוע שאינו הנוכחי */}
+        {isOtherWeek && (
+          <div className="pitch-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', margin: '0.6rem 0 0' }}>
+            <span style={{ fontWeight: 700, fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>📅 {selectedWeek.name}</span>
+            <button type="button" onClick={() => navigate('/betting')} style={{
+              border: 'none', borderRadius: '10px', padding: '4px 10px', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit',
+              background: 'var(--surface-3, #eef0f3)', color: 'var(--text-2, #3d434c)'
+            }}>חזרה לשבוע הנוכחי ✕</button>
+          </div>
+        )}
+        {liveMatches.length > 0 && (
+          <BetSection id="live" icon={<LiveDot />} title="חי עכשיו" count={liveMatches.length} open={liveOpen} onToggle={toggleLive}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {summary}
+              {liveMatches.map(renderMatch)}
+            </div>
+          </BetSection>
+        )}
+        {doneMatches.length > 0 && (
+          <BetSection id="done" icon="✅" title="הסתיימו" count={doneMatches.length} open={doneOpen} onToggle={toggleDone}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {liveMatches.length === 0 && summary}
+              {doneMatches.map(renderMatch)}
+              <div style={{ textAlign: 'center', fontSize: 'var(--fs-xs)', color: 'var(--text-4, #bbb)', padding: '0.25rem' }}>
+                🎯 מדויק | ✅ כיוון נכון | ❌ שגוי
+              </div>
+            </div>
+          </BetSection>
+        )}
+        {insightsFor && (
+          <MatchInsightsModal match={insightsFor.match} focusTeam={insightsFor.focusTeam} onClose={() => setInsightsFor(null)} />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* סינונים */}
+      <div className="card" style={{ marginBottom: '0.75rem', padding: '0.75rem' }}>
+        <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>👥 הימורים של כל השחקנים</h2>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', marginBottom: '0.4rem' }}>
+          <select value={selectedSeason} onChange={(e) => { setSelectedSeason(e.target.value); setSelectedMonth(''); setSelectedWeek(null); }}
+            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}>
+            <option value="">כל העונות</option>
+            {availableSeasons.map(s => <option key={s} value={s}>עונת {s}</option>)}
+          </select>
+          <select value={selectedMonth} onChange={(e) => { setSelectedMonth(parseInt(e.target.value) || ''); setSelectedWeek(null); }}
+            className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
+            disabled={!selectedSeason || availableMonths.length === 0}>
+            <option value="">כל החודשים</option>
+            {availableMonths.map(m => <option key={m} value={m}>{months.find(x => x.value === m)?.label}</option>)}
+          </select>
+        </div>
+
+        <select value={selectedWeek?._id || ''} onChange={(e) => {
+          const week = filteredWeeks.find(w => w._id === e.target.value);
+          setSelectedWeek(week || null);
+          if (week) loadWeekData(week._id);
+        }} className="input" style={{ width: '100%', fontSize: 'var(--fs-sm)', padding: '0.4rem', borderRadius: '10px' }}
+          disabled={filteredWeeks.length === 0}>
+          <option value="">בחר שבוע נעול ({filteredWeeks.length} זמינים)</option>
+          {filteredWeeks.map(w => <option key={w._id} value={w._id}>{w.name} - {months.find(m => m.value === w.month)?.label}</option>)}
+        </select>
+
+        {filteredWeeks.length === 0 && selectedSeason && (
+          <div style={{ padding: '0.5rem', backgroundColor: 'var(--warn-bg, #fff8e1)', borderRadius: '8px', fontSize: 'var(--fs-sm)', color: 'var(--warn-fg, #f57f17)', marginTop: '0.4rem', border: '1px solid #ffe082' }}>
+            אין שבועות נעולים עבור הסינון הנבחר
+          </div>
+        )}
+      </div>
+
+      {!selectedWeek && filteredWeeks.length === 0 ? (
+        <div className="card" style={{ textAlign: 'center', padding: '2rem', background: 'var(--info-bg, #f8f9ff)' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.4rem' }}><GoliSprite mood="sleep" talk={false} size={84} /></div>
+          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>ההימורים של כולם ייחשפו כשהמשחקים יתחילו</p>
+        </div>
+      ) : !selectedWeek ? (
+        <div className="card" style={{ textAlign: 'center', padding: '1.5rem' }}>
+          <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>בחר שבוע מהרשימה למעלה</p>
+        </div>
+      ) : loading ? (
+        <SkeletonCards cards={4} label="טוען הימורים..." />
+      ) : (
+        <div>
+          <div className="pitch-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+            <span style={{ fontWeight: '700', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>{selectedWeek.name}</span>
+            <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--warn-fg, #f57f17)', backgroundColor: 'var(--warn-bg, #fff8e1)', padding: '3px 10px', borderRadius: '10px', fontWeight: '700', border: '1px solid #ffe082' }}>
+              {selectedWeek.locked || (selectedWeek.lockTime && Date.now() >= new Date(selectedWeek.lockTime).getTime()) ? '🔒 נעול' : '⏳ נחשף משחק אחרי משחק'}
+            </span>
+          </div>
+
+          {matches.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '1rem' }}>
+              <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>אין משחקים בשבוע זה</p>
+            </div>
+          ) : startedMatches.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '1.6rem 1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.4rem' }}><GoliSprite mood="sleep" talk={false} size={76} /></div>
+              <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>
+                עוד לא התחיל אף משחק בשבוע הזה. ההימורים של כולם ייחשפו כשמשחק יתחיל
+                {nextStart ? ` (${new Date(nextStart).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })})` : ''}.
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <LiveSummary
+                weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
+                myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
+                liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
+              />
+              {startedMatches.map(renderMatch)}
 
               <div style={{ textAlign: 'center', fontSize: 'var(--fs-xs)', color: 'var(--text-4, #bbb)', padding: '0.25rem' }}>
                 🎯 מדויק | ✅ כיוון נכון | ❌ שגוי

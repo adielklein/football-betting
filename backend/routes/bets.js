@@ -185,7 +185,7 @@ router.post('/:id/react', requireUser, async (req, res) => {
           [bet.userId],
           `${emoji} תגובה מ${me.name} על ההימור שלך`,
           `${match.team1} ${p.team1Goals}-${p.team2Goals} ${match.team2}`,
-          { type: 'bet_reaction', url: `/#/allbets?week=${bet.weekId}&match=${bet.matchId}`, dedupeKey: `react:${bet._id}:${me._id}` }
+          { type: 'bet_reaction', url: `/#/betting?week=${bet.weekId}&match=${bet.matchId}`, dedupeKey: `react:${bet._id}:${me._id}` }
         );
       } catch (e) {
         console.warn('reaction push failed:', e.message);

@@ -21,6 +21,7 @@ import { API_URL as API_BASE } from '../../config';
 import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
 import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
+import BetSection, { useSectionOpen } from './BetSection';
 import CalendarSheet from './CalendarSheet';
 import GoliHome, { SleepyGoli } from './GoliHome';
 import ImportBetsBanner from './ImportBetsBanner';
@@ -108,7 +109,8 @@ const describeSaveError = (serverMessage) => {
 // לפני שסוגרים את האפליקציה.
 const AUTOSAVE_DELAY = 900;
 
-function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onOpenAllBets, onBetsImported, active = true }) {
+function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onBetsImported, active = true, startedSlot = null, hasStarted = false }) {
+  const [openSection, toggleOpenSection] = useSectionOpen('open');
   const [insightsFor, setInsightsFor] = useState(null);
   const [localBets, setLocalBets] = useState({});
   // מצב שמירה לכל משחק: 'saving' בזמן שליחה, 'error' אחרי כישלון
@@ -429,9 +431,13 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     return () => { clearTimeout(start); clearTimeout(hide); };
   }, [bets, matches.length, doneNow, selectedWeek?._id]);
 
+  // אין שבוע פתוח להימורים. אם יש משחקים חיים או שהסתיימו (של השבוע
+  // האחרון) - הם המסך, בלי כרטיס "ממתינים" מעליהם
   if (!selectedWeek?.active) {
+    // הסלוט תמיד באותו מקום בעץ, אחרת הוא נבנה מחדש בכל החלפה
     return (
-      <div className="card" style={{
+      <>
+      {!hasStarted && <div className="card" style={{
         textAlign: 'center',
         padding: '2.5rem 1rem',
         background: 'var(--info-bg, #f8f9ff)'
@@ -440,13 +446,16 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.2rem' }}><SleepyGoli size={92} /></div>
         <h2 style={{ fontSize: 'var(--fs-md)', color: 'var(--text-2, #444)', marginBottom: '0.3rem' }}>ממתינים לשבוע החדש</h2>
         <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)' }}>השבוע עדיין לא הופעל על ידי המנהל</p>
-      </div>
+      </div>}
+      {startedSlot}
+      </>
     );
   }
 
   if (isLocked() || (matches.length > 0 && openMatches.length === 0)) {
     return (
-      <div className="card" style={{
+      <>
+      {!hasStarted && <div className="card" style={{
         textAlign: 'center',
         padding: '2.5rem 1rem',
         background: 'var(--warn-bg, #fff8f0)'
@@ -459,13 +468,9 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
             : <>ההימורים ל{selectedWeek.name} נסגרו עם תחילת המשחק הראשון
               {selectedWeek.lockTime ? ` (${new Date(selectedWeek.lockTime).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })})` : ''}.</>}
         </p>
-        {onOpenAllBets && (
-          <button type="button" onClick={onOpenAllBets} className="btn" style={{
-            marginTop: '0.8rem', border: 'none', borderRadius: '12px', padding: '0.6rem 1.1rem', fontWeight: 800, cursor: 'pointer',
-            background: 'var(--theme-tile, #2f6fd0)', color: 'var(--theme-tile-fg, #fff)'
-          }}>👥 לעקוב בכל ההימורים</button>
-        )}
-      </div>
+      </div>}
+      {startedSlot}
+      </>
     );
   }
 
@@ -589,6 +594,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
       {/* אותם משחקים כבר הומרו בליגה פרטית אחרת - אפשר להעתיק */}
       <ImportBetsBanner weekId={selectedWeek?._id} onImported={onBetsImported} />
 
+      <BetSection id="open" icon="✍️" title="פתוחים להימור" count={openMatches.length} open={openSection} onToggle={toggleOpenSection}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         {openMatches.map((match, index) => {
           const currentBet = localBets[match._id] || {};
@@ -863,6 +869,10 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           );
         })}
       </div>
+      </BetSection>
+
+      {/* משחקים שהתחילו: חי עכשיו, ואחריו הסתיימו */}
+      {startedSlot}
 
       <CalendarSheet open={calendarOpen} onClose={() => setCalendarOpen(false)} matches={matches} bets={bets} weekName={selectedWeek?.name} />
 

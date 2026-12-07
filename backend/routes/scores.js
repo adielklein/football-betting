@@ -184,8 +184,8 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
           // כשיש כמה משחקים אין משחק אחד לפתוח, ולכן רק השבוע
           const single = eu.exactMatches.length === 1 ? eu.exactMatches[0] : null;
           const url = single
-            ? `/#/allbets?week=${weekId}&match=${single.matchId}`
-            : `/#/allbets?week=${weekId}`;
+            ? `/#/betting?week=${weekId}&match=${single.matchId}`
+            : `/#/betting?week=${weekId}`;
 
           await require('../services/leagueNotify').sendToLeagueUsers(leagueId, [eu.userId], title, body, {
             type: 'exact_score',
@@ -236,7 +236,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
             type: 'match_end',
             matchId: String(match._id),
             // אותו היגיון: סוף משחק עם הניקוד מוביל למשחק עצמו
-            url: `/#/allbets?week=${weekId}&match=${String(match._id)}`,
+            url: `/#/betting?week=${weekId}&match=${String(match._id)}`,
             dedupeKey: `${leagueId || ''}:${match.externalId || match._id}:${eventKey(event)}`
           });
         }

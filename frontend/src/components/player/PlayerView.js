@@ -11,6 +11,7 @@ import SettingsView from './SettingsView';
 import ErrorBoundary from '../ErrorBoundary';
 import { confirmLeave } from '../../services/unsavedGuard';
 import useTabRoute from '../../services/useTabRoute';
+import { useLocation, useNavigate } from 'react-router-dom';
 import useSwipeNav from '../../services/useSwipeNav';
 import BottomNav from './BottomNav';
 import { stepTab } from '../../services/swipeNav';
@@ -66,18 +67,29 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const [matches, setMatches] = useState([]);
   const [bets, setBets] = useState({});
   const [leaderboard, setLeaderboard] = useState([]);
+  // יש משחקים שהתחילו (חי / הסתיימו) - מדווח מתוך לשונית ההימורים
+  const [hasStarted, setHasStarted] = useState(false);
   // הלשונית נגזרת מהכתובת, כדי שכפתור "חזור" יחזור ללשונית הקודמת
   // במקום לצאת מהאפליקציה, ושרענון או קישור ינחתו במקום הנכון.
   // הלשוניות הנראות בסרגל. ההגדרות אינן ביניהן - הן מסך שלם שנפתח
   // מגלגל השיניים בכותרת, ולכן אין סיבה שיגזלו מקום בסרגל צר ממילא
-  const VISIBLE_TABS = ['betting', 'allbets', 'leaderboard', 'stats'];
+  // "כל ההימורים" כבר אינו לשונית: משחקים שהתחילו מופיעים בהימורים, מתחת לפתוחים
+  const VISIBLE_TABS = ['betting', 'leaderboard', 'stats'];
   // ניהול - רק למנהל הליגה הנוכחית (הלשונית מופיעה בסרגל רק לו)
   const TAB_KEYS = [...VISIBLE_TABS, 'settings', 'manage'];
   // מסך הפתיחה הוא העדפה של המשתמש. לשונית שנשמרה ואינה קיימת יותר
   // נופלת להימורים, כדי שהעדפה ישנה לא תוביל למסך ריק
   // היסטוריה כבר אינה לשונית (היא בתוך סטטיסטיקה), ומי שבחר בה נוחת שם
-  const savedTab = user?.defaultTab === 'history' ? 'stats' : user?.defaultTab;
+  const savedTab = user?.defaultTab === 'history' ? 'stats' : user?.defaultTab === 'allbets' ? 'betting' : user?.defaultTab;
   const preferredTab = VISIBLE_TABS.includes(savedTab) ? savedTab : 'betting';
+  // קישורים ישנים (התראות שכבר נשלחו) ל"כל ההימורים" נוחתים בהימורים,
+  // עם השבוע והמשחק שבכתובת
+  const location = useLocation();
+  const navigate = useNavigate();
+  const legacyAllBets = /^\/allbets(\/|$)/.test(location.pathname);
+  useLayoutEffect(() => {
+    if (legacyAllBets) navigate(`/betting${location.search}`, { replace: true });
+  }, [legacyAllBets, location.search, navigate]);
   const [activeTab, setActiveTab] = useTabRoute(
     TAB_KEYS,
     preferredTab,
@@ -299,7 +311,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
 
   const tabs = [
     { key: 'betting', label: 'הימורים', icon: '⚽' },
-    { key: 'allbets', label: 'כל ההימורים', icon: '👥' },
     { key: 'leaderboard', label: 'טבלה', icon: '🏆' },
     { key: 'stats', label: 'סטטיסטיקה', icon: '📊' },
     ...(currentLeague?.role === 'manager' ? [{ key: 'manage', label: 'ניהול', icon: '🛠' }] : [])
@@ -385,15 +396,14 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               user={user}
               onBetUpdate={handleBetUpdate}
               onBetSaved={handleBetSaved}
-              onOpenAllBets={() => goTab('allbets')}
+              hasStarted={hasStarted}
+              startedSlot={(
+                <AllBetsViewer weeks={weeks} user={user} active={activeTab === 'betting'} embedded currentWeek={selectedWeek} onHasStarted={setHasStarted} />
+              )}
               onBetsImported={() => selectedWeek && loadWeekData(selectedWeek._id)}
               active={activeTab === 'betting'}
             />
             </>
-          ))}
-
-          {tabPane('allbets', (
-            <AllBetsViewer weeks={weeks} user={user} active={activeTab === 'allbets'} />
           ))}
 
           {tabPane('leaderboard', (
