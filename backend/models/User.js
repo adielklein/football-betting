@@ -115,13 +115,14 @@ const userSchema = new mongoose.Schema({
     matchEndAlerts: {
       type: Boolean,
       default: false
-    }
-  },
-    // דרמה בדקה ה-90: גול מאוחר שהציל או שבר את ההימור (services/lateDrama)
+    },
+    // דרמה בדקה ה-90: גול מאוחר שהציל או שבר את ההימור (services/lateDrama).
+    // חייב להיות בתוך pushSettings - מחוץ לו מונגוס מוחק את השדה בשמירה בשקט
     lateDramaAlerts: {
       type: Boolean,
       default: false
-    },
+    }
+  },
   createdAt: {
     type: Date,
     default: Date.now

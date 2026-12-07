@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.0'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.1'; // עבודה בלי קליטה
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -174,10 +174,27 @@ self.addEventListener('push', (event) => {
   console.log('🔔 [SW] Showing notification:', data.title);
   console.log('🔔 [SW] Options:', notificationOptions);
 
+  // התראת בדיקה: דיווח לשרת שההתראה הגיעה לטלפון ואם הוצגה
+  const ackId = data.data && data.data.ackId;
+  const ack = (status, error) => {
+    if (!ackId) return Promise.resolve();
+    const host = self.location.hostname;
+    const api = host === 'localhost' ? 'http://localhost:5000/api'
+      : /staging/i.test(host) ? 'https://football-betting-backend-staging.onrender.com/api'
+      : 'https://football-betting-backend.onrender.com/api';
+    const permission = typeof Notification !== 'undefined' ? Notification.permission : 'unknown';
+    return fetch(`${api}/notifications/ack`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ackId, status, permission, error: error ? String(error.message || error) : undefined })
+    }).catch(() => {});
+  };
+
   event.waitUntil(
     self.registration.showNotification(data.title, notificationOptions)
       .then(() => {
         console.log('✅ [SW] Notification shown successfully');
+        return ack('shown');
       })
       .catch(error => {
         // דפדפן שדוחה חלק מהאפשרויות (תמונה, כפתורים, רטט - קרה בדפדפן של
@@ -189,9 +206,12 @@ self.addEventListener('push', (event) => {
           icon: '/logo192.png',
           tag: data.tag || 'default',
           data: data.data || {}
-        });
+        }).then(() => ack('shown-plain', error));
       })
-      .catch(error => console.error('❌ [SW] Plain notification failed too:', error))
+      .catch(error => {
+        console.error('❌ [SW] Plain notification failed too:', error);
+        return ack('failed', error);
+      })
   );
   
   console.log('🔔 [SW] ========================================');

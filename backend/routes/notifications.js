@@ -477,6 +477,30 @@ router.get('/latest', async (req, res) => {
 });
 
 // 🔧 בדיקת התראה - תומך בשני המבנים
+// 📬 קבלות של התראות בדיקה. רכיב ההתראות בטלפון לא מחובר למשתמש, ולכן
+// הוא מזדהה רק במזהה החד-פעמי שנשלח בהתראה עצמה. מזהה לא מוכר נדחה
+const pendingAcks = new Map();
+const ACK_TTL_MS = 30 * 60 * 1000;
+function newAckId(name, endpoint) {
+  const now = Date.now();
+  for (const [id, a] of pendingAcks) if (now - a.at > ACK_TTL_MS) pendingAcks.delete(id);
+  const id = require('crypto').randomBytes(12).toString('hex');
+  const host = String(endpoint || '').replace(/^https?:\/\//, '').split('/')[0];
+  pendingAcks.set(id, { name, host, at: now });
+  return id;
+}
+
+router.post('/ack', (req, res) => {
+  const { ackId, status, error, permission } = req.body || {};
+  const a = pendingAcks.get(String(ackId || ''));
+  if (!a) return res.status(404).json({ ok: false });
+  pendingAcks.delete(String(ackId));
+  const secs = Math.round((Date.now() - a.at) / 1000);
+  const clip = (v, n) => String(v || '').slice(0, n);
+  console.log(`📬 [PUSH] התראת בדיקה הגיעה למכשיר של ${a.name} (${a.host}) אחרי ${secs} שניות · ${clip(status, 20)} · הרשאה: ${clip(permission, 20)}${error ? ` · ${clip(error, 200)}` : ''}`);
+  res.json({ ok: true });
+});
+
 router.post('/test', requireSelfOrAdmin((req) => req.body?.userId), async (req, res) => {
   try {
     const { userId } = req.body;
@@ -492,13 +516,6 @@ router.post('/test', requireSelfOrAdmin((req) => req.body?.userId), async (req, 
     
     const subscriptions = getUserSubscriptions(user);
     
-    const payload = {
-      title: '🎯 בדיקת התראה',
-      body: 'זו התראת בדיקה - ההתראות עובדות מצוין!',
-      icon: '/logo192.png',
-      badge: '/logo192.png'
-    };
-    
     console.log(`🧪 Sending test to ${user.name} (${subscriptions.length} devices)`);
     
     let sent = 0;
@@ -506,6 +523,17 @@ router.post('/test', requireSelfOrAdmin((req) => req.body?.userId), async (req, 
     const errors = [];
 
     for (const subscription of subscriptions) {
+      // לכל מכשיר מזהה קבלה משלו: רכיב ההתראות בטלפון מדווח בו שההתראה
+      // הגיעה והוצגה. כך יודעים אם התקלה בדרך או במכשיר עצמו
+      const ackId = newAckId(user.name, subscription.endpoint);
+      const payload = {
+        title: '🎯 בדיקת התראה',
+        body: 'זו התראת בדיקה - ההתראות עובדות מצוין!',
+        icon: '/logo192.png',
+        badge: '/logo192.png',
+        tag: `test-${Date.now()}`,
+        data: { ackId }
+      };
       const success = await sendNotification(subscription, payload, errors);
       if (success) {
         sent++;
