@@ -22,7 +22,7 @@ import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
 import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import CalendarSheet from './CalendarSheet';
-import GoliHome from './GoliHome';
+import GoliHome, { SleepyGoli } from './GoliHome';
 import ImportBetsBanner from './ImportBetsBanner';
 import { goliPop } from '../../services/goliPop';
 
@@ -437,7 +437,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
         background: 'var(--info-bg, #f8f9ff)'
       }}>
         {/* גולי ישן עד שהשבוע הבא נפתח */}
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.5rem' }}><GoliSprite mood="sleep" talk={false} size={92} /></div>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.2rem' }}><SleepyGoli size={92} /></div>
         <h2 style={{ fontSize: 'var(--fs-md)', color: 'var(--text-2, #444)', marginBottom: '0.3rem' }}>ממתינים לשבוע החדש</h2>
         <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)' }}>השבוע עדיין לא הופעל על ידי המנהל</p>
       </div>

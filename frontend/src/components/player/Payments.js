@@ -105,7 +105,7 @@ export function PaymentsPanel({ league }) {
   const isCurrent = month === data.current;
   return (
     <div>
-      <div style={card}>
+      <div style={card} data-tour="manage-paylink">
         <b style={{ fontSize: 'var(--fs-sm)' }}>🔗 קישור לקבוצת הביט</b>
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', margin: '4px 0 8px' }}>מעתיקים את הקישור מביט. כשיש קישור - מי שלא שילם רואה פס קטן במסך ההימורים. בלי קישור אין תשלום בליגה</div>
         <div style={{ display: 'flex', gap: 8 }}>

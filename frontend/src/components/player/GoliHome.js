@@ -139,3 +139,58 @@ export default function GoliHome({ saved, total, urgent }) {
     </span>
   );
 }
+
+// גולי שישן במסך "ממתינים לשבוע החדש": גם הוא תופס את המטבע מהכותרת -
+// מתעורר, מרים ידיים, תופס, "אאוץ', חם" וזורק בחזרה, ואז חוזר לישון
+export function SleepyGoli({ size = 92 }) {
+  const still = reducedMotion();
+  const boxRef = useRef(null);
+  const [stage, setStage] = useState(null);
+  const [holding, setHolding] = useState(null);
+  const timer = useRef(0);
+  const show = (s, ms) => {
+    clearTimeout(timer.current);
+    setStage(s);
+    timer.current = setTimeout(() => setStage(null), ms);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const onCoin = (e) => {
+      const el = boxRef.current;
+      const d = e.detail;
+      if (!el || !d || d.target) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return;
+      const k = (size * 0.8) / 2 / 101;
+      d.target = el;
+      d.point = () => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left + size / 2 + (CATCH.x - 108) * k, y: b.top + size * 1.15 * 0.46 + (CATCH.y - 115) * k, size: CATCH.d * k };
+      };
+      show('ready', 4000);
+      d.onCatch = () => { setHolding(themeIcon()); show('caught', 4000); };
+      d.onThrow = () => { setHolding(null); show('hot', 1700); };
+    };
+    window.addEventListener('goli-coin', onCoin);
+    return () => window.removeEventListener('goli-coin', onCoin);
+  }, [size]); // eslint-disable-line react-hooks/exhaustive-deps
+  const line = stage ? PET_LINES[stage] : null;
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+      <span ref={boxRef} style={{ display: 'inline-block', lineHeight: 0 }}>
+        <GoliSprite mood={stage || 'sleep'} stepKey={stage || 'sleep'} size={size} still={still} talk={false}
+          held={stage === 'caught' && holding ? (
+            <span style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%',
+              backgroundImage: holding.img, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center',
+              fontSize: size * 0.3, lineHeight: 1, filter: 'sepia(1) saturate(4) hue-rotate(-25deg) brightness(1.2)'
+            }}>{holding.img ? null : (holding.emoji || '⚽')}</span>
+          ) : null} />
+      </span>
+      <span role="status" style={{
+        minHeight: 22, visibility: line ? 'visible' : 'hidden', background: 'var(--surface-3, #eef0f3)', color: 'var(--text, #23272f)',
+        borderRadius: 12, padding: '3px 10px', fontSize: 'var(--fs-xs)', fontWeight: 800
+      }}>{line || ' '}</span>
+    </span>
+  );
+}

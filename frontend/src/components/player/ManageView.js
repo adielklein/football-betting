@@ -7,7 +7,7 @@ import GoliSprite from '../GoliSprite';
 import { toast } from '../../services/toast';
 import { LeagueBadge, InviteShare, primaryBtn, inputStyle, Sheet } from './LeagueSheets';
 import { setLeague } from '../../services/leagueStore';
-import StoryViewer from './StoryViewer';
+import Walkthrough from '../Walkthrough';
 import LeagueMultiPicker from './LeagueMultiPicker';
 import { groupLeagues } from '../../utils/leagueGroups';
 import { resizeImage } from '../../services/imageResize';
@@ -76,7 +76,7 @@ function WeeksTab({ league }) {
   return (
     <div>
       <GoliTip mood="wave">{weeks && weeks.length ? 'בוחרים שבוע כדי לנהל אותו, או פותחים חדש' : `ברוכים הבאים לניהול "${league.name}"! מתחילים בשבוע ראשון`}</GoliTip>
-      <button type="button" onClick={() => setWizard(true)} style={{ ...primaryBtn, marginTop: 0, marginBottom: '0.7rem' }}>➕ שבוע חדש</button>
+      <button type="button" data-tour="manage-new-week" onClick={() => setWizard(true)} style={{ ...primaryBtn, marginTop: 0, marginBottom: '0.7rem' }}>➕ שבוע חדש</button>
       {weeks === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)' }}>טוען...</div>}
       {(weeks || []).map((w) => {
         const st = statusOf(w);
@@ -477,7 +477,7 @@ function MembersTab({ league }) {
   return (
     <div>
       <GoliTip>{`משתתפים ב${MONTHS[month - 1]}: מי שהמתג שלו כבוי לא נספר בטבלה החודשית`}</GoliTip>
-      <div style={card}>
+      <div style={card} data-tour="manage-members">
         {members === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)' }}>טוען...</div>}
         {(members || []).map((m) => {
           const plays = !excluded.has(String(m.userId));
@@ -541,7 +541,7 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
         </div>
       </div>
 
-      <div style={card}>
+      <div style={card} data-tour="manage-invite">
         <b style={{ fontSize: 'var(--fs-md)' }}>🔗 הזמנת חברים</b>
         <InviteShare league={lg} />
         <div style={{ display: 'flex', gap: 8, marginTop: '0.5rem' }}>
@@ -621,13 +621,16 @@ function DeleteLeague({ league }) {
 }
 
 // ── המסך ───────────────────────────────────────────────────────────
-// סיור קצר בפעם הראשונה שנכנסים לניהול ליגה (ושוב מ"איך זה עובד")
-const introSlides = (league) => [
-  { theme: 'team', kicker: '🛠 ניהול הליגה', title: `ברוכים הבאים לניהול "${league.name}"!`, hero: 'כאן מנהלים את הליגה', sub2: 'שבועות, משחקים, חברים - הכל מכאן', mood: 'wave' },
-  { theme: 'green', kicker: '📅 שבוע חדש', title: 'שבוע חדש בשלושה צעדים', lines: ['1. בוחרים ליגות כדורגל ותאריכים', '2. מסמנים משחקים מהרשימה של 365', '3. נותנים שם, בודקים, ו🚀 מפעילים'], mood: 'idle' },
-  { theme: 'blue', kicker: '⚽ תוצאות', title: 'התוצאות והניקוד - לבד', lines: ['התוצאות מגיעות אוטומטית מ-365', 'הניקוד מחושב לבד אחרי כל משחק', 'אם משהו לא הגיע - ✏️ ליד המשחק ומזינים ידנית'], mood: 'celebrate' },
-  { theme: 'purple', kicker: '🔗 חברים', title: 'מזמינים את החבר׳ה', lines: ['בלשונית "ליגה" יש קישור הזמנה', 'שולחים בוואטסאפ, והם מצטרפים לבד', 'ב"חברים" קובעים מי משתתף בכל חודש'], mood: 'wave' },
-  { theme: 'team', kicker: '🏁 מתחילים', title: 'שני צעדים ראשונים', lines: ['1. 🔗 שולחים את קישור ההזמנה (לשונית "ליגה")', '2. 📅 פותחים את השבוע הראשון (לשונית "שבוע")', 'וזהו - הליגה באוויר! ❔ "איך זה עובד" מחזיר את ההסבר'], mood: 'celebrate' }
+// סיור עם גולי בפעם הראשונה שנכנסים לניהול ליגה (ושוב מ"איך זה עובד"):
+// מאיר את הכפתורים האמיתיים ועובר בין הלשוניות לבד (components/Walkthrough.js)
+const manageTour = (league) => [
+  { id: 'm-welcome', tab: 'weeks', title: `ברוכים הבאים לניהול "${league.name}"!`, body: <>כאן מנהלים את הליגה: שבועות, משחקים, חברים ותשלום. אראה לך בדקה.</>, cta: 'יאללה' },
+  { id: 'm-week', tab: 'weeks', target: 'manage-new-week', title: 'שבוע חדש בשלושה צעדים', body: <>1. בוחרים ליגות כדורגל ותאריכים. 2. מסמנים משחקים מהרשימה. 3. נותנים שם, בודקים ו<b>🚀 מפעילים</b> - וכולם מקבלים התראה.</> },
+  { id: 'm-results', tab: 'weeks', target: 'manage-new-week', title: 'התוצאות והניקוד - לבד', body: <>התוצאות מגיעות אוטומטית, והניקוד מחושב אחרי כל משחק. אם משהו לא הגיע - נכנסים לשבוע ומזינים ידנית עם ✏️.</> },
+  { id: 'm-members', tab: 'members', target: 'manage-members', title: 'החברים בליגה', body: <>כאן רואים מי בליגה. <b>המתג של החודש</b> קובע מי נספר בטבלה החודשית, ו-✕ מוציא מהליגה (ההיסטוריה נשמרת).</> },
+  { id: 'm-pay', tab: 'pay', target: ['manage-paylink', 'manage-tab-pay'], title: 'תשלום חודשי', body: <>מדביקים כאן קישור לקבוצת הביט. מי שלא שילם רואה פס קטן ולוחץ "שילמתי", ואז מאשרים כאן ברשימה.</> },
+  { id: 'm-invite', tab: 'league', target: 'manage-invite', title: 'מזמינים את החבר׳ה', body: <>שולחים את קישור ההזמנה בוואטסאפ, והם מצטרפים לבד. כאן גם שם, תמונה והגדרות הליגה.</> },
+  { id: 'm-done', tab: 'weeks', target: 'manage-new-week', title: 'וזהו - מתחילים!', body: <>שולחים הזמנה, פותחים שבוע ראשון, והליגה באוויר. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'יאללה, מתחילים!' }
 ];
 
 export default function ManageView({ league, onLeagueChanged }) {
@@ -649,10 +652,10 @@ export default function ManageView({ league, onLeagueChanged }) {
         </div>
         <button type="button" onClick={() => setIntro(true)} style={{ ...soft, padding: '0.35rem 0.6rem', fontSize: 'var(--fs-xs)' }}>❔ איך זה עובד</button>
       </div>
-      {intro && <StoryViewer slides={introSlides(league)} onClose={closeIntro} actionLabel="יאללה, מתחילים!" onAction={closeIntro} labelledBy="manage-intro-title" />}
+      {intro && <Walkthrough steps={manageTour(league)} onTab={setTab} onClose={closeIntro} />}
       <div role="tablist" style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
         {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} style={{
+          <button key={k} type="button" role="tab" data-tour={`manage-tab-${k}`} aria-selected={tab === k} onClick={() => setTab(k)} style={{
             padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
             background: tab === k ? 'var(--surface, #fff)' : 'transparent', color: tab === k ? 'var(--theme-primary-text, #a50044)' : 'var(--text-3, #5f6670)',
             boxShadow: tab === k ? '0 2px 8px rgba(0,0,0,0.1)' : 'none'
