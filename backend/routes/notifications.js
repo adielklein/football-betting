@@ -262,21 +262,26 @@ router.post('/subscribe', requireSelfOrAdmin((req) => req.body?.userId), async (
     // שלח התראת בדיקה
     const payload = {
       title: '✅ התראות הופעלו',
-      body: `תקבל תזכורת ${hoursBeforeLock || 2} שעות לפני נעילת השבוע`,
+      body: `תזכורת תגיע ${hoursBeforeLock || 2} שעות לפני נעילת השבוע`,
       icon: '/logo192.png',
       badge: '/logo192.png'
     };
 
-    const sent = await sendNotification(subscription, payload);
-
-    if (sent) {
-      res.json({
-        message: 'Subscription saved successfully',
-        deviceCount: user.pushSettings.subscriptions.length
-      });
-    } else {
-      res.status(500).json({ message: 'Failed to send test notification' });
+    // מנוי שנוצר הרגע לפעמים עוד לא "התיישב" אצל Google, והשליחה הראשונה
+    // נדחית ב-410 למרות שהוא תקין (נראה בלוג: 410, ואחרי 5 שניות אותו מנוי
+    // עובד). ניסיון שני אחרי רגע, וגם אם הוא נכשל - ההרשמה עצמה נשמרה,
+    // ואין סיבה להציג למשתמש שגיאה ולגרום לו להירשם שוב
+    let sent = await sendNotification(subscription, payload);
+    if (!sent) {
+      await new Promise((r) => setTimeout(r, 2500));
+      sent = await sendNotification(subscription, payload);
     }
+
+    res.json({
+      message: 'Subscription saved successfully',
+      deviceCount: user.pushSettings.subscriptions.length,
+      welcomeSent: sent
+    });
   } catch (error) {
     console.error('Error saving subscription:', error);
     res.status(500).json({ message: error.message });
