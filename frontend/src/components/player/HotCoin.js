@@ -31,9 +31,17 @@ const landOnRow = (coin, from, size, row, end) => {
   const r0 = row.getBoundingClientRect();
   const off = r0.top < 90 || r0.bottom > window.innerHeight - 90;
   if (off) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // קודם קופץ מהכותרת למעלה ומרחף, ובינתיים הדף גולל לשורה
+  const HOP = 'translate(0px, -46px) rotate(300deg) scale(1.1)';
+  const hop = coin.animate([
+    { transform: 'translate(0,0) rotate(0) scale(1)' },
+    { transform: HOP }
+  ], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'forwards' });
+  const hopDone = new Promise((res) => { hop.onfinish = res; });
   // מכוונים רק אחרי שהגלילה נעצרה. קודם זה כוון אחרי 450ms קבועים, כשהגלילה
   // עוד זזה - השורה המשיכה לעלות והמטבע נחת מתחתיה
-  const whenStill = (go) => {
+  const whenStill = (go0) => {
+    const go = () => hopDone.then(go0);
     if (!off) { go(); return; }
     let last = null, still = 0;
     const t0 = performance.now();
@@ -51,11 +59,12 @@ const landOnRow = (coin, from, size, row, end) => {
     // נוחת בצד של השורה שבו אין ניקוד (צד שמאל הוא הניקוד ב-RTL)
     const dx = r.left + r.width * 0.5 - a.x, dy = r.top + r.height / 2 - a.y;
     const there = `translate(${dx}px, ${dy}px) rotate(720deg) scale(.55)`;
+    hop.cancel();
     coin.animate([
-      { transform: 'translate(0,0) rotate(0) scale(1)' },
-      { transform: `translate(${dx * 0.5}px, ${Math.min(dy * 0.5, dy - 80)}px) rotate(360deg) scale(.9)`, offset: 0.55 },
+      { transform: HOP },
+      { transform: `translate(${dx * 0.5}px, ${Math.min(dy * 0.5, dy - 80, -60)}px) rotate(540deg) scale(1)`, offset: 0.4 },
       { transform: there }
-    ], { duration: 750, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+    ], { duration: 800, easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
       row.animate([
         { transform: 'scale(1)', boxShadow: '0 0 0 0 rgba(255,200,0,0)' },
         { transform: 'scale(1.06) translateY(-4px)', boxShadow: '0 0 0 4px var(--theme-accent, #ffd54a), 0 0 26px 6px var(--theme-accent, #ffd54a)', offset: 0.3 },
