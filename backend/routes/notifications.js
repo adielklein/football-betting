@@ -515,6 +515,27 @@ router.post('/test', requireSelfOrAdmin((req) => req.body?.userId), async (req, 
     }
     
     const subscriptions = getUserSubscriptions(user);
+
+    // בדיקה מושהית: עונים מיד ושולחים אחרי כמה שניות, כדי שהמשתמש יספיק
+    // לצאת מהאפליקציה. התוצאה נכתבת ללוג בלבד
+    const delaySec = Math.min(30, Math.max(0, Number(req.body?.delaySec) || 0));
+    if (delaySec > 0) {
+      console.log(`🧪 Test to ${user.name} scheduled in ${delaySec}s`);
+      setTimeout(() => {
+        for (const subscription of subscriptions) {
+          const ackId = newAckId(user.name, subscription.endpoint);
+          sendNotification(subscription, {
+            title: '🎯 בדיקת התראה',
+            body: 'זו התראת בדיקה מושהית - ההתראות עובדות מצוין!',
+            icon: '/logo192.png',
+            badge: '/logo192.png',
+            tag: `test-${Date.now()}`,
+            data: { ackId }
+          }).catch(() => {});
+        }
+      }, delaySec * 1000);
+      return res.json({ message: 'Test scheduled', scheduled: true, delaySec, total: subscriptions.length });
+    }
     
     console.log(`🧪 Sending test to ${user.name} (${subscriptions.length} devices)`);
     
