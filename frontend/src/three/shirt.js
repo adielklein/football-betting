@@ -1,17 +1,25 @@
 // חולצה תלת-ממדית: גוף כגליל אליפטי רציף (פנים וגב), שרוולים כצינורות
-// מלאים שמצטרים לכיוון השרוול, כתפיים שסוגרות את החלק העליון, צווארון עגול
-// סביב הצוואר ובטנה כהה מבפנים - כך שגם מהצד היא נראית כמו חולצה. הטקסטורה היא ציור החולצה עצמו (ה-SVG של TeamShirt), עם
+// מלאים שמצטרים לכיוון השרוול, כתפיים שסוגרות את החלק העליון, צווארון
+// לפי סוגו (עגול / V / פולו) ובטנה כהה מבפנים - כך שגם מהצד היא נראית כמו חולצה. הטקסטורה היא ציור החולצה עצמו (ה-SVG של TeamShirt), עם
 // הסמל רק על הפנים. משמש את הסיבוב בלחיצה (ShirtSpinGL) ואת החולצות
 // שמסובבים באצבע בחלון הנתונים (ShirtViewer3D).
 
 import { loadImage } from './stage';
 
-export const VB_W = 48;
-export const VB_H = 44;
-const A = 12.5;      // חצי רוחב הגוף (יחידות ציור)
-const B = 6;         // חצי עומק (חולצה שטוחה יותר מגליל: עומק כ-0.5 מהרוחב)
-const X0 = 24 - A;   // 11.5
-const X1 = 24 + A;   // 36.5
+// אותה מערכת צירים כמו הציור השטוח (TeamShirt, viewBox="0 4 100 92"):
+// הטקסטורה מכסה בדיוק את המלבן הזה, וכל נקודה במודל לוקחת ממנו את הצבע
+// שמעליה. כך המודל והציור השטוח הם אותה חולצה - אותה גזרה, אותם פרטים
+export const VB_W = 100;
+export const VB_H = 92;
+const Y0 = 4;
+const A = 29;        // חצי רוחב הגוף (מבית השחי לבית השחי: 21 עד 79)
+const B = 16.5;      // חצי עומק (חולצה שטוחה יותר מגליל: כ-0.57 מהרוחב)
+const X0 = 50 - A;   // 21
+const X1 = 50 + A;   // 79
+const px = (x) => x - 50;               // ציור -> מודל
+const py = (y) => Y0 + VB_H / 2 - y;
+const tu = (x) => x / VB_W;             // ציור -> טקסטורה
+const tv = (y) => 1 - (y - Y0) / VB_H;
 
 // SVG שעל המסך -> שני קנבסים (פנים עם סמל, גב בלי)
 const rasterize = async (svgEl, texW, texH) => {
@@ -48,57 +56,45 @@ export const shirtCanvases = async (svgEl, crestSrc, texW = 512) => {
     const ctx = c.getContext('2d');
     ctx.drawImage(src, 0, 0, texW, texH);
     if (withCrest && crest) {
-      const s = texW * 0.17;
-      ctx.drawImage(crest, texW * 0.635 - s / 2, texH * 0.36 - s / 2, s, s);
+      // כמו בציור השטוח: 65% מהרוחב, 35% מהגובה, ברוחב 0.2
+      const s = texW * 0.2;
+      ctx.drawImage(crest, texW * 0.65 - s / 2, texH * 0.35 - s / 2, s, s);
     }
     return c;
   };
   const front = make(true);
-  // צבע הצווארון: צבע הצווארון של הערכה אם יש (קו בעובי 2.6 בציור),
-  // אחרת צבע הבד במרכז החזה, מעט כהה יותר
-  let collar = null;
-  const stroke = svgEl.querySelector('path[stroke-width="2.6"]');
-  if (stroke && stroke.getAttribute('stroke')) collar = stroke.getAttribute('stroke');
-  else {
+  // צבע הצווארון מהטקסטורה (data-collar), אחרת צבע הבד במרכז החזה, כהה יותר
+  let collar = svgEl.getAttribute('data-collar');
+  if (!collar) {
     try {
-      const d = front.getContext('2d').getImageData(Math.round(texW * 24 / VB_W), Math.round(texH * 8.5 / VB_H), 1, 1).data;
+      const d = front.getContext('2d').getImageData(Math.round(texW * 0.5), Math.round(texH * (1 - tv(30))), 1, 1).data;
       const k = 0.82;
       collar = `rgb(${Math.round(d[0] * k)},${Math.round(d[1] * k)},${Math.round(d[2] * k)})`;
     } catch (e) { collar = '#888'; }
   }
-  return { front, back: make(false, backImg || img), collar };
+  return { front, back: make(false, backImg || img), collar, neck: svgEl.getAttribute('data-neck') || 'crew' };
 };
 
-// חצי גליל אליפטי. θ במרווחים שווים; כל נקודה לוקחת מהטקסטורה את ה-x
-// המתאים, כך שהציור "נעטף" על הגוף. בגב - הטקסטורה במראה
+// חצי גליל אליפטי לכל גובה הטקסטורה. מה שמחוץ לגזרה שקוף בטקסטורה
+// (alphaTest), ולכן קו הכתפיים והצוואר נחתכים בדיוק כמו בציור. בגב -
+// הטקסטורה במראה
 const torsoGeometry = (THREE, back) => {
-  const nu = 32, nv = 2;
-  const pos = [], uv = [], idx = [];
+  const nu = 40, nv = 2;
+  const pos = [], uv = [];
   for (let j = 0; j <= nv; j++) {
-    const y = (j / nv) * VB_H;
+    const y = Y0 + (j / nv) * VB_H;
     for (let i = 0; i <= nu; i++) {
       const t = -Math.PI / 2 + (i / nu) * Math.PI;
       const sx = Math.sin(t);
-      pos.push(back ? -A * sx : A * sx, VB_H / 2 - y, back ? -B * Math.cos(t) : B * Math.cos(t));
-      uv.push((24 + A * sx) / VB_W, 1 - y / VB_H);
+      pos.push(back ? -A * sx : A * sx, py(y), back ? -B * Math.cos(t) : B * Math.cos(t));
+      uv.push(tu(50 + A * sx), tv(y));
     }
   }
-  for (let j = 0; j < nv; j++) {
-    for (let i = 0; i < nu; i++) {
-      const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  return toGeometry(THREE, pos, uv, gridIndex(nu, nv));
 };
 
 // עומק הגוף (חצי) בנקודה x של הציור
-const zAt = (x) => B * Math.sqrt(Math.max(0, 1 - ((x - 24) / A) ** 2));
+const zAt = (x) => B * Math.sqrt(Math.max(0, 1 - ((x - 50) / A) ** 2));
 
 // מסדר את המשולשים כך שהנורמל פונה החוצה (out(i) = כיוון החוצה בקודקוד i)
 const orient = (pos, idx, out) => {
@@ -132,29 +128,55 @@ const toGeometry = (THREE, pos, uv, idx) => {
   return g;
 };
 
-// שרוול: חצי צינור (פנים או גב) בין קצה הכתף/בית השחי לבין פתח השרוול.
-// מלפנים הוא מכסה בדיוק את השרוול שבציור, ובעומק יש לו נפח אליפטי.
-// הטקסטורה היא ההיטל של כל נקודה על הציור (בגב - במראה, כמו הגוף)
-const SLEEVE = { ru: [13.2, 4.2], rl: [11.5, 18.5], cu: [1, 15], cl: [7.5, 21.5], dr: 3.9, dc: 2.7 };
-const sleeveGeometry = (THREE, left, back) => {
+// קו הכתף בציור (TeamShirt BODY): מהצוואר (33,10) לקצה הכתף (15,16)
+const bez = (p0, p1, p2, p3, t) => {
+  const m = 1 - t;
+  return [
+    m * m * m * p0[0] + 3 * m * m * t * p1[0] + 3 * m * t * t * p2[0] + t * t * t * p3[0],
+    m * m * m * p0[1] + 3 * m * m * t * p1[1] + 3 * m * t * t * p2[1] + t * t * t * p3[1]
+  ];
+};
+const SHOULDER_PTS = Array.from({ length: 41 }, (_, k) => bez([33, 10], [28, 10], [21, 12], [15, 16], k / 40));
+const shoulderY = (x) => {
+  const d = x <= 50 ? x : 100 - x;
+  for (let k = 1; k < SHOULDER_PTS.length; k++) {
+    const a = SHOULDER_PTS[k - 1], b = SHOULDER_PTS[k];
+    if (d <= a[0] && d >= b[0]) return a[1] + ((b[1] - a[1]) * (a[0] - d)) / (a[0] - b[0]);
+  }
+  return 10;
+};
+
+// שרוול: חצי צינור (פנים או גב) מבית השחי ומקצה הכתף ועד פתח השרוול,
+// כמו השרוול שבציור. הקו העליון מתעגל החוצה (כמו הכתף בציור) ובעומק יש
+// לו נפח אליפטי שמצטמצם לכיוון הפתח
+const SLEEVE = { ru: [24, 11.6], rl: [23.5, 36.5], cu: [4.4, 31.6], cl: [16.5, 40.6], dr: 8, dc: 5.4, bow: 2.8 };
+const sleeveFrame = (left, s) => {
   const mx = (p) => (left ? p : [VB_W - p[0], p[1]]);
   const ru = mx(SLEEVE.ru), rl = mx(SLEEVE.rl), cu = mx(SLEEVE.cu), cl = mx(SLEEVE.cl);
-  const ns = 8, nf = 16;
+  const pu = [ru[0] + (cu[0] - ru[0]) * s, ru[1] + (cu[1] - ru[1]) * s];
+  const pl = [rl[0] + (cl[0] - rl[0]) * s, rl[1] + (cl[1] - rl[1]) * s];
+  // הקו העליון בקשת החוצה (הכי רחוק באמצע)
+  const dx = cu[0] - ru[0], dy = cu[1] - ru[1], len = Math.hypot(dx, dy);
+  let nx = dy / len, ny = -dx / len;
+  if ((pl[0] - pu[0]) * nx + (pl[1] - pu[1]) * ny > 0) { nx = -nx; ny = -ny; }
+  const b = SLEEVE.bow * Math.sin(Math.PI * s);
+  pu[0] += nx * b; pu[1] += ny * b;
+  return { pu, pl, d: SLEEVE.dr + (SLEEVE.dc - SLEEVE.dr) * s };
+};
+const sleeveGeometry = (THREE, left, back) => {
+  const ns = 10, nf = 18;
   const pos = [], uv = [], centers = [];
   for (let j = 0; j <= ns; j++) {
-    const s = j / ns;
-    const pu = [ru[0] + (cu[0] - ru[0]) * s, ru[1] + (cu[1] - ru[1]) * s];
-    const pl = [rl[0] + (cl[0] - rl[0]) * s, rl[1] + (cl[1] - rl[1]) * s];
+    const { pu, pl, d } = sleeveFrame(left, j / ns);
     const c = [(pu[0] + pl[0]) / 2, (pu[1] + pl[1]) / 2];
     const h = [(pu[0] - pl[0]) / 2, (pu[1] - pl[1]) / 2];
-    const d = SLEEVE.dr + (SLEEVE.dc - SLEEVE.dr) * s;
     for (let i = 0; i <= nf; i++) {
       const f = (i / nf) * Math.PI;
       const x = c[0] + h[0] * Math.cos(f), y = c[1] + h[1] * Math.cos(f);
       const z = (back ? -1 : 1) * d * Math.sin(f);
-      pos.push(x - 24, VB_H / 2 - y, z);
-      uv.push((back ? VB_W - x : x) / VB_W, 1 - y / VB_H);
-      centers.push([c[0] - 24, VB_H / 2 - c[1], 0]);
+      pos.push(px(x), py(y), z);
+      uv.push(tu(back ? VB_W - x : x), tv(y));
+      centers.push([px(c[0]), py(c[1]), 0]);
     }
   }
   const idx = gridIndex(nf, ns);
@@ -162,20 +184,18 @@ const sleeveGeometry = (THREE, left, back) => {
   return toGeometry(THREE, pos, uv, idx);
 };
 
-// כתף: גג מעט מקושת שסוגר את הגוף בין קו הכתף שבציור, מהפנים לגב
+// כתף: גג מעט מקושת שסוגר את הגוף לאורך קו הכתף, מהפנים לגב
 const shoulderGeometry = (THREE, left) => {
-  const xa = left ? X0 : 33, xb = left ? 15 : X1;
-  const ySh = (x) => (left ? 3 + (15 - x) * 0.5 : 3 + (x - 33) * 0.5);
-  const nx = 6, nz = 10;
+  const xa = left ? X0 : 67, xb = left ? 33 : X1;
+  const nx = 8, nz = 12;
   const pos = [], uv = [];
   for (let j = 0; j <= nz; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = xa + ((xb - xa) * i) / nx;
-      const zf = zAt(x);
-      const q = 1 - (2 * j) / nz;            // 1 מלפנים, -1 בגב
-      const y = ySh(x) - 0.7 * (1 - q * q);  // קשת קלה כלפי מעלה באמצע
-      pos.push(x - 24, VB_H / 2 - y, zf * q);
-      uv.push(x / VB_W, 1 - (ySh(x) + 2) / VB_H);
+      const q = 1 - (2 * j) / nz;               // 1 מלפנים, -1 בגב
+      const y = shoulderY(x) - 1.4 * (1 - q * q); // קשת קלה כלפי מעלה באמצע
+      pos.push(px(x), py(y), zAt(x) * q);
+      uv.push(tu(x), tv(shoulderY(x) + 3));
     }
   }
   const idx = gridIndex(nx, nz);
@@ -183,30 +203,40 @@ const shoulderGeometry = (THREE, left) => {
   return toGeometry(THREE, pos, uv, idx);
 };
 
-// שוליים בפתח השרוול: טבעת דקה סביב הפתח, בצבע הצווארון
+// שוליים בפתח השרוול: טבעת דקה סביב הפתח
 const cuffCurve = (THREE, left) => {
-  const mx = (p) => (left ? p : [VB_W - p[0], p[1]]);
-  const cu = mx(SLEEVE.cu), cl = mx(SLEEVE.cl);
-  const c = [(cu[0] + cl[0]) / 2, (cu[1] + cl[1]) / 2], h = [(cu[0] - cl[0]) / 2, (cu[1] - cl[1]) / 2];
+  const { pu, pl, d } = sleeveFrame(left, 1);
+  const c = [(pu[0] + pl[0]) / 2, (pu[1] + pl[1]) / 2], h = [(pu[0] - pl[0]) / 2, (pu[1] - pl[1]) / 2];
   const pts = [];
-  for (let k = 0; k < 24; k++) {
-    const f = (k / 24) * Math.PI * 2;
-    const x = c[0] + h[0] * Math.cos(f), y = c[1] + h[1] * Math.cos(f);
-    pts.push(new THREE.Vector3(x - 24, VB_H / 2 - y, SLEEVE.dc * Math.sin(f)));
+  for (let k = 0; k < 28; k++) {
+    const f = (k / 28) * Math.PI * 2;
+    pts.push(new THREE.Vector3(px(c[0] + h[0] * Math.cos(f)), py(c[1] + h[1] * Math.cos(f)), d * Math.sin(f)));
   }
   return new THREE.CatmullRomCurve3(pts, true);
 };
 
-// צווארון: טבעת עגולה לאורך קו הצוואר שבציור מלפנים, וגבוה יותר בגב
-const collarCurve = (THREE) => {
+// קו הצוואר מלפנים לפי סוג הצווארון - אותו קו שחותך את הטקסטורה
+// (TeamShirt: NECK_FRONT), ומאחור קו גבוה יותר (NECK_BACK)
+export const NECK_LINES = {
+  crew: [[37.2, 10.6], [41, 14.6], [45, 16.4], [50, 16.4]],
+  v: [[37.4, 10.8], [41, 15], [45.5, 20.5], [50, 25]],
+  polo: [[38.5, 10.4], [42, 13.6], [46, 15.4], [50, 15.4]]
+};
+const collarCurve = (THREE, neck) => {
+  const [p0, p1, p2, p3] = NECK_LINES[neck] || NECK_LINES.crew;
   const pts = [];
+  const lift = 0.9;
+  const frontPt = ([x, y]) => new THREE.Vector3(px(x), py(y), zAt(x) + lift);
+  // מלפנים: מהכתף השמאלית, דרך קו הצוואר, לימנית
+  pts.push(frontPt([33, 10]));
+  for (let k = 0; k <= 8; k++) pts.push(frontPt(bez(p0, p1, p2, p3, k / 8)));
+  for (let k = 7; k >= 0; k--) { const [x, y] = bez(p0, p1, p2, p3, k / 8); pts.push(frontPt([100 - x, y])); }
+  pts.push(frontPt([67, 10]));
+  // מאחור: קשת גבוהה מהכתף הימנית לשמאלית
   for (let k = 0; k <= 12; k++) {
-    const t = k / 12, x = 15 + 18 * t;
-    pts.push(new THREE.Vector3(x - 24, VB_H / 2 - (3 + 12 * t * (1 - t)), zAt(x) + 0.35));
-  }
-  for (let k = 0; k <= 12; k++) {
-    const t = k / 12, x = 33 - 18 * t;
-    pts.push(new THREE.Vector3(x - 24, VB_H / 2 - (3 + 5 * t * (1 - t)), -(zAt(x) + 0.35)));
+    const [x, y] = bez([67, 10], [62, 8.2], [56, 7.4], [50, 7.4], Math.min(1, k / 6));
+    const [x2, y2] = k <= 6 ? [x, y] : bez([50, 7.4], [44, 7.4], [38, 8.2], [33, 10], (k - 6) / 6);
+    pts.push(new THREE.Vector3(px(x2), py(y2), -(zAt(x2) + lift)));
   }
   return new THREE.CatmullRomCurve3(pts, true, 'centripetal');
 };
@@ -255,9 +285,9 @@ export const buildShirt = (THREE, tex) => {
   });
   const collarMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(tex.collar || '#888'), roughness: 0.9, metalness: 0 });
   disposers.push(() => collarMat.dispose());
-  add(new THREE.TubeGeometry(collarCurve(THREE), 96, 0.7, 8, true), collarMat);
-  add(new THREE.TubeGeometry(cuffCurve(THREE, true), 48, 0.4, 6, true), collarMat);
-  add(new THREE.TubeGeometry(cuffCurve(THREE, false), 48, 0.4, 6, true), collarMat);
+  add(new THREE.TubeGeometry(collarCurve(THREE, tex.neck), 160, 1.1, 8, true), collarMat);
+  add(new THREE.TubeGeometry(cuffCurve(THREE, true), 56, 0.75, 6, true), collarMat);
+  add(new THREE.TubeGeometry(cuffCurve(THREE, false), 56, 0.75, 6, true), collarMat);
   return { group, dispose: () => disposers.forEach((d) => d()) };
 };
 
