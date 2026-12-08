@@ -86,15 +86,23 @@ function App() {
     setLoading(false);
   }, []); // 🎨 רק פעם אחת בטעינת הדף
 
-  // בדיקת התראה in-app חדשה
+  // בדיקת התראה in-app חדשה. נשמרת רשימה של כל מה שנסגר (ולא רק האחרונה),
+  // כי לכל חשבון ולכל ליגה יש "אחרונה" אחרת, ומעבר בין חשבון מנהל לשחקן
+  // הקפיץ שוב את ההודעה של השני
+  const seenNotifications = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem('seen_notifications') || '[]');
+      const old = localStorage.getItem('last_seen_notification');
+      return old ? [...(Array.isArray(list) ? list : []), old] : (Array.isArray(list) ? list : []);
+    } catch { return []; }
+  };
   useEffect(() => {
     if (!currentUser) return;
     fetch(`${API_URL}/notifications/latest`)
       .then(r => r.ok ? r.json() : null)
       .then(notif => {
         if (!notif || !notif._id) return;
-        const lastSeen = localStorage.getItem('last_seen_notification');
-        if (lastSeen !== notif._id) {
+        if (!seenNotifications().includes(notif._id)) {
           setInAppNotification(notif);
         }
       })
@@ -107,7 +115,9 @@ function App() {
     const id = inAppNotification?._id;
     setInAppNotification(null);
     if (id) {
-      try { localStorage.setItem('last_seen_notification', id); } catch { /* נראה שוב בפעם הבאה */ }
+      try {
+        localStorage.setItem('seen_notifications', JSON.stringify([id, ...seenNotifications().filter((x) => x !== id)].slice(0, 50)));
+      } catch { /* נראה שוב בפעם הבאה */ }
     }
   };
 
