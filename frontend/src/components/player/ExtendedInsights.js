@@ -48,7 +48,7 @@ export const orient = (ext) => {
   };
 };
 
-// פצועים ומושעים - מוצג גבוה בחלון, זה הנתון שהכי משנה הימור
+// פצועים ומושעים - בנתונים המורחבים, מיד מעל ההרכבים
 export function MissingSection({ ext, t1Name, t2Name }) {
   const o = orient(ext);
   if (!o) return null;
@@ -176,6 +176,9 @@ export function ExtendedRest({ ext, t1Name, t2Name }) {
           </div>
         </Section>
       )}
+
+      {/* חסרים - מיד מעל ההרכבים */}
+      <MissingSection ext={ext} t1Name={t1Name} t2Name={t2Name} />
 
       {hasLineup && (
         <Section title="👕 הרכבים" hint={probable ? 'משוער - ההרכב הרשמי מתפרסם כשעה לפני' : 'רשמי'}>

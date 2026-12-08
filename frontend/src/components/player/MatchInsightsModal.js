@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import GoliSprite from '../GoliSprite';
-import { MissingSection, ExtendedRest } from './ExtendedInsights';
+import { ExtendedRest } from './ExtendedInsights';
 import ShirtViewer3D from '../ShirtViewer3D';
 import { shirtsForMatch } from '../../data/kits';
 import { API_URL as API_BASE } from '../../config';
@@ -425,7 +425,6 @@ function MatchInsightsModal({ match, onClose }) {
                 </div>
               )}
 
-              {ext && <MissingSection ext={ext} t1Name={t1?.name} t2Name={t2?.name} />}
 
               <Section title="יחסי ווינר" hint={odds ? (data.oddsSaved ? 'היחסים לפני המשחק' : 'הסתברות משתמעת') : undefined}>
                 {odds ? (
