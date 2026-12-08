@@ -175,6 +175,10 @@ function BetsManagement({ selectedWeek, matches, allBets, users, loadWeekData, u
     );
   }
 
+  const softBtn = {
+    border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)',
+    borderRadius: 12, padding: '0.6rem 0.4rem', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit'
+  };
   const weekStatus = getWeekStatusForAdmin();
   const isCurrentUserAdmin = user && user.role === 'admin';
   const canEdit = isCurrentUserAdmin || weekStatus?.type === 'active';
@@ -182,69 +186,42 @@ function BetsManagement({ selectedWeek, matches, allBets, users, loadWeekData, u
 
   return (
     <div>
-      {/* Header + Actions */}
+      {/* כותרת: שם השבוע, מספרים ופעולות - באותו סגנון של "היום" */}
       <div className="card" style={{ marginBottom: '0.75rem' }}>
-        <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>
-          🎯 עריכת הימורים - {selectedWeek.name}
-        </h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span aria-hidden="true" style={{ fontSize: '1.5rem' }}>🎯</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)', fontWeight: 700 }}>הימורים</div>
+            <b style={{ fontSize: 'var(--fs-md)' }}>{selectedWeek.name}</b>
+          </div>
+        </div>
 
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-          <button onClick={async () => { await loadWeekData(selectedWeek._id); }} style={{
-            padding: '0.4rem 0.7rem',
-            background: 'linear-gradient(135deg, #28a745, #20c997)',
-            color: 'white', border: 'none', borderRadius: '8px',
-            fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-          }}>
-            🔄 רענן
-          </button>
-          <button onClick={async () => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, margin: '10px 0' }}>
+          {[
+            { label: 'משחקים', value: matches.length },
+            { label: 'הימורים', value: allBets.length },
+            { label: 'שחקנים', value: playerUsers.length }
+          ].map(stat => (
+            <div key={stat.label} style={{ background: 'var(--surface-2, #f6f7f9)', borderRadius: 12, padding: '7px 4px', textAlign: 'center', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #666)' }}>
+              <b style={{ display: 'block', fontSize: 'var(--fs-lg)', color: 'var(--text, #23272f)', lineHeight: 1.25 }}>{stat.value}</b>{stat.label}
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button type="button" onClick={async () => { await loadWeekData(selectedWeek._id); }} style={softBtn}>🔄 רענון</button>
+          <button type="button" onClick={async () => {
             try {
               const response = await fetch(`${API_URL}/scores/calculate/${selectedWeek._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminId: user?.id }) });
               if (response.ok) { await loadWeekData(selectedWeek._id); toast.success('ניקוד חושב מחדש!'); }
               else toast.error('שגיאה בחישוב ניקוד');
             } catch (error) { toast.error('שגיאה בחישוב ניקוד'); }
-          }} style={{
-            padding: '0.4rem 0.7rem',
-            background: 'linear-gradient(135deg, #ffc107, #ffb300)',
-            color: 'white', border: 'none', borderRadius: '8px',
-            fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-          }}>
-            🧮 חשב ניקוד
-          </button>
-          <button onClick={() => {
-            console.log('=== נתוני שבוע ===', { selectedWeek, matches, allBets, users });
-          }} style={{
-            padding: '0.4rem 0.7rem', backgroundColor: '#6c757d',
-            color: 'white', border: 'none', borderRadius: '8px',
-            fontSize: 'var(--fs-xs)', fontWeight: '600', cursor: 'pointer'
-          }}>
-            🔍 קונסול
-          </button>
-        </div>
-
-        {/* Stats row */}
-        <div style={{
-          display: 'flex', gap: '0.5rem', flexWrap: 'wrap'
-        }}>
-          {[
-            { label: 'משחקים', value: matches.length, color: '#007bff' },
-            { label: 'הימורים', value: allBets.length, color: '#28a745' },
-            { label: 'שחקנים', value: playerUsers.length, color: '#6f42c1' }
-          ].map(stat => (
-            <span key={stat.label} style={{
-              padding: '3px 10px', borderRadius: '20px',
-              fontSize: 'var(--fs-xs)', fontWeight: '700',
-              background: `${stat.color}15`, color: stat.color,
-              border: `1px solid ${stat.color}30`
-            }}>
-              {stat.value} {stat.label}
-            </span>
-          ))}
+          }} style={softBtn}>🧮 חישוב ניקוד</button>
         </div>
 
         {weekStatus && (
           <div style={{
-            marginTop: '0.5rem', padding: '0.5rem 0.7rem', borderRadius: '10px',
+            marginTop: '0.6rem', padding: '0.5rem 0.7rem', borderRadius: '12px',
             fontSize: 'var(--fs-sm)', fontWeight: '600',
             backgroundColor: weekStatus.type === 'admin-override' ? 'var(--warn-bg, #fff3cd)' :
               weekStatus.type === 'locked' ? 'var(--bad-bg, #fee2e2)' : 'var(--good-bg, #dcfce7)',

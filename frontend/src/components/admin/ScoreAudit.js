@@ -13,8 +13,8 @@ const SEVERITY = {
 };
 
 const cardStyle = {
-  background: 'var(--surface, #fff)', borderRadius: '14px', padding: '0.85rem',
-  marginBottom: '0.75rem', border: '1px solid var(--border, rgba(0,0,0,0.06))'
+  background: 'var(--surface, #fff)', borderRadius: '16px', padding: '0.85rem',
+  marginBottom: '0.75rem', boxShadow: '0 1px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.05)'
 };
 
 const isLocked = (w) => w.locked || (w.lockTime && new Date() >= new Date(w.lockTime));

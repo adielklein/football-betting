@@ -74,7 +74,7 @@ function Competition365Search({ onPick }) {
           disabled={searching}
           style={{
             padding: '0.45rem 0.8rem',
-            background: searching ? '#9e9e9e' : 'linear-gradient(135deg, #007bff, #00a2ff)',
+            background: searching ? '#9e9e9e' : 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
             color: 'white', border: 'none', borderRadius: '10px',
             fontSize: 'var(--fs-sm)', fontWeight: '700', cursor: searching ? 'default' : 'pointer',
             whiteSpace: 'nowrap'
@@ -384,69 +384,38 @@ function LeaguesManagement() {
     );
   }
 
+  const toolBtn = {
+    border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)',
+    borderRadius: 12, padding: '0.55rem 0.3rem', fontWeight: 800, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit', lineHeight: 1.3
+  };
+  const iconBtn = {
+    width: 36, height: 36, borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)',
+    fontSize: 'var(--fs-sm)', cursor: 'pointer', display: 'grid', placeItems: 'center', padding: 0
+  };
+
   return (
     <div>
       <CtaButton tour="admin-new-league" onClick={() => setAddOpen(true)}>➕ ליגה חדשה</CtaButton>
       {/* Header */}
       <div className="card" style={{ marginBottom: '0.75rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: 'var(--fs-md)', margin: 0, fontWeight: '700' }}>
-            🏆 ניהול ליגות ({leagues.length})
-          </h2>
-          <div style={{ display: 'flex', gap: '0.4rem' }}>
-            <button
-              onClick={handleSeedEuropean}
-              disabled={seeding}
-              title="מוסיף ליגות/גביעים חסרים מהרשימה המובנית בקוד, ומעדכן מזהי ספק לקיימות"
-              style={{
-                padding: '0.4rem 0.8rem',
-                background: seeding ? '#9e9e9e' : 'linear-gradient(135deg, #007bff, #00a2ff)',
-                color: 'white', border: 'none', borderRadius: '8px',
-                fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: seeding ? 'default' : 'pointer'
-              }}
-            >
-              {seeding ? '⏳ מסנכרן...' : '🌍 סנכרן ליגות אירופאיות'}
-            </button>
-            <button
-              onClick={handleVerify365}
-              disabled={verifying}
-              title="מושך משחקים אמיתיים מ-365 לכל ליגה ומראה את שם התחרות ואת הקבוצות, כדי לוודא שהחיבור נכון"
-              style={{
-                padding: '0.4rem 0.8rem',
-                background: verifying ? '#9e9e9e' : 'linear-gradient(135deg, #6f42c1, #8e5ad6)',
-                color: 'white', border: 'none', borderRadius: '8px',
-                fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: verifying ? 'default' : 'pointer'
-              }}
-            >
-              {verifying ? '⏳ בודק...' : '🔍 בדוק מול 365'}
-            </button>
-            <button
-              onClick={handleHealth}
-              disabled={verifying}
-              title="בודק את כל הנתיבים של 365 שאנחנו תלויים בהם ומדווח מה עונה ומה לא"
-              style={{
-                padding: '0.4rem 0.8rem',
-                background: verifying ? '#9e9e9e' : 'linear-gradient(135deg, #495057, #6c757d)',
-                color: 'white', border: 'none', borderRadius: '8px',
-                fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: verifying ? 'default' : 'pointer'
-              }}
-            >
-              🩺 נתיבי 365
-            </button>
-            {leagues.length === 0 && (
-              <button
-                onClick={handleInitializeDefaultLeagues}
-                style={{
-                  padding: '0.4rem 0.8rem',
-                  background: 'linear-gradient(135deg, #28a745, #20c997)',
-                  color: 'white', border: 'none', borderRadius: '8px',
-                  fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-                }}
-              >
-                🏆 אתחל ברירת מחדל
-              </button>
-            )}
-          </div>
+        <b style={{ display: 'block', fontSize: 'var(--fs-md)', marginBottom: '0.6rem' }}>🏆 ליגות כדורגל ({leagues.length})</b>
+        {/* כלים: סנכרון מהרשימה המובנית ובדיקות מול 365 */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+          <button onClick={handleSeedEuropean} disabled={seeding} style={toolBtn}
+            title="מוסיף ליגות/גביעים חסרים מהרשימה המובנית בקוד, ומעדכן מזהי ספק לקיימות">
+            {seeding ? '⏳ מסנכרן...' : '🌍 סנכרון אירופאיות'}
+          </button>
+          <button onClick={handleVerify365} disabled={verifying} style={toolBtn}
+            title="מושך משחקים אמיתיים מ-365 לכל ליגה ומראה את שם התחרות ואת הקבוצות, כדי לוודא שהחיבור נכון">
+            {verifying ? '⏳ בודק...' : '🔍 בדיקה מול 365'}
+          </button>
+          <button onClick={handleHealth} disabled={verifying} style={toolBtn}
+            title="בודק את כל הנתיבים של 365 שאנחנו תלויים בהם ומדווח מה עונה ומה לא">
+            🩺 נתיבי 365
+          </button>
+          {leagues.length === 0 && (
+            <button onClick={handleInitializeDefaultLeagues} style={{ ...toolBtn, gridColumn: '1 / -1' }}>🏆 אתחול ברירת מחדל</button>
+          )}
         </div>
       </div>
 
@@ -809,20 +778,10 @@ function LeaguesManagement() {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.3rem', flexShrink: 0 }}>
-                  <button onClick={() => startEditing(league)} style={{
-                    padding: '0.3rem 0.6rem',
-                    background: 'linear-gradient(135deg, #ffc107, #ffb300)',
-                    color: 'white', border: 'none', borderRadius: '8px',
-                    fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-                  }}>
+                  <button onClick={() => startEditing(league)} aria-label={`עריכת ${league.name}`} style={iconBtn}>
                     ✏️
                   </button>
-                  <button onClick={() => handleDeleteLeague(league._id, league.name)} style={{
-                    padding: '0.3rem 0.6rem',
-                    background: 'linear-gradient(135deg, #dc3545, #c62828)',
-                    color: 'white', border: 'none', borderRadius: '8px',
-                    fontSize: 'var(--fs-xs)', fontWeight: '700', cursor: 'pointer'
-                  }}>
+                  <button onClick={() => handleDeleteLeague(league._id, league.name)} aria-label={`מחיקת ${league.name}`} style={{ ...iconBtn, background: 'var(--bad-bg, #fdecec)', borderColor: 'transparent' }}>
                     🗑️
                   </button>
                 </div>
@@ -950,8 +909,8 @@ function LeaguesManagement() {
             }}>
               <button onClick={handleUpdateLeague} style={{
                 flex: 1, padding: '0.55rem',
-                background: 'linear-gradient(135deg, #28a745, #20c997)',
-                color: 'white', border: 'none', borderRadius: '10px',
+                background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
+                color: 'white', border: 'none', borderRadius: '12px',
                 fontSize: 'var(--fs-sm)', fontWeight: '700', cursor: 'pointer'
               }}>
                 💾 שמור
