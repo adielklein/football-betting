@@ -19,7 +19,7 @@ export function useSectionOpen(id) {
 export default function BetSection({ id, icon, title, count, open, onToggle, children }) {
   return (
     <section data-section={id} style={{ marginBottom: '0.25rem' }}>
-      <button type="button" onClick={onToggle} aria-expanded={open} style={{
+      <button type="button" data-tour={`section-${id}`} onClick={onToggle} aria-expanded={open} style={{
         display: 'flex', alignItems: 'center', gap: '8px', width: '100%', margin: '0.7rem 0 0.5rem', padding: '0 4px',
         border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
         color: '#fff', fontWeight: 800, fontSize: 'var(--fs-md, 1rem)', textShadow: '0 1px 3px rgba(0,0,0,0.55)'

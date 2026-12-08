@@ -560,7 +560,7 @@ function PlayerStats({ user, active = true }) {
         {sections.map(s => {
           const isActive = activeSection === s.key;
           return (
-            <button key={s.key} onClick={() => setActiveSection(s.key)} style={{
+            <button key={s.key} data-tour={`stats-${s.key}`} onClick={() => setActiveSection(s.key)} style={{
               padding: '0.4rem', border: 'none', borderRadius: '10px',
               background: isActive ? 'var(--surface, #fff)' : 'transparent',
               color: isActive ? 'var(--theme-primary-text, #007bff)' : 'var(--text-3, #888)',

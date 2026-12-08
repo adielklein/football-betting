@@ -8,6 +8,24 @@ import { SkeletonCards } from '../Skeleton';
 import { placesFor, anyScored } from '../../services/ranking';
 import { API_URL } from '../../config';
 import { Medal } from '../Motifs';
+import Avatar, { useAvatarMap } from '../Avatar';
+
+// נקודות של הימור: מהשרת כשיש, אחרת לפי אותו חישוב של השרת
+const pointsFor = (bet, pred, match) => {
+  if (bet && bet.points !== undefined && bet.points !== null) return bet.points;
+  const r = match.result;
+  if (!pred || !r || r.team1Goals === undefined) return 0;
+  const dir = (a, b) => (a > b ? 'home' : a < b ? 'away' : 'draw');
+  const exact = pred.team1Goals === r.team1Goals && pred.team2Goals === r.team2Goals;
+  const same = dir(pred.team1Goals, pred.team2Goals) === dir(r.team1Goals, r.team2Goals);
+  const o = match.odds;
+  if (o && (o.homeWin || o.draw || o.awayWin)) {
+    const odd = { home: o.homeWin, draw: o.draw, away: o.awayWin }[dir(r.team1Goals, r.team2Goals)] || 1;
+    if (exact) return Math.round(odd * 2 / 3 * 10) / 10;
+    return same ? Math.round(odd / 3 * 10) / 10 : 0;
+  }
+  return exact ? 3 : same ? 1 : 0;
+};
 
 // שבוע מההיסטוריה, בחלון מלמטה: הניקוד והמקום שלי, ההימורים שלי ולוח
 // התוצאות של השבוע. נפתח מ"ציר זמן" בסטטיסטיקה - לחיצה על עמודה בגרף או
@@ -22,6 +40,9 @@ const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מא�
 function WeekDetails({ week, user }) {
   const [historyData, setHistoryData] = useState({ matches: [], bets: {}, allBets: [] });
   const [loading, setLoading] = useState(true);
+  // משחקים שבהם פתוחה רשימת ההימורים של כולם
+  const [openMatches, setOpenMatches] = useState({});
+  const avatarMap = useAvatarMap();
   const weekId = week?.weekId;
 
   useEffect(() => {
@@ -244,6 +265,51 @@ function WeekDetails({ week, user }) {
                         {hasResult && !bet && <span style={{ color: 'var(--text-4, #ccc)', fontSize: 'var(--fs-xs)' }}>לא הימרת</span>}
                         {!hasResult && <span style={{ color: 'var(--text-4, #aaa)', fontSize: 'var(--fs-xs)', fontStyle: 'italic' }}>ממתין לתוצאה</span>}
                       </div>
+
+                      {/* ההימורים של כולם על המשחק */}
+                      {(() => {
+                        const others = historyData.allBets
+                          .filter((b) => b.userId && b.userId.role !== 'admin' && b.prediction && (b.matchId?._id || b.matchId) === match._id)
+                          .sort((x, y) => (hasResult ? pointsFor(y, y.prediction, match) - pointsFor(x, x.prediction, match) : 0) || String(x.userId.name).localeCompare(String(y.userId.name), 'he'));
+                        if (others.length === 0) return null;
+                        const isOpen = !!openMatches[match._id];
+                        return (
+                          <>
+                            <button type="button" aria-expanded={isOpen} onClick={() => setOpenMatches((p) => ({ ...p, [match._id]: !p[match._id] }))} style={{
+                              display: 'block', margin: '0.45rem auto 0', border: '1px solid var(--border, #e5e7eb)', borderRadius: '999px',
+                              background: 'var(--surface-2, #f7f8fa)', color: 'var(--text-2, #3d434c)', padding: '3px 12px',
+                              fontSize: 'var(--fs-xs)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit'
+                            }}>👥 ההימורים של כולם ({others.length}) <span style={{ display: 'inline-block', transition: 'transform .2s', transform: isOpen ? 'rotate(180deg)' : 'none' }}>▾</span></button>
+                            {isOpen && (
+                              <div style={{ marginTop: '0.45rem', borderTop: '1px solid var(--border, #eee)', paddingTop: '0.35rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                                {others.map((b) => {
+                                  const isMe = b.userId._id === user.id;
+                                  const pts = pointsFor(b, b.prediction, match);
+                                  const ex = hasResult && b.prediction.team1Goals === match.result.team1Goals && b.prediction.team2Goals === match.result.team2Goals;
+                                  const bd = getPointsBadge(pts, ex);
+                                  return (
+                                    <div key={b._id || b.userId._id} style={{
+                                      display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0.45rem', borderRadius: '10px',
+                                      background: isMe ? ME_ROW_BG : 'transparent', color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text, #333)'
+                                    }}>
+                                      <Avatar id={avatarMap.byId.get(String(b.userId._id)) || avatarMap.byName.get(b.userId.name)} name={b.userId.name} size={24} crest />
+                                      <span style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-sm)', fontWeight: isMe ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {b.userId.name}{isMe && <span style={{ opacity: 0.75, fontSize: 'var(--fs-xs)' }}> (אני)</span>}
+                                      </span>
+                                      <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: 'var(--fs-sm)' }}><Score home={b.prediction.team1Goals} away={b.prediction.team2Goals} /></span>
+                                      {hasResult && (
+                                        <span style={{ minWidth: 46, textAlign: 'center', padding: '1px 6px', borderRadius: '8px', fontSize: 'var(--fs-xs)', fontWeight: 800, background: bd.bg, color: bd.color }}>
+                                          {pts === 0 ? '❌ 0' : `${ex ? '🎯' : '✅'} +${pts}`}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   );
                 })}

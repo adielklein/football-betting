@@ -29,14 +29,18 @@ import { PayStrip } from './Payments';
 import { SwitchAccountButton } from '../LinkedAccounts';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
-import { buildTourSteps } from './tourSteps';
+import { buildTourSteps, buildWhatsNewSteps, WHATS_NEW_ID } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
 // שסיור שהתעדכן משמעותית יוכל להיפתח שוב
 const TOUR_KEY = (uid) => `walkthrough_v1:${uid}`;
 const tourSeen = (uid) => { try { return localStorage.getItem(TOUR_KEY(uid)) === '1'; } catch (e) { return true; } };
-const markTourSeen = (uid) => { try { localStorage.setItem(TOUR_KEY(uid), '1'); } catch (e) { /* אחסון חסום */ } };
+const markTourSeen = (uid) => { try { localStorage.setItem(TOUR_KEY(uid), '1'); localStorage.setItem(NEW_KEY(uid), '1'); } catch (e) { /* אחסון חסום */ } };
+// "מה חדש": סיור קצר על מה שזז ממקומו, למי שכבר עשה את הסיור המלא
+const NEW_KEY = (uid) => `${WHATS_NEW_ID}:${uid}`;
+const newSeen = (uid) => { try { return localStorage.getItem(NEW_KEY(uid)) === '1'; } catch (e) { return true; } };
+const markNewSeen = (uid) => { try { localStorage.setItem(NEW_KEY(uid), '1'); } catch (e) { /* אחסון חסום */ } };
 
 function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const [weeks, setWeeks] = useState([]);
@@ -278,18 +282,21 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   // === סיור מודרך ===
   const userId = user?._id || user?.id;
   const [tourOpen, setTourOpen] = useState(false);
+  const [whatsNew, setWhatsNew] = useState(false);
   useEffect(() => {
     // פעם ראשונה: אחרי שהנתונים נטענו, כדי שיהיה מה להאיר
     if (!loading && userId && !tourSeen(userId)) setTourOpen(true);
+    else if (!loading && userId && !newSeen(userId)) { setWhatsNew(true); setTourOpen(true); }
   }, [loading, userId]);
   useEffect(() => {
-    const start = () => setTourOpen(true);
+    const start = () => { setWhatsNew(false); setTourOpen(true); };
     window.addEventListener('start-walkthrough', start);
     return () => window.removeEventListener('start-walkthrough', start);
   }, []);
   const closeTour = () => {
     setTourOpen(false);
-    if (userId) markTourSeen(userId);
+    if (userId) { if (whatsNew) markNewSeen(userId); else markTourSeen(userId); }
+    setWhatsNew(false);
   };
 
   const tabAnimation = tabDelta === 0
@@ -450,7 +457,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
 
       {tourOpen && (
         <Walkthrough
-          steps={buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0, user, onProfileChange })}
+          steps={whatsNew ? buildWhatsNewSteps({ week: selectedWeek }) : buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0, user, onProfileChange })}
           onTab={(key) => { if (key !== activeTab) goTab(key); }}
           onClose={closeTour}
         />

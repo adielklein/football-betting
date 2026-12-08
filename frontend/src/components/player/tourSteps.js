@@ -14,6 +14,32 @@ const B = ({ children }) => <strong style={{ color: 'var(--text, #23272f)' }}>{c
 // שלבים שצריכים שבוע פעיל עם משחקים על המסך
 const BETTING = new Set(['week', 'countdown', 'score', 'points', 'stats']);
 
+// הימורים: פתוחים, חי עכשיו, הסתיימו - במסך אחד (פעם היו שתי לשוניות)
+const SECTIONS_STEP = {
+  id: 'sections',
+  tab: 'betting',
+  target: ['section-open', 'section-live', 'section-done', 'tab-betting'],
+  title: 'הכל במסך אחד',
+  body: <>ההימורים מחולקים ל<B>✍️ פתוחים להימור</B>, <B>🔴 חי עכשיו</B> ו<B>✅ הסתיימו</B>. לחיצה על כותרת <B>מקפלת</B> אותה או פותחת.</>
+};
+
+const allBetsStep = (perMatch) => ({
+  id: 'allbets',
+  tab: 'betting',
+  target: ['section-live', 'section-done', 'tab-betting'],
+  title: 'מה אחרים הימרו',
+  body: <>{perMatch ? 'משחק שהתחיל' : 'כשההימורים נסגרים, משחק'} יורד ל<B>🔴 חי עכשיו</B> ואחר כך ל<B>✅ הסתיימו</B>. <B>לחיצה על המשחק</B> מראה מה כולם הימרו ואם ההימור שלך בול כרגע, ואפשר <B>להגיב באימוג'י</B> 😂🔥</>
+});
+
+// שבועות קודמים: מציר הזמן בסטטיסטיקה (פעם - לשונית היסטוריה)
+const TIMELINE_STEP = {
+  id: 'timeline',
+  tab: 'stats',
+  target: ['stats-timeline', 'stats-sections', 'tab-stats'],
+  title: 'שבועות קודמים',
+  body: <>ב<B>📈 ציר זמן</B> לחיצה על שבוע פותחת אותו: מה הימרת, <B>מה כולם הימרו</B> ולוח התוצאות של השבוע.</>
+};
+
 export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange } = {}) => {
   // בלי שבוע ידוע - ברירת המחדל לשבוע חדש: כל משחק נסגר בנפרד
   const perMatch = week ? lockModeOf(week) === 'match' : true;
@@ -43,7 +69,7 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
       tab: 'betting',
       target: 'week-panel',
       title: 'השבוע שלך',
-      body: <>כאן רק משחקים שעוד אפשר להמר עליהם, וכמה מהם כבר מילאת. <B>📅 ליומן</B> מוסיף את המשחקים ליומן של הטלפון, עם תזכורת.</>
+      body: <>למעלה המשחקים שעוד אפשר להמר עליהם, וכמה מהם כבר מילאת. <B>📅 ליומן</B> מוסיף את המשחקים ליומן של הטלפון, עם תזכורת.</>
     },
     {
       id: 'countdown',
@@ -83,15 +109,8 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
       title: 'צריך עזרה להחליט?',
       body: <>ב-<B>📊 נתונים</B> יש תחזית, יחסים, כושר אחרון וראש בראש.</>
     },
-    {
-      id: 'allbets',
-      tab: 'betting',
-      target: 'tab-betting',
-      title: 'מה אחרים הימרו',
-      body: perMatch
-        ? <>משחק שהתחיל יורד ל<B>🔴 חי עכשיו</B> ואחר כך ל<B>✅ הסתיימו</B>: רואים מה כולם הימרו, <B>אם ההימור שלך בול כרגע</B>, ואפשר <B>להגיב באימוג'י</B> 😂🔥</>
-        : <>כשההימורים נסגרים המשחקים יורדים ל<B>🔴 חי עכשיו</B> ול<B>✅ הסתיימו</B>: רואים מה כולם הימרו, <B>אם ההימור שלך בול כרגע</B>, ואפשר <B>להגיב באימוג'י</B> 😂🔥</>
-    },
+    SECTIONS_STEP,
+    allBetsStep(perMatch),
     {
       id: 'leaderboard',
       tab: 'leaderboard',
@@ -109,8 +128,9 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
       tab: 'stats',
       target: ['wrapped', 'stats-sections', 'tab-stats'],
       title: 'הסטטיסטיקה שלך',
-      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה. ב<B>ציר זמן</B> לחיצה על שבוע מראה מה הימרת ומה יצא.</>
+      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה.</>
     },
+    TIMELINE_STEP,
     {
       id: 'notifications',
       tab: 'settings',
@@ -163,4 +183,29 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
     return [...steps.slice(0, i), howTo, ...steps.filter((x, k) => k > i && !BETTING.has(x.id))];
   }
   return steps;
+};
+
+// "מה חדש" - למי שכבר עשה את הסיור: רק מה שזז ממקומו
+export const WHATS_NEW_ID = 'whatsnew_2026_12';
+export const buildWhatsNewSteps = ({ week } = {}) => {
+  const perMatch = week ? lockModeOf(week) === 'match' : true;
+  return [
+    {
+      id: 'new-intro',
+      tab: 'betting',
+      title: 'יש חדש! 👀',
+      body: <>כמה דברים זזו ממקומם. אראה לך בחצי דקה איפה הם עכשיו.</>,
+      cta: 'יאללה'
+    },
+    SECTIONS_STEP,
+    allBetsStep(perMatch),
+    TIMELINE_STEP,
+    {
+      id: 'new-done',
+      tab: 'betting',
+      title: 'זהו! 🎉',
+      body: <>את כל הסיור אפשר לראות שוב ב-<B>הגדרות ← חשבון</B>.</>,
+      cta: 'סגור'
+    }
+  ];
 };
