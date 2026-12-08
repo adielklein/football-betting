@@ -271,7 +271,7 @@ router.post('/', requireUser, async (req, res) => {
 
     // יומן פעילות - כשהשחקן מהמר בעצמו (עריכה של מנהל נרשמת ביומן הפעולות)
     if (requestedByUserId === String(userId)) {
-      logBet({ user: requesterUser, match, weekId: week._id, prev: prevBet?.prediction, next: prediction });
+      logBet({ user: requesterUser, match, weekId: week._id, leagueId: week.privateLeagueId, prev: prevBet?.prediction, next: prediction });
     }
 
     // Audit log - כשאדמין משנה הימור של שחקן אחר
@@ -346,7 +346,7 @@ router.patch('/:id', requireUser, async (req, res) => {
 
     if (String(betOwner?._id) === requestedByUserId) {
       const m = await Match.findById(existingBet.matchId, 'team1 team2').lean();
-      logBet({ user: requesterUser, match: m, weekId: week?._id, prev: existingBet.prediction, next: prediction });
+      logBet({ user: requesterUser, match: m, weekId: week?._id, leagueId: week?.privateLeagueId, prev: existingBet.prediction, next: prediction });
     }
 
     // Audit log - כשאדמין מעדכן הימור

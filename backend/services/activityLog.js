@@ -75,9 +75,9 @@ const pushSettingsDiff = (before = {}, body = {}) => {
   return out.join(' · ');
 };
 
-// הימור חדש או שינוי. prev/next = { team1Goals, team2Goals }. אם לאותו משחק
+// הימור חדש או שינוי (leagueId - הליגה של השבוע). prev/next = { team1Goals, team2Goals }. אם לאותו משחק
 // כבר יש רשומה מהדקות האחרונות - מעדכנים אותה (נשאר ה"מ-" המקורי)
-const logBet = async ({ user, match, weekId, prev, next }) => {
+const logBet = async ({ user, match, weekId, leagueId = null, prev, next }) => {
   if (!ready() || !user || !user._id || user.role === 'bot') return;
   const to = score(next);
   const from = score(prev);
@@ -100,7 +100,7 @@ const logBet = async ({ user, match, weekId, prev, next }) => {
     } else if (plan.op === 'create') {
       await M.create({
         userId: user._id, userName: user.name || '?', action: plan.action,
-        details: betDetails(match, plan.from, to), matchId: match?._id, weekId, meta: { from: plan.from, to }
+        details: betDetails(match, plan.from, to), matchId: match?._id, weekId, privateLeagueId: leagueId || null, meta: { from: plan.from, to }
       });
     }
   } catch (err) {

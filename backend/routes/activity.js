@@ -6,6 +6,16 @@ const express = require('express');
 const router = express.Router();
 const { requireUser, requireAdmin } = require('../middleware/requireAdmin');
 const { logActivity, logAppOpen } = require('../services/activityLog');
+const { memberIds } = require('../services/leagueScope');
+
+// הרשומות של הליגה שנבחרה בפאנל: מה שנרשם עליה (הימורים), ופעולות כלליות
+// בלי ליגה (פתיחה, כניסה, צפיות, הגדרות) של חברי הליגה. בלי ליגה - הכל
+const scope = async (req) => {
+  if (req.league?.all) return {};
+  const id = req.league?.id;
+  if (!id) return { _id: null };
+  return { $or: [{ privateLeagueId: id }, { privateLeagueId: null, userId: { $in: await memberIds(id) } }] };
+};
 
 const VIEWS = {
   stats_view: (ref) => ref || 'נתוני משחק',
@@ -31,7 +41,7 @@ router.get('/', requireAdmin, async (req, res) => {
   try {
     const ActivityLog = require('../models/ActivityLog');
     // הליגה שנבחרה בפאנל (ואחרת - כל הליגות)
-    const q = req.league?.all ? {} : { privateLeagueId: req.league?.id };
+    const q = await scope(req);
     if (req.query.userId) q.userId = req.query.userId;
     if (req.query.action) q.action = { $in: String(req.query.action).split(',') };
     if (req.query.before) q.createdAt = { $lt: new Date(req.query.before) };
@@ -47,6 +57,7 @@ router.get('/last-seen', requireAdmin, async (req, res) => {
   try {
     const ActivityLog = require('../models/ActivityLog');
     const rows = await ActivityLog.aggregate([
+      { $match: await scope(req) },
       { $group: { _id: '$userId', name: { $last: '$userName' }, at: { $max: '$updatedAt' }, count: { $sum: 1 } } },
       { $sort: { at: -1 } }
     ]);
