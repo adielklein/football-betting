@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StatusItem as Item } from './StatusItem';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '../../services/toast';
+import { card, GoliTip } from './adminUi';
 import { fetchToday, syncResults, recalcSilently, nudgePending } from '../../services/weekActions';
 
 // "היום": מה צריך לעשות עכשיו. כל פריט עם הכפתור שפותר אותו.
@@ -73,55 +74,69 @@ function AdminToday() {
 
   const busyKey = (a) => a && busy === `${a.type}:${a.weekId || ''}`;
 
-  return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.6rem' }}>
-        <h2 style={{ margin: 0, flex: 1 }}>היום</h2>
-        {data && <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #999)' }}>עודכן {new Date(data.generatedAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</span>}
-        <button type="button" className="btn btn-secondary" onClick={load} title="רענן" style={{ margin: 0, padding: '4px 10px' }}>🔄</button>
-      </div>
+  const kpi = (n, label) => (
+    <div style={{ background: 'var(--surface-2, #f6f7f9)', borderRadius: 12, padding: '7px 4px', textAlign: 'center', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #666)' }}>
+      <b style={{ display: 'block', fontSize: 'var(--fs-lg, 1.2rem)', color: 'var(--text, #23272f)', lineHeight: 1.25 }}>{n}</b>{label}
+    </div>
+  );
+  const sectionTitle = (t) => (
+    <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 800, color: '#fff', textShadow: '0 1px 3px rgba(0,0,0,0.55)', margin: '0.8rem 4px 0.35rem' }}>{t}</div>
+  );
 
+  return (
+    <div data-tour="admin-today">
       {error && (
         <div className="card" style={{ color: 'var(--bad-fg, #b3261e)', fontSize: 'var(--fs-sm)' }}>לא הצלחתי לטעון: {error}</div>
       )}
 
-      {!data && !error && <div className="card" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-3, #777)' }}>טוען…</div>}
+      {!data && !error && <GoliTip mood="loading">רגע, בודק מה קורה…</GoliTip>}
 
       {data && (
         <>
-          <div style={{
-            padding: '10px 12px', borderRadius: '12px', marginBottom: '0.75rem', fontWeight: 700, fontSize: 'var(--fs-sm)',
-            background: data.todo ? 'var(--info-bg, #e8f0fe)' : 'var(--good-bg, #e8f6ec)',
-            color: data.todo ? 'var(--info-fg, #1e40af)' : 'var(--good-fg, #1a6b35)'
-          }}>
-            {data.todo ? `📋 ${data.todo} ${data.todo === 1 ? 'משימה פתוחה' : 'משימות פתוחות'}` : '✅ אין משימות פתוחות'}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ flex: 1 }}>
+              <GoliTip mood={data.todo ? 'wave' : 'celebrate'}>
+                {data.todo ? <>נשארו <b>{data.todo === 1 ? 'דבר אחד' : `${data.todo} דברים`}</b> לטפל בהם 👇</> : 'הכל מסודר, אין משימות פתוחות ✅'}
+              </GoliTip>
+            </div>
+            <button type="button" onClick={load} title={`רענון · עודכן ${new Date(data.generatedAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}`}
+              aria-label="רענון" style={{
+                width: 40, height: 40, borderRadius: 12, border: 'none', background: 'var(--surface, #fff)', boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
+                cursor: 'pointer', fontSize: 'var(--fs-md)', flexShrink: 0, marginBottom: '0.6rem'
+              }}>🔄</button>
           </div>
 
           {data.global.length > 0 && (
-            <div className="card" style={{ marginBottom: '0.75rem' }}>
+            <>
+              {sectionTitle('כללי')}
               {data.global.map((it) => <Item key={it.key} item={it} now={now} onAction={onAction} busy={busyKey(it.action)} />)}
-            </div>
+            </>
           )}
 
           {data.weeks.map((w) => {
             const st = STAGE_STYLE[w.stage];
+            const c = w.counts;
             return (
-              <div key={w.weekId} className="card" style={{ marginBottom: '0.75rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                  <button type="button" onClick={() => navigate(`/admin/week?week=${w.weekId}`)} style={{
-                    flex: 1, minWidth: 0, minHeight: '36px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'start',
-                    fontSize: 'var(--fs-md)', fontWeight: 800, color: 'var(--text, #222)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-                  }}>
-                    {w.name}
-                  </button>
-                  <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: st.bg, color: st.fg, whiteSpace: 'nowrap' }}>
-                    {w.stageLabel}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #777)', marginBottom: '8px' }}>
-                  <span>⚽ {w.counts.matches} משחקים</span>
-                  {w.stage !== 'draft' && w.counts.players > 0 && <span>✍️ {w.counts.betComplete}/{w.counts.players} הימרו</span>}
-                  {(w.stage === 'running' || w.stage === 'done') && <span>🏁 {w.counts.withResult}/{w.counts.matches} תוצאות</span>}
+              <div key={w.weekId} style={{ marginBottom: '0.4rem' }}>
+                <div style={{ ...card, marginBottom: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span aria-hidden="true" style={{ fontSize: '1.6rem' }}>📅</span>
+                    <button type="button" onClick={() => navigate(`/admin/week?week=${w.weekId}`)} style={{
+                      flex: 1, minWidth: 0, minHeight: '36px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'start',
+                      fontSize: 'var(--fs-md)', fontWeight: 800, color: 'var(--text, #222)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'inherit'
+                    }}>
+                      {w.name} <span style={{ color: 'var(--text-4, #aaa)', fontWeight: 600 }}>‹</span>
+                    </button>
+                    <span style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, padding: '3px 10px', borderRadius: '999px', background: st.bg, color: st.fg, whiteSpace: 'nowrap' }}>
+                      {w.stageLabel}
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+                    {kpi(c.matches, 'משחקים')}
+                    {kpi(w.stage === 'draft' ? '—' : `${c.withResult}/${c.matches}`, 'תוצאות')}
+                    {kpi(c.liveNow > 0 ? `🔴 ${c.liveNow}` : c.upcoming, c.liveNow > 0 ? 'חי עכשיו' : 'לפנינו')}
+                    {kpi(w.stage === 'draft' || !c.players ? '—' : `${c.betComplete}/${c.players}`, 'הימרו')}
+                  </div>
                 </div>
                 {w.items.map((it) => <Item key={it.key} item={it} now={now} onAction={onAction} busy={busyKey(it.action)} />)}
               </div>

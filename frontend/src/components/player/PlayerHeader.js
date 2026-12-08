@@ -7,7 +7,7 @@ import { HeaderCrest } from '../StadiumDecor';
 import { SCORES_UPDATED } from '../../services/scoresVersion';
 import HotCoin from './HotCoin';
 import { LeagueBadge } from './LeagueSheets';
-import { useLinkedAccounts, switchAccount } from '../LinkedAccounts';
+import { useLinkedAccounts, switchAccount, LinkedAccountsSheet } from '../LinkedAccounts';
 import Avatar from '../Avatar';
 
 
@@ -18,13 +18,18 @@ const SCHEME_NEXT = { system: 'light', light: 'dark', dark: 'system' };
 const SCHEME_ICON = { system: '🌗', light: '☀️', dark: '🌙' };
 const SCHEME_LABEL = { system: 'לפי המכשיר', light: 'בהיר', dark: 'כהה' };
 
-function HeaderMenu({ user, onOpenSettings, settingsOpen, onLogout }) {
+// extraItems: [{ key, icon, label, value, onClick }] - שורות נוספות לפני
+// "תצוגה" (באדמין: התראות וסיור). allowLink: בלי חשבון מקושר - שורה שפותחת
+// את חלון הקישור (באדמין, כדי שיהיה מאיפה לקשר)
+export function HeaderMenu({ user, onOpenSettings, settingsOpen, onLogout, extraItems = [], allowLink = false }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ top: 70, left: 16 });
   const [mode, setLocalMode] = useState(getMode());
   const [switching, setSwitching] = useState('');
   const btnRef = React.useRef(null);
-  const { list: linked } = useLinkedAccounts(user);
+  const linkedState = useLinkedAccounts(user);
+  const { list: linked } = linkedState;
+  const [linkOpen, setLinkOpen] = useState(false);
   useEffect(() => onSchemeChange(() => setLocalMode(getMode())), []);
   useEffect(() => {
     if (!open) return undefined;
@@ -64,15 +69,19 @@ function HeaderMenu({ user, onOpenSettings, settingsOpen, onLogout }) {
         <div className="header-menu__backdrop" onClick={() => setOpen(false)}>
           <div role="menu" dir="rtl" className="header-menu" style={{ top: pos.top, left: pos.left }} onClick={(e) => e.stopPropagation()}>
             {onOpenSettings && item('settings', '⚙️', settingsOpen ? 'סגירת ההגדרות' : 'הגדרות', () => { setOpen(false); onOpenSettings(); })}
+            {extraItems.map((x) => item(x.key, x.icon, x.label, () => { if (!x.keepOpen) setOpen(false); x.onClick(); },
+              x.value != null ? <span className="header-menu__value">{x.value}</span> : null))}
             {item('scheme', SCHEME_ICON[mode], 'תצוגה', cycleScheme, <span className="header-menu__value">{SCHEME_LABEL[mode]}</span>)}
             {linked.map((a) => item(`sw-${a.id}`, a.role === 'admin' ? '🛠' : '👤', a.role === 'admin' ? 'מעבר לאדמין' : `מעבר ל${a.name}`, () => go(a),
               switching === a.id ? <span className="header-menu__value">רגע...</span> : null))}
+            {allowLink && !linked.length && item('link', '🔗', 'קישור לחשבון שחקן', () => { setOpen(false); setLinkOpen(true); })}
             <div className="header-menu__sep" />
             {item('logout', '🚪', 'יציאה', () => { setOpen(false); onLogout(); })}
           </div>
         </div>,
         document.body
       )}
+      {linkOpen && <LinkedAccountsSheet user={user} linked={linkedState} onClose={() => setLinkOpen(false)} />}
     </>
   );
 }

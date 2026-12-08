@@ -3,11 +3,13 @@ import React, { useState } from 'react';
 // שורת משימה אחת - במסך "היום" ובפס השלבים של השבוע. במקום אחד, כדי
 // שאותה משימה תיראה ותתנהג אותו דבר בשני המקומות.
 
+// כל משימה ככרטיס עם פס צבע בצד: כתום - לטפל, אדום - דחוף/תקלה,
+// אפור - לידיעה, ירוק - הכל טוב
 const LEVEL = {
-  todo: { icon: '📌', fg: 'var(--text, #222)', bg: 'var(--surface, #fff)', border: 'var(--theme-primary, #007bff)' },
-  warn: { icon: '⚠️', fg: 'var(--warn-fg, #7c5306)', bg: 'var(--warn-bg, #fff8e6)', border: 'transparent' },
-  info: { icon: 'ℹ️', fg: 'var(--text-2, #555)', bg: 'var(--surface-2, #f7f8fa)', border: 'transparent' },
-  ok: { icon: '✅', fg: 'var(--good-fg, #1a6b35)', bg: 'var(--good-bg, #eef9f1)', border: 'transparent' }
+  todo: { icon: '📌', fg: 'var(--text, #222)', border: '#f59e0b' },
+  warn: { icon: '⚠️', fg: 'var(--bad-fg, #b3261e)', border: '#ef4444' },
+  info: { icon: 'ℹ️', fg: 'var(--text-2, #555)', border: 'var(--border-2, #cbd5e1)' },
+  ok: { icon: '✅', fg: 'var(--good-fg, #1a6b35)', border: '#22c55e' }
 };
 
 const span = (ms) => {
@@ -47,8 +49,9 @@ export function StatusItem({ item, now, onAction, busy }) {
   const a = item.action;
   return (
     <div style={{
-      display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '8px 10px', borderRadius: '10px',
-      background: st.bg, borderInlineStart: `3px solid ${st.border}`, marginBottom: '6px'
+      display: 'flex', gap: '8px', alignItems: 'center', padding: '10px 12px', borderRadius: '14px',
+      background: 'var(--surface, #fff)', borderInlineStart: `5px solid ${st.border}`, marginBottom: '8px',
+      boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 2px 10px rgba(0,0,0,0.06)'
     }}>
       <span style={{ fontSize: 'var(--fs-sm)', lineHeight: '20px' }}>{st.icon}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -71,8 +74,11 @@ export function StatusItem({ item, now, onAction, busy }) {
         )}
       </div>
       {a && (
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onAction(a)}
-          style={{ margin: 0, padding: '5px 10px', fontSize: 'var(--fs-xs)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+        <button type="button" disabled={busy} onClick={() => onAction(a)}
+          style={{
+            margin: 0, padding: '6px 12px', fontSize: 'var(--fs-xs)', whiteSpace: 'nowrap', flexShrink: 0, border: 'none', borderRadius: '999px',
+            background: 'var(--info-bg, #eef2ff)', color: 'var(--info-fg, #1e40af)', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', minHeight: '32px'
+          }}>
           {busy ? '⏳' : actionLabel(a)}
         </button>
       )}

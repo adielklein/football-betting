@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { CtaButton } from './adminUi';
+import { Sheet } from '../player/LeagueSheets';
 import { toast } from '../../services/toast';
 import LeagueLogo from '../LeagueLogo';
 import { api } from '../../services/api';
@@ -131,6 +133,7 @@ function LeaguesManagement() {
   const [leagues, setLeagues] = useState([]);
   const [editingLeague, setEditingLeague] = useState(null);
   const [editForm, setEditForm] = useState({});
+  const [addOpen, setAddOpen] = useState(false);
   const [newLeague, setNewLeague] = useState({
     name: '', key: '', color: '#6c757d', type: 'club', region: '', active: true, order: 0, apiFootballId: '',
     footballDataCode: '', espnLeagueCode: '', sofaScoreTournamentId: '', scores365CompetitionId: '', scores365Name: ''
@@ -181,6 +184,7 @@ function LeaguesManagement() {
           name: '', key: '', color: '#6c757d', type: 'club', region: '', active: true, order: 0, apiFootballId: '',
           footballDataCode: '', espnLeagueCode: '', sofaScoreTournamentId: '', scores365CompetitionId: '', scores365Name: ''
         });
+        setAddOpen(false);
         await loadLeagues();
         toast.success('ליגה נוצרה בהצלחה!');
       } else {
@@ -382,6 +386,7 @@ function LeaguesManagement() {
 
   return (
     <div>
+      <CtaButton tour="admin-new-league" onClick={() => setAddOpen(true)}>➕ ליגה חדשה</CtaButton>
       {/* Header */}
       <div className="card" style={{ marginBottom: '0.75rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -599,11 +604,10 @@ function LeaguesManagement() {
         </div>
       )}
 
-      {/* Add league form */}
-      <div className="card" style={{ marginBottom: '0.75rem' }}>
-        <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.5rem 0', fontWeight: '700' }}>
-          ➕ הוסף ליגה חדשה
-        </h2>
+      {/* ליגה חדשה - טופס בחלון מלמטה (הכפתור בראש המסך) */}
+      {addOpen && (
+      <Sheet title="➕ ליגה חדשה" sub="שם ומפתח חובה. המזהים של הספקים - בשביל ייבוא משחקים ותוצאות" onClose={() => setAddOpen(false)} labelId="admin-new-league">
+      <div style={{ marginTop: '0.8rem' }}>
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
@@ -698,16 +702,17 @@ function LeaguesManagement() {
         />
 
         <button onClick={handleCreateLeague} style={{
-          width: '100%', padding: '0.55rem',
-          background: 'linear-gradient(135deg, #28a745, #20c997)',
-          color: 'white', border: 'none', borderRadius: '10px',
-          fontSize: 'var(--fs-sm)', fontWeight: '700', cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(40,167,69,0.3)',
+          width: '100%', padding: '0.8rem', marginTop: '0.8rem',
+          background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
+          color: 'white', border: 'none', borderRadius: '12px',
+          fontSize: 'var(--fs-sm)', fontWeight: '800', cursor: 'pointer', fontFamily: 'inherit',
           WebkitAppearance: 'none', touchAction: 'manipulation'
         }}>
           ➕ צור ליגה חדשה
         </button>
       </div>
+      </Sheet>
+      )}
 
       {/* Leagues list */}
       <div className="card">

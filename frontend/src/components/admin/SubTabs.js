@@ -12,19 +12,22 @@ function SubTabs({ parent, tabs, children }) {
   return (
     <div>
       {tabs.length > 1 && (
-        <div style={{ display: 'flex', gap: '6px', marginBottom: '0.75rem', overflowX: 'auto', paddingBottom: '2px' }}>
+        <div role="tablist" style={{ display: 'flex', gap: '6px', marginBottom: '0.75rem', overflowX: 'auto', padding: '2px 2px 4px' }}>
           {tabs.map((t) => {
             const on = t.key === active;
             return (
               <button
                 key={t.key}
                 type="button"
+                role="tab"
+                aria-selected={on}
                 onClick={() => setActive(t.key)}
                 style={{
-                  position: 'relative', flexShrink: 0, padding: '6px 12px', borderRadius: '999px', cursor: 'pointer',
-                  border: `1px solid ${on ? 'var(--theme-primary, #007bff)' : 'var(--border-2, #e3e6ea)'}`,
-                  background: on ? 'var(--theme-primary, #007bff)' : 'var(--surface, #fff)',
-                  color: on ? '#fff' : 'var(--text-2, #555)', fontWeight: on ? 700 : 500, fontSize: 'var(--fs-sm)'
+                  position: 'relative', flex: '1 0 auto', padding: '0.55rem 0.8rem', borderRadius: '12px', cursor: 'pointer', fontFamily: 'inherit',
+                  border: `2px solid ${on ? 'var(--theme-primary, #007bff)' : 'transparent'}`,
+                  background: on ? 'var(--surface, #fff)' : 'color-mix(in srgb, var(--surface, #fff) 82%, transparent)',
+                  color: on ? 'var(--theme-primary-text, #007bff)' : 'var(--text-2, #555)', fontWeight: on ? 800 : 700, fontSize: 'var(--fs-sm)',
+                  boxShadow: on ? '0 2px 8px rgba(0,0,0,0.12)' : 'none', whiteSpace: 'nowrap'
                 }}
               >
                 {t.icon} {t.label}

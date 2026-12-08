@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { panelStyle, rowStyle, triggerStyle, useDismiss } from '../pickerUi';
+import { rowStyle } from '../pickerUi';
+import { Sheet } from '../player/LeagueSheets';
+import { triggerBox, Chevron } from './adminUi';
 
 // בורר השבוע במסך ניהול השבועות: עונה ← חודש ← שבוע, בקיפול.
 //
@@ -8,7 +10,8 @@ import { panelStyle, rowStyle, triggerStyle, useDismiss } from '../pickerUi';
 // היה לקוות שנגיעה תיתפס כריחוף ולא לגלוש בטעות. כאן הכל בלחיצות,
 // באותו סגנון של בורר התחרות, ובתוך רשימה אחת שאינה בורחת מהמסך.
 //
-// המסלול אל השבוע שנבחר נפרש מעצמו בפתיחה.
+// המסלול אל השבוע שנבחר נפרש מעצמו בפתיחה. הרשימה נפתחת כחלון מלמטה,
+// כמו שאר הבחירות בפאנל הניהול.
 
 const monthLabelOf = (months, monthNum) =>
   months.find((m) => m.value === parseInt(monthNum, 10))?.label || monthNum;
@@ -17,7 +20,6 @@ function WeekPicker({ organizedWeeks, months, selectedWeek, onSelect, label }) {
   const [open, setOpen] = useState(false);
   const [openSeason, setOpenSeason] = useState(null);
   const [openMonth, setOpenMonth] = useState(null);
-  const boxRef = useDismiss(open, () => setOpen(false));
 
   const seasons = Object.keys(organizedWeeks).sort().reverse();
 
@@ -49,25 +51,29 @@ function WeekPicker({ organizedWeeks, months, selectedWeek, onSelect, label }) {
     setOpen(false);
   };
 
+  const monthName = selectedWeek ? monthLabelOf(months, selectedWeek.month) : '';
+  const status = selectedWeek ? (selectedWeek.locked ? '🔒 נעול' : selectedWeek.active ? '🟢 פעיל' : '📝 טיוטה') : '';
+
   return (
-    <div ref={boxRef} style={{ position: 'relative', width: '100%', maxWidth: '400px' }}>
-      <button
-        type="button"
-        className="input"
-        aria-expanded={open}
-        onClick={toggle}
-        style={triggerStyle(false)}
-      >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {label}
+    <div style={{ width: '100%' }}>
+      <button type="button" aria-haspopup="dialog" onClick={toggle} style={{ ...triggerBox, padding: '0.7rem 0.8rem' }}>
+        <span aria-hidden="true" style={{ fontSize: '1.4rem' }}>📅</span>
+        <span style={{ minWidth: 0, flex: 1 }}>
+          <span style={{ display: 'block', fontSize: 'var(--fs-md)', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {selectedWeek ? selectedWeek.name : label}
+          </span>
+          {selectedWeek && (
+            <span style={{ display: 'block', fontSize: 'var(--fs-xs)', fontWeight: 500, color: 'var(--text-3, #6b7280)' }}>
+              {[selectedWeek.season && `עונה ${selectedWeek.season}`, monthName, status].filter(Boolean).join(' · ')}
+            </span>
+          )}
         </span>
-        <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)', flexShrink: 0 }}>
-          {open ? '▲' : '▼'}
-        </span>
+        <Chevron />
       </button>
 
       {open && (
-        <div style={panelStyle}>
+        <Sheet title="📅 איזה שבוע לנהל?" sub="עונה ← חודש ← שבוע" onClose={() => setOpen(false)} labelId="admin-week-picker">
+          <div style={{ marginTop: '0.7rem', maxHeight: '60vh', overflowY: 'auto' }}>
           {seasons.length === 0 && (
             <div style={{ padding: '0.6rem', fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)', textAlign: 'center' }}>
               אין שבועות עדיין
@@ -131,7 +137,8 @@ function WeekPicker({ organizedWeeks, months, selectedWeek, onSelect, label }) {
               </div>
             );
           })}
-        </div>
+          </div>
+        </Sheet>
       )}
     </div>
   );

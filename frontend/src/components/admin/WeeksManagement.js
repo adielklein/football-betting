@@ -7,6 +7,8 @@ import { shirtsForMatch } from '../../data/kits';
 import LeagueLogo from '../LeagueLogo';
 import ImportMatchesModal from './ImportMatchesModal';
 import WeekPicker from './WeekPicker';
+import { CtaButton, Field, SheetSelect, GoliTip } from './adminUi';
+import { Sheet, primaryBtn, inputStyle } from '../player/LeagueSheets';
 import GroupedPicker from '../GroupedPicker';
 import { leaguePickerGroups } from '../../utils/leagueGroups';
 import { toast } from '../../services/toast';
@@ -242,7 +244,6 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   useEffect(() => {
     if (focus.create) {
       setCreateWeekOpen(true);
-      scrollToId('create-week-section');
       navigate('/admin/week', { replace: true });
       return;
     }
@@ -972,72 +973,40 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
 
   return (
     <div>
-      <h2>ניהול שבועות</h2>
+      <GoliTip mood="wave">{!selectedWeek ? 'פותחים שבוע חדש, או בוחרים שבוע קיים לניהול'
+        : !selectedWeek.active ? 'מוסיפים משחקים, ואז מפעילים - וכולם מקבלים התראה'
+          : selectedWeek.locked ? 'השבוע נעול. התוצאות נכנסות לבד, ואפשר לתקן ידנית עם ✏️'
+            : 'השבוע פתוח להימורים. התוצאות והניקוד יגיעו לבד אחרי המשחקים'}</GoliTip>
 
-      {/* יצירת שבוע חדש */}
-      <div className="card" id="create-week-section" style={{ scrollMarginTop: '1rem' }}>
-        <div onClick={() => setCreateWeekOpen(prev => !prev)} style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          cursor: 'pointer', userSelect: 'none', minHeight: '44px'
-        }}>
-          <h3 style={{ margin: 0 }}>צור שבוע חדש</h3>
-          <span style={{ fontSize: 'var(--fs-lg)', transition: 'transform 0.2s ease',
-            transform: createWeekOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}>▼</span>
-        </div>
-        {!createWeekOpen ? null : (<div style={{ marginTop: '0.6rem' }}>
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ flex: '1 1 200px' }}>
-            <label>שם השבוע:</label>
-            <input
-              type="text"
-              placeholder="לדוגמה: שבוע 1"
-              value={newWeek.name}
-              onChange={(e) => setNewWeek({ ...newWeek, name: e.target.value })}
-              className="input"
-            />
-          </div>
-          
-          <div style={{ flex: '1 1 150px' }}>
-            <label>חודש:</label>
-            <select
-              value={newWeek.month}
-              onChange={(e) => setNewWeek({ ...newWeek, month: e.target.value })}
-              className="input"
-            >
-              <option value="">בחר חודש</option>
-              {months.map(month => (
-                <option key={month.value} value={month.value}>
-                  {month.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          
-          <div style={{ flex: '1 1 150px' }}>
-            <label>עונה:</label>
-            <select
-              value={newWeek.season}
-              onChange={(e) => setNewWeek({ ...newWeek, season: e.target.value })}
-              className="input"
-            >
-              {seasons.map(season => (
-                <option key={season} value={season}>
-                  {season}
-                </option>
-              ))}
-            </select>
-          </div>
-          
-          <button onClick={createWeek} className="btn btn-primary">
-            ➕ צור שבוע
-          </button>
-        </div>
-        </div>)}
+      {/* יצירת שבוע חדש - כפתור ראשי שפותח טופס בחלון מלמטה */}
+      <div id="create-week-section" style={{ scrollMarginTop: '1rem' }}>
+        <CtaButton tour="admin-new-week" onClick={() => setCreateWeekOpen(true)}>➕ שבוע חדש</CtaButton>
       </div>
+      {createWeekOpen && (
+        <Sheet title="➕ שבוע חדש" sub="אחרי היצירה עוברים ישר להוספת משחקים" onClose={() => setCreateWeekOpen(false)} labelId="admin-new-week">
+          <div style={{ marginTop: '0.8rem' }}>
+            <Field label="שם השבוע">
+              <input type="text" placeholder="לדוגמה: שבוע 1" value={newWeek.name} autoFocus
+                onChange={(e) => setNewWeek({ ...newWeek, name: e.target.value })} style={inputStyle} />
+            </Field>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Field label="חודש" style={{ flex: 1 }}>
+                <SheetSelect value={newWeek.month} onChange={(v) => setNewWeek({ ...newWeek, month: v })} placeholder="בחירת חודש"
+                  title="באיזה חודש?" options={months.map((m) => ({ value: m.value, label: m.label }))} />
+              </Field>
+              <Field label="עונה" style={{ flex: 1 }}>
+                <SheetSelect value={newWeek.season} onChange={(v) => setNewWeek({ ...newWeek, season: v })}
+                  title="איזו עונה?" options={seasons.map((x) => ({ value: x, label: x }))} />
+              </Field>
+            </div>
+            <button type="button" onClick={createWeek} style={primaryBtn}>➕ יצירת השבוע</button>
+          </div>
+        </Sheet>
+      )}
 
       {/* בחירת שבוע - Dropdown מקונן */}
       <div className="card" id="week-actions" style={{ position: 'relative', zIndex: 100, scrollMarginTop: '1rem' }}>
-        <h3>בחר שבוע לניהול</h3>
+        <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: 'var(--text-3, #5f6670)', margin: '0 2px 5px' }}>השבוע שמנוהל</div>
         
         <WeekPicker
           organizedWeeks={organizedWeeks}

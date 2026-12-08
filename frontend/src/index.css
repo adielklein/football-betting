@@ -1417,3 +1417,42 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
 .header-menu__icon { width: 22px; text-align: center; }
 .header-menu__value { font-size: var(--fs-xs); color: var(--text-3, #5f6670); font-weight: 600; }
 .header-menu__sep { height: 1px; background: var(--border, #eceef1); margin: 4px 6px; }
+
+/* ── פאנל הניהול: שדות ורשימות נפתחות ──────────────────────────────
+   .input מוריד את החץ של הדפדפן ולא מחזיר אחד, ולכן רשימה נפתחת נראתה
+   כמו שדה טקסט. כאן כל <select> באדמין מקבל מסגרת מעוגלת וחץ בתג כחול
+   (כמו SheetSelect), ושדות מקבלים טבעת צבעונית בפוקוס. */
+.admin-root select {
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 12px !important;
+  border: 1.5px solid var(--border-2, #dfe3e8);
+  background-color: var(--surface, #fff);
+  color: var(--text, #23272f);
+  font-family: inherit;
+  font-weight: 700;
+  min-height: 42px;
+  padding-inline-start: 0.75rem !important;
+  padding-inline-end: 2.4rem !important;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%231e40af' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"),
+    linear-gradient(var(--info-bg, #eef2ff), var(--info-bg, #eef2ff));
+  background-repeat: no-repeat, no-repeat;
+  background-size: 10px 6px, 24px 24px;
+  background-position: left 15px center, left 8px center;
+  cursor: pointer;
+}
+.admin-root select:focus,
+.admin-root input:focus,
+.admin-root textarea:focus {
+  outline: none;
+  border-color: var(--theme-primary, #1f4e8c) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary, #1f4e8c) 18%, transparent);
+}
+.admin-root textarea { border-radius: 12px; font-family: inherit; }
+.admin-root input[type="file"] { font-family: inherit; font-size: var(--fs-sm); }
+.admin-root input[type="file"]::file-selector-button {
+  border: 1.5px solid var(--border, #e5e7eb); background: var(--surface-2, #f8f9fc); color: var(--text, #23272f);
+  border-radius: 10px; padding: 0.45rem 0.8rem; font-weight: 700; font-family: inherit; cursor: pointer; margin-inline-end: 0.6rem;
+}
+.admin-root .card { border-radius: 18px; }

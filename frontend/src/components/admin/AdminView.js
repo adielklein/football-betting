@@ -18,6 +18,9 @@ import AdminToday from './AdminToday';
 import SubTabs from './SubTabs';
 import ErrorBoundary from '../ErrorBoundary';
 import LoadingSpinner from './LoadingSpinner';
+import Walkthrough from '../Walkthrough';
+import { SheetSelect } from './adminUi';
+import { LeagueBadge } from '../player/LeagueSheets';
 import useTabRoute from '../../services/useTabRoute';
 import { syncPushSubscription } from '../../services/pushSync';
 import { API_URL as API_BASE } from '../../config';
@@ -25,6 +28,18 @@ import { getLeague, setViewLeague } from '../../services/leagueStore';
 
 const WEEK_KEY = 'admin_selected_week';
 const VIEW_KEY = 'admin_view_league';
+const TOUR_KEY = 'admin_tour_v1';
+
+// סיור עם גולי בפאנל הניהול (נפתח מ"❔ איך זה עובד" בתפריט, ופעם ראשונה לבד)
+const adminTour = () => [
+  { id: 'a-welcome', tab: 'today', title: 'ברוכים הבאים לפאנל הניהול!', body: <>חמש לשוניות, וכל אחת עם הכפתור הראשי שלה למעלה. אראה לך בדקה.</>, cta: 'יאללה' },
+  { id: 'a-today', tab: 'today', target: ['admin-today', 'admin-tab-today'], title: '📋 היום', body: <>מה צריך לעשות עכשיו: כרטיס השבוע עם המספרים, ומתחתיו משימות. <b>כתום</b> - לטפל, <b>אדום</b> - דחוף, <b>ירוק</b> - הכל טוב. לכל משימה יש כפתור שפותר אותה.</> },
+  { id: 'a-week', tab: 'week', target: ['admin-tab-week'], title: '📅 שבוע', body: <>פותחים שבוע חדש, מוסיפים משחקים, מפעילים, ומזינים תוצאות. בורר השבוע למעלה מחליף את השבוע שמנוהל.</> },
+  { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס) והימורים של כולם בשבוע שנבחר.</> },
+  { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '⚽ ליגות כדורגל', body: <>מאגר ליגות הכדורגל והגביעים שמהם בוחרים משחקים.</> },
+  { id: 'a-system', tab: 'system', target: ['admin-tab-system'], title: '⚙️ מערכת', body: <>שליחת התראות, ולמנהל הראשי גם לוגים, יומן פעולות וסטטיסטיקה.</> },
+  { id: 'a-menu', tab: 'today', target: 'settings', title: 'התפריט למעלה', body: <>התראות, תצוגה, מעבר לחשבון השחקן ויציאה. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'סיימתי' }
+];
 
 function AdminView({ user, onLogout }) {
   const [weeks, setWeeks] = useState([]);
@@ -53,6 +68,8 @@ function AdminView({ user, onLogout }) {
     if (m && legacy[m[1]]) navigate(`/admin/${legacy[m[1]]}${location.search}`, { replace: true });
   }, [location.pathname, location.search, navigate]);
   const [loading, setLoading] = useState(true);
+  const [tour, setTour] = useState(() => { try { return !localStorage.getItem(TOUR_KEY); } catch (e) { return false; } });
+  const closeTour = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* כלום */ } setTour(false); };
   const [auditCount, setAuditCount] = useState(0);
 
   const API_URL = API_BASE;
@@ -61,6 +78,13 @@ function AdminView({ user, onLogout }) {
 
   useEffect(() => {
     loadData();
+  }, []);
+
+  // העיצוב של שדות האדמין (index.css, .admin-root) גם בחלונות שנפתחים מלמטה -
+  // הם מוצגים ב-body, מחוץ לעטיפה של המסך
+  useEffect(() => {
+    document.body.classList.add('admin-root');
+    return () => document.body.classList.remove('admin-root');
   }, []);
 
   // ליגות פרטיות: כשמחליפים ליגה בראש המסך - כל המסכים נטענים מחדש עליה
@@ -258,10 +282,11 @@ function AdminView({ user, onLogout }) {
   ];
 
   return (
-    <div>
+    <div className="admin-root">
       {/* דשא (מצב יום) וזרקורים, כמו במסך השחקן */}
       <StadiumBackdrop />
-      <AdminHeader user={user} onLogout={onLogout} />
+      <AdminHeader user={user} onLogout={onLogout} onTour={() => setTour(true)} />
+      {tour && <Walkthrough steps={adminTour()} onTab={(t) => { setLeaguesManager(false); setActiveTab(t); }} onClose={closeTour} />}
 
       <div className="container">
         {/* על איזו ליגה פרטית כל המסכים כאן עובדים - תמיד בראש המסך */}
@@ -275,64 +300,38 @@ function AdminView({ user, onLogout }) {
         )}
 
         <div key={leagueKey} style={{ display: leaguesManager ? 'none' : 'block' }}>
-        {/* iOS-style segmented tab bar */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
-          gap: '3px',
-          marginBottom: '0.75rem',
-          padding: '3px',
-          backgroundColor: 'var(--surface-3, #f0f2f5)',
-          borderRadius: '14px',
-          boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.06)'
+        {/* הלשוניות - כמו במסך מנהל הליגה: הלשונית הפעילה בצבעי הקבוצה */}
+        <div role="tablist" style={{
+          display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: '4px', marginBottom: '0.75rem', padding: '4px',
+          background: 'var(--surface, #fff)', borderRadius: '16px', boxShadow: '0 2px 10px rgba(0,0,0,0.08)'
         }}>
           {tabs.map(tab => {
             const isActive = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                data-tour={`admin-tab-${tab.key}`}
                 onClick={() => setActiveTab(tab.key)}
                 style={{
-                  padding: '0.45rem 0.1rem',
-                  border: 'none',
-                  borderRadius: '11px',
-                  backgroundColor: isActive ? 'var(--surface, #fff)' : 'transparent',
-                  color: isActive ? 'var(--theme-primary-text, #007bff)' : 'var(--text-3, #888)',
-                  fontWeight: isActive ? '700' : '500',
-                  fontSize: 'var(--fs-xs)',
-                  cursor: 'pointer',
-                  transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-                  WebkitAppearance: 'none',
-                  touchAction: 'manipulation',
-                  whiteSpace: 'nowrap',
-                  margin: 0,
-                  boxShadow: isActive ? '0 2px 8px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '1px',
-                  lineHeight: 1.2,
-                  position: 'relative'
+                  padding: '0.45rem 0.1rem', border: 'none', borderRadius: '12px', margin: 0, cursor: 'pointer',
+                  background: isActive ? 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))' : 'transparent',
+                  color: isActive ? '#fff' : 'var(--text-3, #6b7280)',
+                  fontWeight: isActive ? 800 : 600, fontSize: 'var(--fs-xs)', fontFamily: 'inherit',
+                  transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', WebkitAppearance: 'none', touchAction: 'manipulation', whiteSpace: 'nowrap',
+                  boxShadow: isActive ? '0 3px 10px rgba(0,0,0,0.18)' : 'none',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1px', lineHeight: 1.2, position: 'relative'
                 }}
               >
                 <span style={{ fontSize: 'var(--fs-md)', lineHeight: 1 }}>{tab.icon}</span>
                 <span>{tab.label}</span>
                 {tab.key === 'system' && isPrimaryAdmin && auditCount > 0 && (
                   <span style={{
-                    position: 'absolute',
-                    top: '2px',
-                    right: '6px',
-                    backgroundColor: '#ff3b30',
-                    color: '#fff',
-                    fontSize: 'var(--fs-xs)',
-                    fontWeight: '700',
-                    borderRadius: '50%',
-                    width: '16px',
-                    height: '16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    lineHeight: 1
+                    position: 'absolute', top: '2px', right: '6px', backgroundColor: '#ff3b30', color: '#fff', fontSize: 'var(--fs-xs)',
+                    fontWeight: 700, borderRadius: '999px', minWidth: '16px', height: '16px', padding: '0 4px', display: 'flex',
+                    alignItems: 'center', justifyContent: 'center', lineHeight: 1
                   }}>{auditCount}</span>
                 )}
               </button>
@@ -341,19 +340,26 @@ function AdminView({ user, onLogout }) {
         </div>
 
         {allMode && scopedTab && leagueList.length > 0 && (
-          <label style={{
-            display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.7rem', padding: '0.45rem 0.7rem', borderRadius: 12,
-            background: 'var(--surface-2, #f8f9fc)', border: '1.5px dashed var(--border, #d6dae1)', fontSize: 'var(--fs-sm)', fontWeight: 700
+          <div style={{
+            marginBottom: '0.7rem', padding: '0.6rem 0.7rem', borderRadius: 16, background: 'var(--surface, #fff)',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.08)'
           }}>
-            <span aria-hidden="true">🌐</span>
-            <span style={{ whiteSpace: 'nowrap', color: 'var(--text-3, #5f6670)' }}>במסך הזה מוצגת:</span>
-            <select value={viewLeague || ''} onChange={(e) => chooseView(e.target.value)} aria-label="ליגה להצגה במסך הזה" style={{
-              flex: 1, minWidth: 0, padding: '0.35rem 0.5rem', borderRadius: 10, border: '1.5px solid var(--border, #d6dae1)',
-              background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', fontWeight: 800, fontFamily: 'inherit', fontSize: 'var(--fs-sm)'
-            }}>
-              {leagueList.map(l => <option key={l._id} value={l._id}>{l.emoji ? `${l.emoji} ` : ''}{l.name}{l.isMain ? ' (ראשית)' : ''}</option>)}
-            </select>
-          </label>
+            <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 800, color: 'var(--text-3, #5f6670)', margin: '0 2px 5px' }}>🌐 במסך הזה מוצגת</div>
+            <SheetSelect
+              value={viewLeague || ''}
+              onChange={chooseView}
+              ariaLabel="ליגה להצגה במסך הזה"
+              title="איזו ליגה להציג?"
+              sub="שבועות ושחקנים שונים מליגה לליגה"
+              options={leagueList.map(l => ({
+                value: String(l._id),
+                label: l.name,
+                icon: <LeagueBadge league={l} size={30} />,
+                sub: l.members != null ? `${l.members} חברים` : undefined,
+                group: l.isMain ? 'ראשית' : 'ליגות פרטיות'
+              }))}
+            />
+          </div>
         )}
 
         <div style={{ animation: 'scaleIn 0.2s ease' }}>

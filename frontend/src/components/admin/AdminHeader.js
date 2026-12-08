@@ -1,15 +1,14 @@
-import { SwitchAccountButton } from '../LinkedAccounts';
 import React, { useState, useEffect } from 'react';
 import { askNotificationPermission } from '../../services/notifyPermission';
 import { applyTheme } from '../../themes';
 import { toast } from '../../services/toast';
-import ColorSchemeToggle from '../ColorSchemeToggle';
+import { HeaderMenu } from '../player/PlayerHeader';
 import { HeaderCrest } from '../StadiumDecor';
 import { API_URL as API_BASE } from '../../config';
 
 const API_URL = API_BASE;
 
-function AdminHeader({ user, onLogout }) {
+function AdminHeader({ user, onLogout, onTour }) {
   const [pushEnabled, setPushEnabled] = useState(false);
 
   useEffect(() => {
@@ -98,124 +97,32 @@ function AdminHeader({ user, onLogout }) {
     }
   };
 
+  // כמו אצל השחקן: כפתור אחד (אות + ☰) ותפריט קטן - התראות, סיור, תצוגה,
+  // מעבר לחשבון השחקן ויציאה - במקום שורת כפתורים צפופה
+  const extraItems = [
+    ...(user?.username === 'adielklein' ? [{
+      key: 'push', icon: '🔔', label: 'התראות',
+      value: pushEnabled ? '🟢 פעילות' : 'כבויות',
+      onClick: () => (pushEnabled ? disablePush() : enablePush())
+    }] : []),
+    ...(onTour ? [{ key: 'tour', icon: '❔', label: 'איך זה עובד', onClick: onTour }] : [])
+  ];
+
   return (
     <div className="header header--crest" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
       {/* אותו סמל מסתובב כמו בכותרת השחקן */}
       <HeaderCrest />
       <div className="container">
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '0.5rem',
-          padding: '0.15rem 0'
-        }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', padding: '0.15rem 0' }}>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h1 style={{
-              fontSize: 'var(--fs-md)',
-              margin: 0,
-              fontWeight: '700',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap'
-            }}>
+            <h1 style={{ fontSize: 'var(--fs-md)', margin: 0, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               פאנל ניהול
             </h1>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              marginTop: '0.15rem'
-            }}>
-              <span style={{
-                background: 'linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0.08) 100%)',
-                backdropFilter: 'blur(4px)',
-                WebkitBackdropFilter: 'blur(4px)',
-                padding: '2px 10px',
-                borderRadius: '20px',
-                fontSize: 'var(--fs-xs)',
-                color: 'rgba(255,255,255,0.95)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                fontWeight: '600'
-              }}>
-                👑 {user?.name || 'מנהל'}
-              </span>
-              {user?.username === 'adielklein' && (
-                pushEnabled ? (
-                  <span
-                    onClick={disablePush}
-                    title="התראות פעילות — לחץ לכיבוי"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      background: 'rgba(76,175,80,0.3)',
-                      border: '1px solid rgba(76,175,80,0.5)',
-                      borderRadius: '20px',
-                      padding: '2px 8px',
-                      fontSize: 'var(--fs-xs)',
-                      fontWeight: '600',
-                      color: 'rgba(255,255,255,0.95)',
-                      cursor: 'pointer',
-                      userSelect: 'none'
-                    }}>
-                    <span style={{
-                      width: '7px', height: '7px',
-                      borderRadius: '50%',
-                      backgroundColor: '#4caf50',
-                      boxShadow: '0 0 4px #4caf50',
-                      flexShrink: 0
-                    }} />
-                    🔔 פעיל
-                  </span>
-                ) : (
-                  <button onClick={enablePush} style={{
-                    background: 'rgba(255,255,255,0.2)',
-                    color: 'white',
-                    border: '1px solid rgba(255,255,255,0.3)',
-                    borderRadius: '20px',
-                    padding: '4px 12px',
-                    minHeight: '36px',
-                    fontSize: 'var(--fs-xs)',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    WebkitAppearance: 'none'
-                  }}>
-                    🔔 הפעל התראות
-                  </button>
-                )
-              )}
+            <div style={{ fontSize: 'var(--fs-xs)', color: 'rgba(255,255,255,0.88)', fontWeight: 600, marginTop: '0.1rem' }}>
+              👑 {user?.name || 'מנהל'}
             </div>
           </div>
-          <ColorSchemeToggle />
-          {/* מעבר לחשבון השחקן המקושר (ובלי קישור - פותח את חלון הקישור) */}
-          <SwitchAccountButton user={user} always style={{
-            background: 'linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.08) 100%)', color: 'white',
-            border: '1px solid rgba(255,255,255,0.2)', borderRadius: '10px', padding: '0 0.6rem', minHeight: '44px', minWidth: '44px',
-            fontSize: 'var(--fs-md)', fontWeight: 700, cursor: 'pointer', flexShrink: 0, fontFamily: 'inherit', whiteSpace: 'nowrap'
-          }} />
-          <button
-            onClick={onLogout}
-            style={{
-              background: 'linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.08) 100%)',
-              backdropFilter: 'blur(4px)',
-              WebkitBackdropFilter: 'blur(4px)',
-              color: 'white',
-              border: '1px solid rgba(255,255,255,0.2)',
-              borderRadius: '10px',
-              padding: '0 0.9rem',
-              minHeight: '44px',
-              fontSize: 'var(--fs-sm)',
-              fontWeight: '600',
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              WebkitAppearance: 'none',
-              touchAction: 'manipulation',
-              flexShrink: 0
-            }}
-          >
-            יציאה
-          </button>
+          <HeaderMenu user={user} onLogout={onLogout} extraItems={extraItems} allowLink />
         </div>
       </div>
     </div>

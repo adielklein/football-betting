@@ -4,6 +4,8 @@ import ThemeIcon from '../ThemeIcon';
 import { getThemesByCategory, getTheme } from '../../themes';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
+import { CtaButton, Field, Segmented } from './adminUi';
+import { Sheet, primaryBtn, inputStyle as sheetInput } from '../player/LeagueSheets';
 
 function UsersManagement({ users, loadData, user }) {
   const [newUser, setNewUser] = useState({
@@ -104,6 +106,7 @@ function UsersManagement({ users, loadData, user }) {
 
       if (response.ok) {
         setNewUser({ name: '', username: '', password: '', role: 'player', theme: 'default' });
+        setAddUserOpen(false);
         await loadData();
         toast.success('משתמש חדש נוסף בהצלחה!');
       } else {
@@ -274,112 +277,42 @@ function UsersManagement({ users, loadData, user }) {
 
   return (
     <div>
-      {/* Add user form */}
-      <div className="card" style={{ marginBottom: '0.75rem' }}>
-        <div
-          onClick={() => setAddUserOpen(prev => !prev)}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            cursor: 'pointer', userSelect: 'none', minHeight: '44px'
-          }}
-        >
-          <h2 style={{ fontSize: 'var(--fs-md)', margin: 0, fontWeight: '700' }}>
-            ➕ הוסף משתמש חדש
-          </h2>
-          <span style={{
-            fontSize: 'var(--fs-lg)', transition: 'transform 0.2s ease',
-            transform: addUserOpen ? 'rotate(180deg)' : 'rotate(0deg)'
-          }}>▼</span>
-        </div>
-        {!addUserOpen ? null : (<div style={{ marginTop: '0.6rem' }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: '0.5rem',
-          alignItems: 'end'
-        }}>
-          <div>
-            <label style={labelStyle}>שם מלא</label>
-            <input
-              type="text"
-              placeholder="שם מלא"
-              value={newUser.name}
-              onChange={(e) => setNewUser(prev => ({ ...prev, name: e.target.value }))}
-              className="input"
-              style={inputStyle}
-            />
+      {/* משתמש חדש - כפתור ראשי שפותח טופס בחלון מלמטה */}
+      <CtaButton tour="admin-new-user" onClick={() => setAddUserOpen(true)}>➕ משתמש חדש</CtaButton>
+      {addUserOpen && (
+        <Sheet title="➕ משתמש חדש" sub="אחרי השמירה אפשר להיכנס עם שם המשתמש והסיסמה" onClose={() => setAddUserOpen(false)} labelId="admin-new-user">
+          <div style={{ marginTop: '0.8rem' }}>
+            <Field label="שם מלא">
+              <input type="text" placeholder="שם מלא" value={newUser.name} autoFocus
+                onChange={(e) => setNewUser(prev => ({ ...prev, name: e.target.value }))} style={sheetInput} />
+            </Field>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Field label="שם משתמש" style={{ flex: 1, minWidth: 0 }}>
+                <input type="text" placeholder="שם משתמש" value={newUser.username} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                  onChange={(e) => setNewUser(prev => ({ ...prev, username: e.target.value }))} style={sheetInput} />
+              </Field>
+              <Field label="סיסמה" style={{ flex: 1, minWidth: 0 }}>
+                <input type="password" placeholder="סיסמה" value={newUser.password}
+                  onChange={(e) => setNewUser(prev => ({ ...prev, password: e.target.value }))} style={sheetInput} />
+              </Field>
+            </div>
+            <Field label="תפקיד">
+              <Segmented ariaLabel="תפקיד" value={newUser.role} onChange={(role) => setNewUser(prev => ({ ...prev, role }))}
+                options={[{ value: 'player', label: '⚽ שחקן' }, { value: 'admin', label: '👑 מנהל' }]} />
+            </Field>
+            <Field label="ערכת נושא (קבוצה אהודה)">
+              <GroupedPicker
+                groups={themeGroups}
+                value={newUser.theme}
+                onChange={(theme) => setNewUser(prev => ({ ...prev, theme }))}
+                allOption={{ value: 'default', label: 'ברירת מחדל' }}
+                placeholder="בחר ערכת נושא"
+              />
+            </Field>
+            <button type="button" onClick={handleAddUser} style={primaryBtn}>➕ הוספת המשתמש</button>
           </div>
-          <div>
-            <label style={labelStyle}>שם משתמש</label>
-            <input
-              type="text"
-              placeholder="שם משתמש"
-              value={newUser.username}
-              onChange={(e) => setNewUser(prev => ({ ...prev, username: e.target.value }))}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="input"
-              style={inputStyle}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>סיסמה</label>
-            <input
-              type="password"
-              placeholder="סיסמה"
-              value={newUser.password}
-              onChange={(e) => setNewUser(prev => ({ ...prev, password: e.target.value }))}
-              className="input"
-              style={inputStyle}
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>ערכת נושא</label>
-            <GroupedPicker
-              groups={themeGroups}
-              value={newUser.theme}
-              onChange={(theme) => setNewUser(prev => ({ ...prev, theme }))}
-              allOption={{ value: 'default', label: 'ברירת מחדל' }}
-              placeholder="בחר ערכת נושא"
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>תפקיד</label>
-            <select
-              value={newUser.role}
-              onChange={(e) => setNewUser(prev => ({ ...prev, role: e.target.value }))}
-              className="input"
-              style={inputStyle}
-            >
-              <option value="player">שחקן</option>
-              <option value="admin">מנהל</option>
-            </select>
-          </div>
-        </div>
-        <button
-          onClick={handleAddUser}
-          style={{
-            width: '100%',
-            marginTop: '0.6rem',
-            padding: '0.55rem',
-            background: 'linear-gradient(135deg, #28a745, #20c997)',
-            color: 'white',
-            border: 'none',
-            borderRadius: '10px',
-            fontSize: 'var(--fs-sm)',
-            fontWeight: '700',
-            cursor: 'pointer',
-            boxShadow: '0 2px 8px rgba(40,167,69,0.3)',
-            transition: 'all 0.2s ease',
-            WebkitAppearance: 'none',
-            touchAction: 'manipulation'
-          }}
-        >
-          ➕ הוסף משתמש
-        </button>
-        </div>)}
-      </div>
+        </Sheet>
+      )}
 
       {/* Month exclusions */}
       <div className="card" style={{ marginBottom: '0.75rem' }}>
