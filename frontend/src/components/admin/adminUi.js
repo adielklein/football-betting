@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import GoliSprite from '../GoliSprite';
 import { Sheet } from '../player/LeagueSheets';
+import LeagueMultiPicker from '../player/LeagueMultiPicker';
+import LeagueLogo from '../LeagueLogo';
 
 // ערכת העיצוב של פאנל הניהול: אותו מראה כמו מסך הניהול של מנהל הליגה
 // (ManageView) - כרטיסים לבנים, כפתור ראשי בצבעי הקבוצה, גולי עם טיפ,
@@ -92,7 +94,7 @@ export const triggerBox = {
  * options: [{ value, label, icon, sub, group }]
  * הכפתור הסגור נראה כמו שדה עם חץ. renderValue מחליף את מה שמוצג בו.
  */
-export function SheetSelect({ value, onChange, options, title, sub, placeholder = 'בחירה…', searchable, ariaLabel, renderValue, style, disabled }) {
+export function SheetSelect({ value, onChange, options, title, sub, placeholder = 'בחירה…', searchable, ariaLabel, renderValue, style, disabled, z }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const current = options.find((o) => String(o.value) === String(value));
@@ -123,7 +125,7 @@ export function SheetSelect({ value, onChange, options, title, sub, placeholder 
         <Chevron />
       </button>
       {open && (
-        <Sheet title={title || ariaLabel || placeholder} sub={sub} onClose={() => { setOpen(false); setQ(''); }} labelId="admin-sheet-select">
+        <Sheet title={title || ariaLabel || placeholder} sub={sub} onClose={() => { setOpen(false); setQ(''); }} labelId="admin-sheet-select" z={z}>
           {showSearch && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 חיפוש…" aria-label="חיפוש" style={{
               width: '100%', boxSizing: 'border-box', margin: '0.7rem 0 0.2rem', padding: '0.65rem 0.8rem', borderRadius: 12, border: 'none',
@@ -154,6 +156,34 @@ export function SheetSelect({ value, onChange, options, title, sub, placeholder 
                 })}
               </div>
             ))}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/**
+ * בחירת ליגת כדורגל אחת - אותו בורר כמו אצל מנהל הליגה (קבוצות, מדינות,
+ * חיפוש), בחלון מלמטה. z: מעל חלון אחר (חלון עריכה הוא 100000).
+ */
+export function LeagueSelect({ leagues, value, onChange, placeholder = 'בחירת ליגה', disabled, z }) {
+  const [open, setOpen] = useState(false);
+  const current = (leagues || []).find((l) => String(l._id) === String(value));
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)} style={{ ...triggerBox, opacity: disabled ? 0.6 : 1 }}>
+        {current && <LeagueLogo league={current} size={22} />}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: current ? undefined : 'var(--text-4, #9aa1ab)' }}>
+          {current ? current.name : placeholder}
+        </span>
+        <Chevron />
+      </button>
+      {open && (
+        <Sheet title="⚽ איזו ליגה?" onClose={() => setOpen(false)} labelId="admin-league-select" z={z}>
+          <div style={{ marginTop: '0.7rem' }}>
+            <LeagueMultiPicker single leagues={leagues || []} value={new Set(value ? [value] : [])}
+              onChange={(set) => { const [id] = [...set]; onChange(id); setOpen(false); }} />
           </div>
         </Sheet>
       )}

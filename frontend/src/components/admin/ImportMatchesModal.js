@@ -4,19 +4,15 @@ import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import TeamLogo from '../TeamLogo';
 import TeamShirt from '../TeamShirt';
 import { kitFor } from '../../data/kits';
-import { groupLeagues, leaguePickerGroups } from '../../utils/leagueGroups';
-import GroupedPicker from '../GroupedPicker';
+import LeagueMultiPicker from '../player/LeagueMultiPicker';
+import LeagueLogo from '../LeagueLogo';
+import { Sheet, primaryBtn } from '../player/LeagueSheets';
+import { triggerBox, Chevron, soft } from './adminUi';
 
 const DAYS_OPTIONS = [3, 7, 14, 30];
 
-// ערך דמה בבורר הליגה: מושך מכל התחרויות המוגדרות במקום אחת-אחת
-const ALL_LEAGUES = '__all__';
-
-// ובחירה של קבוצה שלמה - כל הגביעים, כל תחרויות הנבחרות. זה מה שבאמת
-// עושים כשבונים שבוע: לא ליגה אחת ולא הכל, אלא סוג אחד
-const GROUP_PREFIX = '__group__:';
-// הליגות שהיו בשבוע הקודם - הבחירה הנפוצה ביותר משבוע לשבוע
-const LAST_WEEK = '__last_week__';
+// הבחירה האחרונה של תחרויות - מוצעת מראש בפעם הבאה
+const PICK_KEY = 'admin_import_leagues';
 
 // 365 חוסמים לפי IP על ריבוי בקשות בו-זמנית, ולכן מושכים כמה ליגות במקביל
 // ולא את כולן יחד. חמש ולא שלוש: 16 ליגות בשלישיות היו כחצי דקה של המתנה
@@ -45,7 +41,22 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
   // ריק בכוונה: המסך נפתח בלי בחירה ובלי למשוך דבר. בחירה אוטומטית של
   // הליגה הראשונה שלחה בקשה לספק בכל פתיחה של החלון, על תחרות שאיש לא
   // ביקש - וגם הציגה רשימה שנראית כמו תשובה לשאלה שלא נשאלה
-  const [leagueId, setLeagueId] = useState('');
+  // התחרויות שנמשכות - נבחרות בחלון מלמטה (כמו אצל מנהל הליגה), ונמשכות
+  // רק כשלוחצים "הצגת משחקים". בחלון מוצעת מראש הבחירה הקודמת
+  const [applied, setApplied] = useState([]);
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const [draft, setDraft] = useState(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(PICK_KEY) || '[]')); } catch (e) { return new Set(); }
+  });
+  // בחירה שמורה עלולה לכלול תחרות שכבר לא קיימת - סופרים רק את מה שיש
+  const draftCount = (leagues || []).filter((l) => draft.has(l._id)).length;
+  const leagueId = applied.length === 1 ? applied[0] : '';
+  const applyPick = () => {
+    const ids = importableLeagues.filter((l) => draft.has(l._id)).map((l) => l._id);
+    try { localStorage.setItem(PICK_KEY, JSON.stringify(ids)); } catch (e) { /* כלום */ }
+    setApplied(ids);
+    setPickerOpen(false);
+  };
   const [days, setDays] = useState(7);
   // 'days' - X ימים קדימה מהיום (ברירת המחדל). 'range' - טווח תאריכים מפורש,
   // לשבוע ספציפי שלא בהכרח מתחיל היום (למשל מתכננים שבוע הבא מראש)
@@ -88,24 +99,14 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
     [importableLeagues, lastWeekLeagueIds]
   );
 
-  const groups = useMemo(() => groupLeagues(importableLeagues), [importableLeagues]);
-  const pickerGroups = useMemo(() => leaguePickerGroups(importableLeagues), [importableLeagues]);
 
-  // הבחירה היא אחת משלוש: הכל, קבוצה שלמה, או תחרות אחת
-  const resolveTargets = () => {
-    if (leagueId === ALL_LEAGUES) return importableLeagues;
-    if (leagueId === LAST_WEEK) return lastWeekLeagues;
-    if (leagueId.startsWith(GROUP_PREFIX)) {
-      const key = leagueId.slice(GROUP_PREFIX.length);
-      return (groups.find((g) => g.key === key)?.leagues) || [];
-    }
-    return importableLeagues.filter((l) => l._id === leagueId);
-  };
+  const resolveTargets = () => importableLeagues.filter((l) => applied.includes(l._id));
 
-  const isMulti = leagueId === ALL_LEAGUES || leagueId === LAST_WEEK || leagueId.startsWith(GROUP_PREFIX);
+  const isMulti = applied.length > 1;
+  const appliedLeagues = useMemo(() => importableLeagues.filter((l) => applied.includes(l._id)), [importableLeagues, applied]);
 
   const loadFixtures = async ({ refresh = false } = {}) => {
-    if (!leagueId) return;
+    if (!applied.length) return;
     if (rangeMode === 'range' && (!customFrom || !customTo)) return;
     setLoading(true);
     setError('');
@@ -195,8 +196,8 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
   };
 
   useEffect(() => {
-    if (leagueId) loadFixtures();
-  }, [leagueId, days, includeOdds, rangeMode, customFrom, customTo]);
+    if (applied.length) loadFixtures();
+  }, [applied, days, includeOdds, rangeMode, customFrom, customTo]);
 
   const toggleSelected = (idx) => {
     setFixtures((prev) => prev.map((f, i) => (i === idx ? { ...f, selected: !f.selected } : f)));
@@ -348,20 +349,38 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
             <label>תחרות:</label>
             {/* קבוצה שלמה נבחרת מתוך הקבוצה עצמה, ולא מרשימה נפרדת - כך
                 הקשר בין "כל הגביעים" לגביעים עצמם גלוי לעין */}
-            <GroupedPicker
-              groups={pickerGroups}
-              value={leagueId}
-              onChange={setLeagueId}
-              disabled={loading || submitting || importableLeagues.length === 0}
-              allOption={importableLeagues.length > 0
-                ? { value: ALL_LEAGUES, label: `🌍 כל התחרויות (${importableLeagues.length})` }
-                : null}
-              groupAllPrefix={GROUP_PREFIX}
-              extraOptions={lastWeekLeagues.length > 0
-                ? [{ value: LAST_WEEK, label: `🔁 כמו ב${previousWeek.name} (${lastWeekLeagues.length})` }]
-                : []}
-              placeholder={importableLeagues.length === 0 ? 'אין תחרויות עם מזהה חיצוני' : 'בחר תחרות'}
-            />
+            <button type="button" aria-haspopup="dialog" onClick={() => { setDraft(new Set(applied.length ? applied : draft)); setPickerOpen(true); }}
+              disabled={submitting || importableLeagues.length === 0} style={triggerBox}>
+              {appliedLeagues.slice(0, 3).map((l) => <LeagueLogo key={l._id} league={l} size={20} />)}
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: appliedLeagues.length ? undefined : 'var(--text-4, #9aa1ab)' }}>
+                {importableLeagues.length === 0 ? 'אין תחרויות עם מזהה חיצוני'
+                  : appliedLeagues.length === 0 ? 'בחירת תחרויות'
+                    : appliedLeagues.length === 1 ? appliedLeagues[0].name
+                      : `${appliedLeagues.length} תחרויות`}
+              </span>
+              <Chevron />
+            </button>
+            {pickerOpen && importableLeagues.length > 0 && (
+              <Sheet title="📥 מאילו תחרויות למשוך?" sub="מסמנים כמה שרוצים, ואז מציגים את המשחקים" z={100010}
+                onClose={() => setPickerOpen(false)} labelId="admin-import-leagues">
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '0.7rem 0 0.6rem' }}>
+                  <button type="button" style={{ ...soft, padding: '0.4rem 0.7rem', fontSize: 'var(--fs-xs)' }}
+                    onClick={() => setDraft(new Set(importableLeagues.map((l) => l._id)))}>🌍 הכל ({importableLeagues.length})</button>
+                  {lastWeekLeagues.length > 0 && (
+                    <button type="button" style={{ ...soft, padding: '0.4rem 0.7rem', fontSize: 'var(--fs-xs)' }}
+                      onClick={() => setDraft(new Set(lastWeekLeagues.map((l) => l._id)))}>🔁 כמו ב{previousWeek.name} ({lastWeekLeagues.length})</button>
+                  )}
+                  {draftCount > 0 && (
+                    <button type="button" style={{ ...soft, padding: '0.4rem 0.7rem', fontSize: 'var(--fs-xs)' }}
+                      onClick={() => setDraft(new Set())}>✕ ניקוי</button>
+                  )}
+                </div>
+                <LeagueMultiPicker leagues={importableLeagues} value={draft} onChange={setDraft} />
+                <button type="button" onClick={applyPick} disabled={!draftCount} style={{ ...primaryBtn, opacity: draftCount ? 1 : 0.5, position: 'sticky', bottom: 0 }}>
+                  {draftCount ? `הצגת משחקים (${draftCount} ${draftCount === 1 ? 'תחרות' : 'תחרויות'})` : 'בוחרים לפחות תחרות אחת'}
+                </button>
+              </Sheet>
+            )}
           </div>
           <div style={{ flex: '0 0 120px' }}>
             <label>טווח:</label>
@@ -425,7 +444,7 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
           <button
             onClick={() => loadFixtures({ refresh: true })}
             className="btn"
-            disabled={loading || submitting || !leagueId}
+            disabled={loading || submitting || !applied.length}
           >
             🔄 רענן
           </button>
@@ -499,13 +518,13 @@ function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClo
             </div>
           )}
 
-          {!loading && !leagueId && (
+          {!loading && !applied.length && (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-3, #666)' }}>
-              בחר תחרות כדי למשוך משחקים
+              בוחרים תחרויות למעלה כדי למשוך משחקים
             </div>
           )}
 
-          {!loading && leagueId && fixtures.length === 0 && !error && (
+          {!loading && applied.length > 0 && fixtures.length === 0 && !error && (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-3, #666)' }}>
               {/* הטווח מוצג במפורש: טורניר שאינו בעונתו נראה בדיוק כמו תקלה,
                   וההבדל היחיד הוא הידיעה מה בכלל נבדק */}

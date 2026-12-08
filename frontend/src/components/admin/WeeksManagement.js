@@ -7,10 +7,8 @@ import { shirtsForMatch } from '../../data/kits';
 import LeagueLogo from '../LeagueLogo';
 import ImportMatchesModal from './ImportMatchesModal';
 import WeekPicker from './WeekPicker';
-import { CtaButton, Field, SheetSelect, GoliTip } from './adminUi';
+import { CtaButton, Field, SheetSelect, GoliTip, LeagueSelect } from './adminUi';
 import { Sheet, primaryBtn, inputStyle } from '../player/LeagueSheets';
-import GroupedPicker from '../GroupedPicker';
-import { leaguePickerGroups } from '../../utils/leagueGroups';
 import { toast } from '../../services/toast';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
@@ -68,7 +66,6 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   }, [weekMenuOpen]);
 
   // אותה חלוקה שבמסך הייבוא: ליגות, גביעים, אירופאיות, נבחרות
-  const leagueGroups = useMemo(() => leaguePickerGroups(leagues), [leagues]);
 
   // ── קישורים ממסך "היום" ─────────────────────────────────────────
   // ‎?week=<id>&step=<matches|activate|results|close>  או  ‎?create=1
@@ -1197,12 +1194,12 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
           <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 150px' }}>
               <label>ליגה:</label>
-              <GroupedPicker
-                groups={leagueGroups}
+              <LeagueSelect
+                leagues={leagues}
                 value={newMatch.leagueId}
                 onChange={(id) => setNewMatch({ ...newMatch, leagueId: id })}
                 disabled={loadingLeagues}
-                placeholder={loadingLeagues ? 'טוען ליגות...' : 'בחר ליגה'}
+                placeholder={loadingLeagues ? 'טוען ליגות...' : 'בחירת ליגה'}
               />
             </div>
             <div style={{ flex: '1 1 150px' }}>
@@ -1511,14 +1508,15 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
                       }}>
                         <div>
                           <label style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #666)' }}>ליגה:</label>
-                          <GroupedPicker
-                            groups={leagueGroups}
+                          <LeagueSelect
+                            z={100010}
+                            leagues={leagues}
                             value={editingMatchDetails.leagueId}
                             onChange={(id) => setEditingMatchDetails({
                               ...editingMatchDetails,
                               leagueId: id
                             })}
-                            placeholder="בחר ליגה"
+                            placeholder="בחירת ליגה"
                           />
                         </div>
                         

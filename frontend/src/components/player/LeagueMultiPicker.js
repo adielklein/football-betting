@@ -5,22 +5,28 @@ import { groupLeagues } from '../../utils/leagueGroups';
 // בחירת ליגות כדורגל לשבוע (אצל מנהל הליגה): מסודר כמו בפאנל הניהול -
 // קבוצות (ליגות / גביעים / אירופאיות / נבחרות) שנפתחות בלחיצה, בתוך
 // "ליגות" חלוקה לפי מדינה, חיפוש, ותגיות של מה שנבחר למעלה.
-export default function LeagueMultiPicker({ leagues, value, onChange }) {
+//
+// single: בחירה של ליגה אחת (הוספת משחק באדמין) - בלי תגיות, עיגול במקום ריבוע
+export default function LeagueMultiPicker({ leagues, value, onChange, single = false }) {
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState('league');
   const groups = useMemo(() => groupLeagues(leagues), [leagues]);
+  // נפתחת הקבוצה של מה שכבר נבחר, ואם אין - "ליגות"
+  const [open, setOpen] = useState(() => (groups.find((g) => g.leagues.some((l) => value.has(l._id)))?.key) || 'league');
   const selected = leagues.filter((l) => value.has(l._id));
-  const toggle = (id) => { const n = new Set(value); if (n.has(id)) n.delete(id); else n.add(id); onChange(n); };
+  const toggle = (id) => {
+    if (single) { onChange(new Set([id])); return; }
+    const n = new Set(value); if (n.has(id)) n.delete(id); else n.add(id); onChange(n);
+  };
   const setMany = (ids, on) => { const n = new Set(value); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); onChange(n); };
 
   const row = (l) => {
     const on = value.has(l._id);
     return (
-      <button key={l._id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(l._id)} style={{
+      <button key={l._id} type="button" role={single ? 'radio' : 'checkbox'} aria-checked={on} onClick={() => toggle(l._id)} style={{
         display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '0.55rem 0.6rem', border: 'none', borderRadius: 10,
         background: on ? 'var(--surface-2, #f3f4f6)' : 'transparent', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text, #23272f)', textAlign: 'right'
       }}>
-        <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: 'grid', placeItems: 'center', fontSize: 13, color: '#fff',
+        <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: single ? '50%' : 7, flexShrink: 0, display: 'grid', placeItems: 'center', fontSize: 13, color: '#fff',
           border: '2px solid var(--theme-primary, #a50044)', background: on ? 'var(--theme-primary, #a50044)' : 'transparent' }}>{on ? '✓' : ''}</span>
         <LeagueLogo league={l} size={22} />
         <span style={{ flex: 1, fontSize: 'var(--fs-sm)', fontWeight: on ? 800 : 600 }}>{l.name}</span>
@@ -40,7 +46,7 @@ export default function LeagueMultiPicker({ leagues, value, onChange }) {
 
   return (
     <div>
-      {selected.length > 0 && (
+      {!single && selected.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {selected.map((l) => (
             <button key={l._id} type="button" onClick={() => toggle(l._id)} aria-label={`להסיר את ${l.name}`} style={{
@@ -84,7 +90,7 @@ export default function LeagueMultiPicker({ leagues, value, onChange }) {
                     {regions.length > 1 && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0.45rem 0.6rem 0.15rem' }}>
                         <span style={{ flex: 1, fontSize: 'var(--fs-xs)', fontWeight: 800, color: 'var(--text-3, #5f6670)' }}>{region}</span>
-                        {list.length > 1 && (
+                        {!single && list.length > 1 && (
                           <button type="button" onClick={() => setMany(list.map((l) => l._id), !list.every((l) => value.has(l._id)))} style={{ border: 'none', background: 'none', color: 'var(--theme-primary-text, #a50044)', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit' }}>
                             {list.every((l) => value.has(l._id)) ? 'לבטל הכל' : 'לבחור הכל'}
                           </button>
