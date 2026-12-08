@@ -53,17 +53,6 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   const [syncingResults, setSyncingResults] = useState(false);
   const [syncingOdds, setSyncingOdds] = useState(false);
   const [syncingTv, setSyncingTv] = useState(false);
-  // תפריט "עוד" של השבוע (עריכת שם, מחיקה) - הרחק מהכפתורים היומיומיים
-  const [weekMenuOpen, setWeekMenuOpen] = useState(false);
-  const weekMenuRef = useRef(null);
-  useEffect(() => {
-    if (!weekMenuOpen) return undefined;
-    const close = (e) => { if (!weekMenuRef.current?.contains(e.target)) setWeekMenuOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setWeekMenuOpen(false); };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', onKey); };
-  }, [weekMenuOpen]);
 
   // אותה חלוקה שבמסך הייבוא: ליגות, גביעים, אירופאיות, נבחרות
 
@@ -968,6 +957,11 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
     return `${selectedWeek.name} - ${monthLabel}${seasonText}`;
   };
 
+  const weekBtn = {
+    border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)',
+    borderRadius: 12, padding: '0.6rem 0.3rem', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit'
+  };
+
   return (
     <div>
       <GoliTip mood="wave">{!selectedWeek ? 'פותחים שבוע חדש, או בוחרים שבוע קיים לניהול'
@@ -1013,85 +1007,27 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
           label={getSelectedWeekDisplay()}
         />
 
+        {/* הפעולות על השבוע - כפתורים רכים במקום שורה צפופה ותפריט */}
         {selectedWeek && (
-          <div style={{ 
-            padding: '1rem', 
-            backgroundColor: 'var(--surface-2, #f8f9fa)', 
-            borderRadius: '6px',
-            marginTop: '1rem'
-          }}>
-            <div style={{ 
-              display: 'flex', 
-              gap: '0.5rem', 
-              flexWrap: 'wrap',
-              alignItems: 'center'
-            }}>
-              <strong style={{ marginLeft: '0.5rem' }}>
-                נבחר: {selectedWeek.name}
-              </strong>
-              
-              {!selectedWeek.active && !selectedWeek.locked && (
-                <button onClick={activateWeek} className="btn btn-success">
-                  ▶️ הפעל שבוע
-                </button>
-              )}
-              {selectedWeek.active && !selectedWeek.locked && (
-                <span style={{ padding: '0.5rem', color: 'var(--good-fg, #28a745)', fontWeight: 'bold' }}>
-                  🟢 השבוע פעיל
-                </span>
-              )}
-              {selectedWeek.locked && (
-                <span style={{ padding: '0.5rem', color: 'var(--bad-fg, #dc3545)', fontWeight: 'bold' }}>
-                  🔒 השבוע נעול
-                </span>
-              )}
-              {selectedWeek.active && (
-                <button onClick={deactivateWeek} className="btn" style={{ backgroundColor: '#ffc107', color: '#000' }}>
-                  ⏸️ כבה שבוע
-                </button>
-              )}
-              <div ref={weekMenuRef} style={{ position: 'relative', marginInlineStart: 'auto' }}>
-                <button
-                  type="button"
-                  onClick={() => setWeekMenuOpen((o) => !o)}
-                  className="btn"
-                  aria-haspopup="menu"
-                  aria-expanded={weekMenuOpen}
-                  style={{ minHeight: '44px', background: 'var(--surface, #fff)', color: 'var(--text, #222)', border: '1px solid var(--border-2, #ccc)' }}
-                >
-                  ⋯ עוד
-                </button>
-                {weekMenuOpen && (
-                  <div role="menu" style={{
-                    position: 'absolute', top: 'calc(100% + 4px)', insetInlineEnd: 0, zIndex: 50, minWidth: '170px',
-                    background: 'var(--surface, #fff)', border: '1px solid var(--border, #e5e7eb)', borderRadius: '10px',
-                    boxShadow: '0 8px 24px rgba(0,0,0,.16)', padding: '4px', display: 'flex', flexDirection: 'column'
-                  }}>
-                    <button
-                      type="button" role="menuitem" className="week-menu-item"
-                      onClick={() => { setWeekMenuOpen(false); setEditingWeek(editingWeek === selectedWeek._id ? null : selectedWeek._id); }}
-                    >
-                      ✏️ ערוך שם וחודש
-                    </button>
-                    <div style={{ height: '1px', background: 'var(--border, #e5e7eb)', margin: '4px 0' }} />
-                    <button
-                      type="button" role="menuitem" className="week-menu-item"
-                      onClick={() => { setWeekMenuOpen(false); deleteWeek(); }}
-                      style={{ color: 'var(--bad-fg, #b91c1c)' }}
-                    >
-                      🗑️ מחק שבוע…
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: '0.75rem' }}>
+            {!selectedWeek.active && !selectedWeek.locked && (
+              <button type="button" onClick={activateWeek} style={{ ...weekBtn, background: 'var(--good-bg, #e8f6ec)', color: 'var(--good-fg, #1a6b35)', borderColor: 'transparent' }}>▶️ הפעלה</button>
+            )}
+            {selectedWeek.active && (
+              <button type="button" onClick={deactivateWeek} style={{ ...weekBtn, background: 'var(--warn-bg, #fff4d6)', color: 'var(--warn-fg, #7c5306)', borderColor: 'transparent' }}>⏸️ כיבוי</button>
+            )}
+            {selectedWeek.locked && !selectedWeek.active && (
+              <span style={{ ...weekBtn, cursor: 'default', textAlign: 'center' }}>🔒 נעול</span>
+            )}
+            <button type="button" onClick={() => setEditingWeek(selectedWeek._id)} style={weekBtn}>✏️ עריכה</button>
+            <button type="button" onClick={deleteWeek} style={{ ...weekBtn, color: 'var(--bad-fg, #b91c1c)' }}>🗑️ מחיקה</button>
           </div>
         )}
 
         {editingWeek === selectedWeek?._id && (
-          <div style={{ marginTop: '1rem', padding: '1rem', backgroundColor: 'var(--surface-2, #e9ecef)', borderRadius: '4px' }}>
-            <h4>עריכת שבוע</h4>
-            <div style={{ display: 'flex', gap: '1rem', marginBottom: '1rem' }}>
+          <Sheet title={`✏️ עריכת ${selectedWeek.name}`} onClose={() => setEditingWeek(null)} labelId="admin-edit-week">
+          <div style={{ marginTop: '0.8rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1rem' }}>
               <div>
                 <label>שם:</label>
                 <input
@@ -1143,19 +1079,21 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
                     seasonSelect.value
                   );
                 }}
-                className="btn btn-success"
+                className="btn"
+                style={{ flex: 1, color: '#fff', fontWeight: 800, background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))' }}
               >
-                שמור
+                שמירה
               </button>
               <button
                 onClick={() => setEditingWeek(null)}
                 className="btn"
-                style={{ backgroundColor: '#6c757d', color: 'white' }}
+                style={{ backgroundColor: 'var(--surface-3, #eef0f3)', color: 'var(--text, #23272f)', flex: 1 }}
               >
                 ביטול
               </button>
             </div>
           </div>
+          </Sheet>
         )}
       </div>
 

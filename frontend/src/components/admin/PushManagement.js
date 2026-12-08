@@ -310,14 +310,11 @@ function PushManagement() {
 
   return (
     <div>
-      <h2 style={{ fontSize: 'var(--fs-md)', margin: '0 0 0.6rem 0', fontWeight: '700' }}>
-        📢 ניהול התראות Push
-      </h2>
 
       {/* Stats cards */}
       {stats && (
         <div style={{
-          display: 'grid', gridTemplateColumns: `repeat(${subTabs.length}, 1fr)`,
+          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
           gap: '0.4rem', marginBottom: '0.75rem'
         }}>
           {[
@@ -327,14 +324,14 @@ function PushManagement() {
           ].map(stat => (
             <div key={stat.label} style={{
               textAlign: 'center', padding: '0.6rem 0.3rem',
-              borderRadius: '12px', backgroundColor: stat.bg,
-              border: `1px solid ${stat.border}`,
+              borderRadius: '16px', backgroundColor: 'var(--surface, #fff)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
               animation: 'slideUp 0.3s ease both'
             }}>
               <div style={{ fontSize: 'var(--fs-xl)', fontWeight: '800', color: stat.color }}>
                 {stat.value}
               </div>
-              <div style={{ fontSize: 'var(--fs-xs)', color: stat.color, fontWeight: '600', marginTop: '1px' }}>
+              <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)', fontWeight: '700', marginTop: '1px' }}>
                 {stat.label}
               </div>
             </div>
@@ -345,20 +342,20 @@ function PushManagement() {
       {/* Sub-tabs */}
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
-        gap: '3px', marginBottom: '0.6rem', padding: '3px',
-        backgroundColor: 'var(--surface-3, #f0f2f5)', borderRadius: '12px',
-        boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.06)'
+        gap: '4px', marginBottom: '0.7rem', padding: '4px',
+        backgroundColor: 'var(--surface, #fff)', borderRadius: '16px',
+        boxShadow: '0 2px 10px rgba(0,0,0,0.08)'
       }}>
         {subTabs.map(tab => {
           const isActive = activeTab === tab.key;
           return (
             <button key={tab.key} onClick={() => setActiveTab(tab.key)} style={{
-              padding: '0.4rem 0.1rem', border: 'none', borderRadius: '10px',
-              backgroundColor: isActive ? 'var(--surface, #fff)' : 'transparent',
-              color: isActive ? 'var(--theme-primary-text, #007bff)' : 'var(--text-3, #888)',
-              fontWeight: isActive ? '700' : '500', fontSize: 'var(--fs-xs)',
+              padding: '0.45rem 0.1rem', border: 'none', borderRadius: '12px', fontFamily: 'inherit',
+              background: isActive ? 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))' : 'transparent',
+              color: isActive ? '#fff' : 'var(--text-3, #6b7280)',
+              fontWeight: isActive ? '800' : '600', fontSize: 'var(--fs-xs)',
               cursor: 'pointer', transition: 'all 0.2s ease',
-              boxShadow: isActive ? '0 2px 6px rgba(0,0,0,0.1)' : 'none',
+              boxShadow: isActive ? '0 3px 10px rgba(0,0,0,0.18)' : 'none',
               display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1px',
               WebkitAppearance: 'none', touchAction: 'manipulation'
             }}>
@@ -392,7 +389,7 @@ function PushManagement() {
             disabled={loading || !notificationForm.title || !notificationForm.body}
             style={{
               width: '100%', padding: '0.6rem',
-              background: loading ? '#ccc' : 'linear-gradient(135deg, #28a745, #20c997)',
+              background: loading ? '#ccc' : 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
               color: 'white', border: 'none', borderRadius: '10px',
               fontSize: 'var(--fs-sm)', fontWeight: '700', cursor: loading ? 'wait' : 'pointer',
               boxShadow: loading ? 'none' : '0 2px 8px rgba(40,167,69,0.3)',
@@ -459,7 +456,7 @@ function PushManagement() {
             disabled={loading || !notificationForm.title || !notificationForm.body || selectedUsers.length === 0}
             style={{
               width: '100%', padding: '0.6rem',
-              background: loading ? '#ccc' : 'linear-gradient(135deg, #007bff, #0056d2)',
+              background: loading ? '#ccc' : 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
               color: 'white', border: 'none', borderRadius: '10px',
               fontSize: 'var(--fs-sm)', fontWeight: '700', cursor: loading ? 'wait' : 'pointer',
               boxShadow: loading ? 'none' : '0 2px 8px rgba(0,123,255,0.3)',

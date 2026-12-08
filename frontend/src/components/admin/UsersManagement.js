@@ -4,7 +4,8 @@ import ThemeIcon from '../ThemeIcon';
 import { getThemesByCategory, getTheme } from '../../themes';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
-import { CtaButton, Field, Segmented } from './adminUi';
+import { CtaButton, Field, Segmented, card, soft } from './adminUi';
+import Avatar from '../Avatar';
 import { Sheet, primaryBtn, inputStyle as sheetInput } from '../player/LeagueSheets';
 
 function UsersManagement({ users, loadData, user }) {
@@ -26,7 +27,8 @@ function UsersManagement({ users, loadData, user }) {
   const [loadingExclusions, setLoadingExclusions] = useState(false);
   const [exclusionsOpen, setExclusionsOpen] = useState(false);
   const [addUserOpen, setAddUserOpen] = useState(false);
-  const [userListOpen, setUserListOpen] = useState(false);
+  const [userQuery, setUserQuery] = useState('');
+  const [actionsFor, setActionsFor] = useState(null);
 
   const API_URL = API_BASE;
 
@@ -404,24 +406,16 @@ function UsersManagement({ users, loadData, user }) {
         </div>)}
       </div>
 
-      {/* User list */}
-      <div className="card">
-        <div
-          onClick={() => setUserListOpen(prev => !prev)}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            cursor: 'pointer', userSelect: 'none', minHeight: '44px'
-          }}
-        >
-          <h2 style={{ fontSize: 'var(--fs-md)', margin: 0, fontWeight: '700' }}>
-            👥 רשימת משתמשים ({users.length})
-          </h2>
-          <span style={{
-            fontSize: 'var(--fs-lg)', transition: 'transform 0.2s ease',
-            transform: userListOpen ? 'rotate(180deg)' : 'rotate(0deg)'
-          }}>▼</span>
+      {/* רשימת השחקנים - פתוחה תמיד, עם חיפוש. פעולות על שחקן בתפריט ⋯ */}
+      <div style={{ ...card, padding: '0.6rem 0.75rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0.1rem 0 0.5rem' }}>
+          <b style={{ flex: 1, fontSize: 'var(--fs-md)' }}>👥 משתמשים ({users.length})</b>
         </div>
-        {!userListOpen ? null : (<div style={{ marginTop: '0.5rem' }}>
+        <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} placeholder="🔍 חיפוש לפי שם או שם משתמש" aria-label="חיפוש משתמש" style={{
+          width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.8rem', borderRadius: 12, border: 'none', marginBottom: '0.3rem',
+          background: 'var(--surface-3, #f2f4f7)', color: 'var(--text, #23272f)', fontSize: 'var(--fs-sm)', fontFamily: 'inherit'
+        }} />
+        <div>
 
         {users.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--text-4, #999)', padding: '2rem', fontSize: 'var(--fs-sm)' }}>
@@ -429,8 +423,11 @@ function UsersManagement({ users, loadData, user }) {
             אין משתמשים במערכת עדיין
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            {users.map((userItem, index) => {
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {users.filter((u) => {
+              const q = userQuery.trim().toLowerCase();
+              return !q || String(u?.name || '').toLowerCase().includes(q) || String(u?.username || '').toLowerCase().includes(q);
+            }).map((userItem, index) => {
               if (!userItem || !userItem._id) return null;
 
               const isEditing = editingUser === userItem._id;
@@ -438,16 +435,8 @@ function UsersManagement({ users, loadData, user }) {
 
               if (isEditing) {
                 return (
-                  <div key={userItem._id} style={{
-                    padding: '0.6rem',
-                    background: 'var(--warn-bg, #fff8e1)',
-                    borderRadius: '12px',
-                    border: '1px solid #ffe082',
-                    animation: `slideUp 0.25s ease ${index * 0.03}s both`
-                  }}>
-                    <div style={{ fontSize: 'var(--fs-xs)', fontWeight: '700', color: 'var(--warn-fg, #f57f17)', marginBottom: '0.4rem' }}>
-                      ✏️ עריכת {userItem.name}
-                    </div>
+                  <Sheet key={userItem._id} title={`✏️ עריכת ${userItem.name}`} onClose={cancelEditing} labelId="admin-edit-user">
+                    <div style={{ marginTop: '0.8rem' }} />
                     <div style={{
                       display: 'grid',
                       gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
@@ -535,10 +524,10 @@ function UsersManagement({ users, loadData, user }) {
                         style={{
                           flex: 1,
                           padding: '0.45rem',
-                          background: 'linear-gradient(135deg, #28a745, #20c997)',
+                          background: 'linear-gradient(135deg, var(--theme-primary, #a50044), var(--theme-secondary, #004d98))',
                           color: 'white',
                           border: 'none',
-                          borderRadius: '8px',
+                          borderRadius: '12px',
                           fontSize: 'var(--fs-sm)',
                           fontWeight: '700',
                           cursor: 'pointer'
@@ -551,10 +540,10 @@ function UsersManagement({ users, loadData, user }) {
                         style={{
                           flex: 1,
                           padding: '0.45rem',
-                          backgroundColor: '#6c757d',
-                          color: 'white',
+                          backgroundColor: 'var(--surface-3, #eef0f3)',
+                          color: 'var(--text, #23272f)',
                           border: 'none',
-                          borderRadius: '8px',
+                          borderRadius: '12px',
                           fontSize: 'var(--fs-sm)',
                           fontWeight: '600',
                           cursor: 'pointer'
@@ -563,7 +552,7 @@ function UsersManagement({ users, loadData, user }) {
                         ביטול
                       </button>
                     </div>
-                  </div>
+                  </Sheet>
                 );
               }
 
@@ -571,25 +560,22 @@ function UsersManagement({ users, loadData, user }) {
                 <div key={userItem._id} style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.5rem 0.6rem',
-                  background: isCurrentUser
-                    ? 'var(--me-bg, #dbeafe)'
-                    : (index % 2 === 0 ? 'var(--surface-2, #fafafa)' : 'var(--surface, #fff)'),
-                  borderRadius: '10px',
-                  border: isCurrentUser ? '1.5px solid #64b5f6' : '1px solid #f0f0f0',
-                  animation: `slideUp 0.25s ease ${index * 0.03}s both`,
-                  transition: 'all 0.2s ease'
+                  gap: '0.6rem',
+                  padding: '0.55rem 0.3rem',
+                  borderTop: index ? '1px solid var(--border-3, #eef0f3)' : 'none',
+                  background: isCurrentUser ? 'var(--me-bg, #dbeafe)' : 'transparent',
+                  borderRadius: isCurrentUser ? '12px' : 0
                 }}>
+                  <Avatar id={userItem.avatar} name={userItem.name} size={38} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: '600', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>
+                      <span style={{ fontWeight: '800', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>
                         {userItem.name}
                       </span>
                       <span style={{
-                        padding: '2px 8px',
-                        backgroundColor: userItem.role === 'admin' ? '#dc3545' : userItem.role === 'bot' ? '#a07a3c' : '#28a745',
-                        color: 'white',
+                        padding: '1px 8px',
+                        backgroundColor: userItem.role === 'admin' ? '#fde2e4' : userItem.role === 'bot' ? '#f3e8d2' : '#dcfce7',
+                        color: userItem.role === 'admin' ? '#b42335' : userItem.role === 'bot' ? '#7a5a22' : '#166534',
                         borderRadius: '20px',
                         fontSize: 'var(--fs-xs)',
                         fontWeight: '700'
@@ -638,65 +624,34 @@ function UsersManagement({ users, loadData, user }) {
                       </div>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: '0.3rem', flexShrink: 0 }}>
-                    {/* סיסמה - למי ששכח. נשלפת בלחיצה ולא מגיעה עם הרשימה,
-                        וכל בקשה כזו נרשמת ביומן הפעולות */}
-                    <button
-                      onClick={() => revealPassword(userItem)}
-                      title="הצג סיסמה"
-                      style={{
-                        padding: '0.3rem 0.6rem',
-                        background: 'linear-gradient(135deg, #6c757d, #495057)',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '8px',
-                        fontSize: 'var(--fs-xs)',
-                        fontWeight: '700',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      🔑
-                    </button>
-                    <button
-                      onClick={() => startEditing(userItem)}
-                      style={{
-                        padding: '0.3rem 0.6rem',
-                        background: 'linear-gradient(135deg, #ffc107, #ffb300)',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '8px',
-                        fontSize: 'var(--fs-xs)',
-                        fontWeight: '700',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ✏️
-                    </button>
-                    {!isCurrentUser && (
-                      <button
-                        onClick={() => handleDeleteUser(userItem._id, userItem.name)}
-                        style={{
-                          padding: '0.3rem 0.6rem',
-                          background: 'linear-gradient(135deg, #dc3545, #c62828)',
-                          color: 'white',
-                          border: 'none',
-                          borderRadius: '8px',
-                          fontSize: 'var(--fs-xs)',
-                          fontWeight: '700',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        🗑️
-                      </button>
-                    )}
-                  </div>
+                  <button type="button" onClick={() => setActionsFor(userItem)} aria-label={`פעולות על ${userItem.name}`} style={{
+                    width: 38, height: 38, borderRadius: 12, border: 'none', background: 'transparent', color: 'var(--text-3, #6b7280)',
+                    fontSize: 20, fontWeight: 900, cursor: 'pointer', flexShrink: 0, lineHeight: 1
+                  }}>⋯</button>
                 </div>
               );
             })}
           </div>
         )}
-        </div>)}
+        </div>
       </div>
+
+      {/* פעולות על שחקן. הסיסמה נשלפת בלחיצה ולא מגיעה עם הרשימה, וכל בקשה
+          כזו נרשמת ביומן הפעולות */}
+      {actionsFor && (
+        <Sheet title={actionsFor.name} sub={`@${actionsFor.username}`} onClose={() => setActionsFor(null)} labelId="admin-user-actions">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: '0.8rem' }}>
+            <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
+              onClick={() => { const u = actionsFor; setActionsFor(null); startEditing(u); }}>✏️ עריכה (שם, סיסמה, ערכת נושא, תפקיד)</button>
+            <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
+              onClick={() => { const u = actionsFor; setActionsFor(null); revealPassword(u); }}>🔑 הצגת הסיסמה</button>
+            {actionsFor._id !== user?.id && (
+              <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem', color: 'var(--bad-fg, #b3261e)', background: 'var(--bad-bg, #fdecec)', borderColor: 'transparent' }}
+                onClick={() => { const u = actionsFor; setActionsFor(null); handleDeleteUser(u._id, u.name); }}>🗑️ מחיקת המשתמש</button>
+            )}
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
