@@ -72,6 +72,8 @@ const connectMongoDB = async () => {
     // כדי שהעתקה מחדש בסביבת הניסוי לא תמחק אותו
     // ליגות פרטיות: כל מה שקיים עובר ל"ליגה הראשית" (services/leagueMigration)
     await require('./services/leagueMigration').runLeagueMigration().catch((e) => console.error('❌ [leagues] הסבה:', e.message));
+    // התראה אישית מ-7.12 שנשמרה בלי נמענים והוצגה לכולם (services/inAppRepair)
+    await require('./services/inAppRepair').repairPersonalNotifications().catch((e) => console.error('❌ [in-app] תיקון:', e.message));
 
     const mccannkey = require('./services/mccannkey');
     await mccannkey.ensureBot().catch((e) => console.error('❌ [mccannkey] ensureBot:', e.message));

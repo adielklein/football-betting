@@ -458,7 +458,12 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
     }
 
     // ההודעה בתוך האפליקציה - בליגה שנבחרה בפאנל (אחרת בכל הליגות)
-    await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: req.league?.all ? null : req.league?.id || null });
+    // רק לנמענים - עד עכשיו נשמרה בלי נמענים, וכל מי שפתח את האפליקציה ראה אותה
+    await InAppNotification.create({
+      title, body, imageUrl: imageUrl || undefined,
+      privateLeagueId: req.league?.all ? null : req.league?.id || null,
+      recipients: userIds.map(String)
+    });
 
     const result = await sendNotificationToUsers(userIds, title, body, data, imageUrl); // ✅ העברת imageUrl
 
@@ -469,12 +474,15 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
   }
 });
 
+const { visibleTo } = require('../services/inAppVisibility');
+
 // קבלת ההתראה האחרונה (in-app)
 router.get('/latest', async (req, res) => {
   try {
     // ההודעה האחרונה של הליגה של הבקשה, או הודעה לכל הליגות (בלי ליגה)
     const scope = req.league?.all ? {} : { privateLeagueId: { $in: [req.league?.id || null, null] } };
-    const latest = await InAppNotification.findOne(scope).sort({ createdAt: -1 });
+    // התראה אישית מוצגת רק לנמענים שלה
+    const latest = await InAppNotification.findOne({ ...scope, ...visibleTo(req.authUser?._id) }).sort({ createdAt: -1 });
     res.json(latest || null);
   } catch (error) {
     res.status(500).json({ message: error.message });
