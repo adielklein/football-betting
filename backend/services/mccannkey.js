@@ -24,6 +24,7 @@ const { lockModeOf, isMatchOpen, matchLockAt } = require('./betLock');
 
 const BOT_USERNAME = 'mccannkey';
 const BOT_NAME = 'McCannkey';
+const BOT_AVATAR = 'monkey';
 const FINAL_LEAD_MS = 75 * 60 * 1000; // העדכון האחרון: עד שעה ורבע לפני הנעילה
 const FALLBACK = { home: 1, away: 1 };
 
@@ -34,8 +35,11 @@ const ensureBot = async () => {
   if (!bot) {
     // סיסמה אקראית שאף אחד לא יודע - וממילא ההתחברות חוסמת משתמש bot
     const password = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
-    bot = await User.create({ username: BOT_USERNAME, password, name: BOT_NAME, role: 'bot', nameLocked: true });
+    bot = await User.create({ username: BOT_USERNAME, password, name: BOT_NAME, role: 'bot', nameLocked: true, avatar: BOT_AVATAR });
     console.log(`🐒 [mccannkey] נוצר המשתמש ${BOT_NAME}`);
+  } else if (!bot.avatar) {
+    // גולי הקוף - מופיע ליד השם בטבלה ובהימורים כמו אצל כל שחקן
+    await User.updateOne({ _id: bot._id }, { $set: { avatar: BOT_AVATAR } });
   }
   cachedBotId = bot._id;
   return bot;

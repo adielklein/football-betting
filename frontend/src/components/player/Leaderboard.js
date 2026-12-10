@@ -347,7 +347,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
           }}>
             {bot ? <span role="img" aria-label="שחקן ממוחשב">🐒</span> : isTop3 ? <Medal place={place} /> : (scored ? place : '–')}
           </span>
-          {!bot && <Avatar id={avatarMap.byId.get(String(player.userId || player._id || '')) || avatarMap.byName.get(player.name)} name={player.name} size={isTop3 ? 36 : 32} crest />}
+          <Avatar id={avatarMap.byId.get(String(player.userId || player._id || '')) || avatarMap.byName.get(player.name) || (bot ? 'monkey' : undefined)} name={player.name} size={isTop3 ? 36 : 32} crest />
           <span style={{
             fontWeight: isMe ? '700' : '500',
             fontSize: 'var(--fs-sm)',
