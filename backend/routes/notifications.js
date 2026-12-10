@@ -46,10 +46,14 @@ router.get('/vapid-public-key', (req, res) => {
 // סטטיסטיקות - תומך בשני המבנים
 router.get('/stats', requireAdmin, async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments();
+    // רק חברי הליגה שנבחרה בפאנל (בלי ליגה נבחרת - כולם). בלי McCannkey
+    const { playersFilter } = require('../services/leagueScope');
+    const scope = await playersFilter(req, { base: { role: { $ne: 'bot' } } });
+    const totalUsers = await User.countDocuments(scope);
     
     // 🔧 תמיכה בשני המבנים
     const enabledUsers = await User.countDocuments({
+      ...scope,
       'pushSettings.enabled': true,
       $or: [
         { 'pushSettings.subscriptions.0': { $exists: true } },  // חדש
