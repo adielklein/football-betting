@@ -276,14 +276,17 @@ router.get('/audit', requireAdmin, async (req, res) => {
       return res.status(400).json({ message: 'צריך חודש ועונה' });
     }
 
-    const weeks = await Week.find({ month, season }).lean();
+    // הליגה שנבחרה בפאנל: בלי זה החודש של כל הליגות התערבב לדוח אחד
+    const { leagueFilter } = require('../services/leagueScope');
+    const lf = leagueFilter(req);
+    const weeks = await Week.find({ month, season, ...lf }).lean();
     const weekIds = weeks.map((w) => w._id);
     const matches = await Match.find({ weekId: { $in: weekIds } }).lean();
     const [bets, scores, users, exclusions] = await Promise.all([
       Bet.find({ matchId: { $in: matches.map((m) => m._id) } }).lean(),
       Score.find({ weekId: { $in: weekIds } }).lean(),
       User.find({}, 'name role').lean(),
-      MonthExclusion.find({ month, season }, 'userId').lean()
+      MonthExclusion.find({ month, season, ...lf }, 'userId').lean()
     ]);
 
     const report = buildScoreAudit({ weeks, matches, bets, scores, users, exclusions });

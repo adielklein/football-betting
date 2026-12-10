@@ -46,8 +46,11 @@ router.get('/live-log', requireAdmin, async (req, res) => {
     const hours = Math.min(Number(req.query.hours) || 24, 24 * 7);
     const since = new Date(Date.now() - hours * 60 * 60 * 1000);
 
+    // רק משחקים מהשבועות של הליגה שנבחרה בפאנל (בלי ליגה נבחרת - הכל)
+    const { leagueWeekIds } = require('../services/leagueScope');
+    const inLeague = req.league?.all ? {} : { weekId: { $in: await leagueWeekIds(req) } };
     const matches = await Match.find(
-      { 'liveLog.0': { $exists: true }, fullDate: { $gte: since } },
+      { 'liveLog.0': { $exists: true }, fullDate: { $gte: since }, ...inLeague },
       'team1 team2 fullDate externalId liveLog'
     ).sort({ fullDate: -1 }).limit(40).lean();
 

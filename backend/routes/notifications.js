@@ -86,7 +86,9 @@ router.get('/stats', requireAdmin, async (req, res) => {
 // התיאור שנגזר ממנה.
 router.get('/admin/overview', requireAdmin, async (req, res) => {
   try {
-    const users = await User.find({ role: { $nin: ['admin', 'bot'] } }, 'name username pushSettings')
+    // רק חברי הליגה שנבחרה בפאנל (בלי ליגה נבחרת - כולם)
+    const { playersFilter } = require('../services/leagueScope');
+    const users = await User.find(await playersFilter(req), 'name username pushSettings')
       .sort({ name: 1 })
       .lean();
 
