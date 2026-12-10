@@ -51,3 +51,18 @@ test('מערך הרטט הוא מספרים חיוביים בלבד', () => {
     }
   }
 });
+
+const { iconFor, GOLI, LOGO } = require('./notificationStyle');
+const assertIcon = require('node:assert/strict');
+require('node:test')('iconFor: Goli by mood, logo for general alerts', () => {
+  assertIcon.equal(iconFor('exact_score'), GOLI.happy);
+  assertIcon.equal(iconFor('late_win'), GOLI.happy);
+  assertIcon.equal(iconFor('late_loss'), GOLI.sad);
+  assertIcon.equal(iconFor('match_end', { points: 3 }), GOLI.happy);
+  assertIcon.equal(iconFor('match_end', { points: 0 }), GOLI.sad);
+  assertIcon.equal(iconFor('match_end', {}), LOGO);
+  assertIcon.equal(iconFor('lock-reminder'), GOLI.ready);
+  assertIcon.equal(iconFor('nudge'), GOLI.ready);
+  assertIcon.equal(iconFor('match_goal'), LOGO);
+  assertIcon.equal(iconFor(undefined), LOGO);
+});

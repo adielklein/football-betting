@@ -34,6 +34,30 @@ const STYLES = {
   week_activated: { vibrate: NUDGE, actions: [toBet] }
 };
 
+// האייקון הגדול של ההתראה (אנדרואיד): גולי, כשההתראה נוגעת בשחקן עצמו -
+// שמח בבול ובהצלה, עצוב כשהימור נשרף או כשמשחק נגמר בלי נקודות, ומוכן
+// בתזכורת להמר. כל השאר - הלוגו. הקבצים ב-frontend/public/notif
+const LOGO = '/logo192.png';
+const BADGE = '/notif/badge.png'; // סמל חד-צבעי לשורת הסטטוס (אנדרואיד צובע אותו)
+const GOLI = { happy: '/notif/goli-celebrate.png', sad: '/notif/goli-sad.png', ready: '/notif/goli-ready.png' };
+function iconFor(type, data = {}) {
+  switch (type) {
+    case 'exact_score':
+    case 'late_win':
+      return GOLI.happy;
+    case 'late_loss':
+      return GOLI.sad;
+    case 'match_end':
+      if (data.points == null) return LOGO;
+      return Number(data.points) > 0 ? GOLI.happy : GOLI.sad;
+    case 'lock-reminder':
+    case 'nudge':
+      return GOLI.ready;
+    default:
+      return LOGO;
+  }
+}
+
 /**
  * מחזיר את תוספות ה-payload לפי סוג ההתראה שב-data.type.
  * סוג לא מוכר מקבל את ברירת המחדל הקיימת, כך שאף קורא לא נשבר.
@@ -50,4 +74,4 @@ function styleFor(type) {
   };
 }
 
-module.exports = { styleFor, GOAL, RED, START, END, EXACT, NUDGE, DEFAULT };
+module.exports = { styleFor, iconFor, BADGE, LOGO, GOLI, GOAL, RED, START, END, EXACT, NUDGE, DEFAULT };

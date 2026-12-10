@@ -2,7 +2,7 @@ const webpush = require('web-push');
 const { IS_STAGING } = require('./environment');
 const fetch = require('node-fetch');
 const User = require('../models/User');
-const { styleFor } = require('./notificationStyle');
+const { styleFor, iconFor, BADGE } = require('./notificationStyle');
 
 console.log('🔔 [PUSH SERVICE] ========================================');
 console.log('🔔 [PUSH SERVICE] Initializing Push Notifications Service...');
@@ -244,7 +244,7 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null, on
       title,
       body,
       icon: '/logo192.png',
-      badge: '/logo192.png',
+      badge: BADGE,
       vibrate: [200, 100, 200],
       tag: `broadcast-${Date.now()}`,
       data: {
@@ -361,8 +361,8 @@ async function sendNotificationToUsers(userIds, title, body, data = {}, imageUrl
     const payload = {
       title,
       body,
-      icon: '/logo192.png',
-      badge: '/logo192.png',
+      icon: iconFor(data?.type, data),
+      badge: BADGE,
       vibrate: style.vibrate,
       actions: style.actions,
       // ה-tag מזהה את ההתראה על המכשיר: התראה עם tag קיים מחליפה אותו
@@ -505,7 +505,7 @@ async function sendWeekActivationNotification(week, options = {}) {
       title,
       body,
       icon: '/logo192.png',
-      badge: '/logo192.png',
+      badge: BADGE,
       vibrate: [200, 100, 200, 100, 200],
       tag: `week-${week._id}`,
       data: {

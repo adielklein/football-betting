@@ -235,6 +235,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
           await require('../services/leagueNotify').sendToLeagueUsers(leagueId, [userId], text.title, text.body, {
             type: 'match_end',
             matchId: String(match._id),
+            points, // לאייקון: גולי שמח או עצוב (services/notificationStyle)
             // אותו היגיון: סוף משחק עם הניקוד מוביל למשחק עצמו
             url: `/#/betting?week=${weekId}&match=${String(match._id)}`,
             dedupeKey: `${leagueId || ''}:${match.externalId || match._id}:${eventKey(event)}`

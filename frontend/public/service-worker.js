@@ -126,7 +126,7 @@ self.addEventListener('push', (event) => {
     title: 'התראה חדשה',
     body: 'יש לך הודעה חדשה',
     icon: '/logo192.png',
-    badge: '/logo192.png',
+    badge: '/notif/badge.png',
     data: {}
   };
 
@@ -150,7 +150,7 @@ self.addEventListener('push', (event) => {
   const notificationOptions = {
     body: data.body,
     icon: data.icon || '/logo192.png',
-    badge: data.badge || '/logo192.png',
+    badge: data.badge || '/notif/badge.png',
     vibrate: data.vibrate || [200, 100, 200],
     tag: data.tag || 'default',
     data: data.data || {},
