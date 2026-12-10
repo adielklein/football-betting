@@ -51,6 +51,8 @@ const isSupported = () =>
  */
 export async function syncPushSubscription(user) {
   const userId = user?._id || user?.id;
+  // צפייה כמשתמש: המכשיר של המנהל לא נרשם להתראות של המשתמש הנצפה
+  if (user?.viewAs) return null;
   if (!userId || !isSupported()) return null;
 
   try {

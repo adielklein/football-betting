@@ -37,8 +37,12 @@ const mac = (data) => crypto.createHmac('sha256', key()).update(data).digest();
  * @param uid  מזהה המשתמש
  * @param tv   גרסת הטוקנים של המשתמש - העלאה שלה מבטלת את כל הטוקנים הקיימים
  */
-const sign = ({ uid, tv = 0 }, now = Date.now()) => {
-  const payload = b64(JSON.stringify({ uid: String(uid), tv, iat: now, exp: now + TTL_MS }));
+const sign = ({ uid, tv = 0, va, ttl }, now = Date.now()) => {
+  const body = { uid: String(uid), tv, iat: now, exp: now + (ttl || TTL_MS) };
+  // צפייה כמשתמש: va = האדמין שצופה. טוקן כזה מזהה את המשתמש הנצפה, אבל
+  // מותר בו רק לקרוא (middleware/requireAdmin - blockViewOnly)
+  if (va) body.va = String(va);
+  const payload = b64(JSON.stringify(body));
   return `${payload}.${b64(mac(payload))}`;
 };
 
@@ -58,9 +62,11 @@ const verify = (token, now = Date.now()) => {
   }
 };
 
-const shouldRenew = (data, now = Date.now()) => now - data.iat > RENEW_AFTER_MS;
+const shouldRenew = (data, now = Date.now()) => !data.va && now - data.iat > RENEW_AFTER_MS;
+
+const VIEW_TTL_MS = 60 * 60 * 1000; // צפייה כמשתמש נגמרת לבד אחרי שעה
 
 // לבדיקות בלבד
 const resetKey = () => { cachedKey = null; };
 
-module.exports = { sign, verify, shouldRenew, resetKey, TTL_MS, RENEW_AFTER_MS };
+module.exports = { sign, verify, shouldRenew, resetKey, TTL_MS, RENEW_AFTER_MS, VIEW_TTL_MS };

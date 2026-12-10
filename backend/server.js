@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const notificationRoutes = require('./routes/notifications');
 require('dotenv').config();
-const { authenticate, requireAdmin, requireUser, INTERNAL_TOKEN } = require('./middleware/requireAdmin');
+const { blockViewOnly, authenticate, requireAdmin, requireUser, INTERNAL_TOKEN } = require('./middleware/requireAdmin');
 
 const app = express();
 
@@ -27,12 +27,13 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-User-Id', 'X-Internal-Token', 'X-League'],
   // טוקן מחודש, וסיבת 401 - הלקוח צריך לקרוא את שתיהן
-  exposedHeaders: ['X-Auth-Token', 'X-Auth-Status']
+  exposedHeaders: ['X-Auth-Token', 'X-Auth-Status', 'X-View-Only']
 }));
 
 app.use(express.json({ limit: '10mb' })); 
 // מי מבקש - לפי טוקן חתום בלבד. לפני כל הנתיבים, כדי שכולם יראו את אותה זהות
 app.use(authenticate);
+app.use(blockViewOnly);
 // באיזו ליגה פרטית הבקשה, וכל קריאת נתונים מסוננת לפיה (services/leagueScope)
 app.use(require('./services/leagueScope').leagueContext);
 app.use('/api/notifications', notificationRoutes);

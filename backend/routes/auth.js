@@ -628,4 +628,60 @@ router.post('/switch', requireUser, async (req, res) => {
   }
 });
 
+// ── צפייה כמשתמש ───────────────────────────────────────────────────
+// המנהל הראשי רואה את האפליקציה בדיוק כמו שחקן או מנהל ליגה, בלי לפעול
+// בשמו: הטוקן שמונפק כאן מסומן (va), כל בקשה שמשנה משהו נחסמת בשרת
+// (blockViewOnly), והוא פג אחרי שעה. לא נרשם ביומן הפעולות של המשתמש.
+const viewTarget = async (id) => {
+  if (!/^[a-f0-9]{24}$/i.test(String(id || ''))) return null;
+  const u = await User.findById(id);
+  return u && u.role !== 'admin' && u.role !== 'bot' ? u : null;
+};
+
+// הליגות של המשתמש, לבחירה באיזו ליגה לצפות
+router.get('/view-as/:id/leagues', requireAdmin, async (req, res) => {
+  try {
+    const target = await viewTarget(req.params.id);
+    if (!target) return res.status(404).json({ message: 'אי אפשר לצפות במשתמש הזה' });
+    const Membership = require('../models/Membership');
+    const PrivateLeague = require('../models/PrivateLeague');
+    const mine = await Membership.find({ userId: target._id, active: true }, 'privateLeagueId role joinedAt').sort({ joinedAt: 1 }).lean();
+    const leagues = await PrivateLeague.find({ _id: { $in: mine.map((m) => m.privateLeagueId) }, active: { $ne: false } }, 'name emoji color imageVersion isMain').lean();
+    const byId = new Map(leagues.map((l) => [String(l._id), l]));
+    res.json(mine.filter((m) => byId.has(String(m.privateLeagueId))).map((m) => {
+      const l = byId.get(String(m.privateLeagueId));
+      return { _id: l._id, name: l.name, emoji: l.emoji || '', color: l.color || '', imageVersion: l.imageVersion || 0, isMain: !!l.isMain, role: m.role };
+    }));
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+});
+
+router.post('/view-as', requireAdmin, async (req, res) => {
+  try {
+    const target = await viewTarget(req.body?.id);
+    if (!target) return res.status(404).json({ message: 'אי אפשר לצפות במשתמש הזה' });
+    let leagueId = null;
+    let league = null;
+    if (req.body?.leagueId) {
+      const Membership = require('../models/Membership');
+      const ok = await Membership.exists({ userId: target._id, privateLeagueId: req.body.leagueId, active: true });
+      if (!ok) return res.status(400).json({ message: 'המשתמש לא חבר בליגה הזו' });
+      leagueId = String(req.body.leagueId);
+      league = await require('../models/PrivateLeague').findById(leagueId, 'name emoji').lean();
+    }
+    const now = Date.now();
+    const exp = now + authToken.VIEW_TTL_MS;
+    const token = authToken.sign({ uid: target._id, tv: target.tokenVersion || 0, va: req.authUser._id, ttl: authToken.VIEW_TTL_MS }, now);
+    console.log(`👁 צפייה כמשתמש: ${req.authUser.name} → ${target.name}`);
+    res.json({
+      user: { ...sessionUser(target), hasLinked: false, token, viewAs: { by: req.authUser.name, exp, league: league ? { name: league.name, emoji: league.emoji || '' } : null } },
+      leagueId
+    });
+  } catch (e) {
+    console.error('view-as error:', e);
+    res.status(500).json({ message: 'שגיאה פנימית' });
+  }
+});
+
 module.exports = router;

@@ -13,6 +13,7 @@ import LeagueMultiPicker from './LeagueMultiPicker';
 import { groupLeagues } from '../../utils/leagueGroups';
 import { resizeImage } from '../../services/imageResize';
 import { PaymentsPanel } from './Payments';
+import { isViewingAs } from '../../services/viewAs';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
 // שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
@@ -638,7 +639,7 @@ export default function ManageView({ league, onLeagueChanged }) {
   const [tab, setTab] = useState('weeks');
   const introKey = league ? `manage_intro:${league._id}` : '';
   const [intro, setIntro] = useState(() => {
-    try { return !!league && !localStorage.getItem(introKey); } catch (e) { return false; }
+    try { return !!league && !isViewingAs() && !localStorage.getItem(introKey); } catch (e) { return false; }
   });
   const closeIntro = () => { try { localStorage.setItem(introKey, '1'); } catch (e) { /* כלום */ } setIntro(false); };
   const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['push', '🔔 התראות'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);

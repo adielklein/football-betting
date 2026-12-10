@@ -59,3 +59,14 @@ test('חידוש: רק טוקן ותיק מספיק', () => {
   assert.equal(shouldRenew(data, now + 1000), false);
   assert.equal(shouldRenew(data, now + RENEW_AFTER_MS + 1000), true);
 });
+
+test('טוקן צפייה: נושא את האדמין, פג אחרי שעה ולא מתחדש', () => {
+  const { VIEW_TTL_MS } = require('./authToken');
+  const now = Date.now();
+  const t = sign({ uid: 'u1', va: 'a1', ttl: VIEW_TTL_MS }, now);
+  const data = verify(t, now);
+  assert.equal(data.va, 'a1');
+  assert.equal(verify(t, now + VIEW_TTL_MS + 1), null);
+  assert.equal(shouldRenew(data, now + RENEW_AFTER_MS + 1), false);
+  assert.equal(verify(sign({ uid: 'u1' })).va, undefined);
+});

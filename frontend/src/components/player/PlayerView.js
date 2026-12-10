@@ -16,6 +16,7 @@ import useSwipeNav from '../../services/useSwipeNav';
 import BottomNav from './BottomNav';
 import { stepTab } from '../../services/swipeNav';
 import { syncPushSubscription } from '../../services/pushSync';
+import { isViewingAs } from '../../services/viewAs';
 import { API_URL as API_BASE } from '../../config';
 import Walkthrough from '../Walkthrough';
 import GoliPop from '../GoliPop';
@@ -35,11 +36,12 @@ import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
 // שסיור שהתעדכן משמעותית יוכל להיפתח שוב
 const TOUR_KEY = (uid) => `walkthrough_v1:${uid}`;
-const tourSeen = (uid) => { try { return localStorage.getItem(TOUR_KEY(uid)) === '1'; } catch (e) { return true; } };
+// בצפייה כמשתמש לא קופץ סיור (זה המכשיר של המנהל, לא של המשתמש)
+const tourSeen = (uid) => { if (isViewingAs()) return true; try { return localStorage.getItem(TOUR_KEY(uid)) === '1'; } catch (e) { return true; } };
 const markTourSeen = (uid) => { try { localStorage.setItem(TOUR_KEY(uid), '1'); localStorage.setItem(NEW_KEY(uid), '1'); } catch (e) { /* אחסון חסום */ } };
 // "מה חדש": סיור קצר על מה שזז ממקומו, למי שכבר עשה את הסיור המלא
 const NEW_KEY = (uid) => `${WHATS_NEW_ID}:${uid}`;
-const newSeen = (uid) => { try { return localStorage.getItem(NEW_KEY(uid)) === '1'; } catch (e) { return true; } };
+const newSeen = (uid) => { if (isViewingAs()) return true; try { return localStorage.getItem(NEW_KEY(uid)) === '1'; } catch (e) { return true; } };
 const markNewSeen = (uid) => { try { localStorage.setItem(NEW_KEY(uid), '1'); } catch (e) { /* אחסון חסום */ } };
 
 function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {

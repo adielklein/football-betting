@@ -7,6 +7,7 @@ import { API_URL as API_BASE } from '../../config';
 import { CtaButton, Field, Segmented, card, soft } from './adminUi';
 import Avatar from '../Avatar';
 import { Sheet, primaryBtn, inputStyle as sheetInput } from '../player/LeagueSheets';
+import { ViewAsSheet } from '../ViewAsSheet';
 
 function UsersManagement({ users, loadData, user }) {
   const [newUser, setNewUser] = useState({
@@ -29,6 +30,7 @@ function UsersManagement({ users, loadData, user }) {
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [userQuery, setUserQuery] = useState('');
   const [actionsFor, setActionsFor] = useState(null);
+  const [viewFor, setViewFor] = useState(null);
 
   const API_URL = API_BASE;
 
@@ -641,6 +643,10 @@ function UsersManagement({ users, loadData, user }) {
       {actionsFor && (
         <Sheet title={actionsFor.name} sub={`@${actionsFor.username}`} onClose={() => setActionsFor(null)} labelId="admin-user-actions">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: '0.8rem' }}>
+            {actionsFor.role !== 'admin' && actionsFor.role !== 'bot' && (
+              <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
+                onClick={() => { const u = actionsFor; setActionsFor(null); setViewFor(u); }}>👁 לצפות כמשתמש (לראות מה רואים אצלו)</button>
+            )}
             <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
               onClick={() => { const u = actionsFor; setActionsFor(null); startEditing(u); }}>✏️ עריכה (שם, סיסמה, ערכת נושא, תפקיד)</button>
             <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
@@ -652,6 +658,7 @@ function UsersManagement({ users, loadData, user }) {
           </div>
         </Sheet>
       )}
+      {viewFor && <ViewAsSheet target={viewFor} onClose={() => setViewFor(null)} />}
     </div>
   );
 }

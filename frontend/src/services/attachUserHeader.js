@@ -13,6 +13,20 @@ import { getRequestLeague } from './leagueStore';
 
 const originalFetch = window.fetch.bind(window);
 
+// צפייה כמשתמש: השרת חוסם כל שינוי (X-View-Only). מציגים הודעה רק כשזה בא
+// מלחיצה של המנהל, לא מבקשות רקע שהמסך שולח לבד
+let lastGesture = 0;
+let lastNotice = 0;
+if (typeof document !== 'undefined') {
+  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { lastGesture = Date.now(); }, true));
+}
+const viewOnlyNotice = () => {
+  const now = Date.now();
+  if (now - lastGesture > 3000 || now - lastNotice < 2500) return;
+  lastNotice = now;
+  import('./toast').then(({ toast }) => toast.info('👁 מצב צפייה - אי אפשר לשנות כלום')).catch(() => {});
+};
+
 const isApiRequest = (url) => typeof url === 'string' && url.includes('/api/');
 const isLogin = (url) => url.includes('/api/auth/login');
 
@@ -57,6 +71,8 @@ window.fetch = async (input, init = {}) => {
 
   // השרת דחה את ההזדהות - חזרה למסך הכניסה. לא בכניסה עצמה, שם 401 פירושו
   // סיסמה שגויה
+  if (response.status === 403 && response.headers.get('X-View-Only')) viewOnlyNotice();
+
   const authStatus = response.headers.get('X-Auth-Status');
   if (response.status === 401 && authStatus && !isLogin(url)) {
     signalExpired(authStatus);

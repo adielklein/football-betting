@@ -33,6 +33,15 @@ async function authenticate(req, res, next) {
       req.authError = 'revoked';
       return next();
     }
+    // צפייה כמשתמש: האדמין שצופה חייב להיות עדיין אדמין, עם אותה גרסת טוקנים
+    if (data.va) {
+      const viewer = await User.findById(data.va).select('name role tokenVersion');
+      if (!viewer || viewer.role !== 'admin' || user.role === 'admin' || user.role === 'bot') {
+        req.authError = 'revoked';
+        return next();
+      }
+      req.viewAs = viewer;
+    }
     req.authUser = user;
 
     // טוקן ותיק מתחדש בשקט, כדי שמי שמשתמש באפליקציה לא ינותק לעולם
@@ -43,6 +52,15 @@ async function authenticate(req, res, next) {
     req.authError = 'invalid';
   }
   return next();
+}
+
+// צפייה כמשתמש היא קריאה בלבד: כל בקשה שמשנה משהו נחסמת כאן, לפני כל נתיב.
+// כך גם כפתור שנשכח במסך לא יכול לפעול בשם המשתמש הנצפה
+const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+function blockViewOnly(req, res, next) {
+  if (!req.viewAs || SAFE.has(req.method)) return next();
+  res.set('X-View-Only', '1');
+  return res.status(403).json({ message: 'מצב צפייה - אי אפשר לשנות כלום', code: 'VIEW_ONLY' });
 }
 
 // 401 עם סימון בכותרת, כדי שהלקוח ידע להחזיר למסך הכניסה ולא רק להציג שגיאה
@@ -98,4 +116,4 @@ function requireSelfOrAdmin(getTargetId) {
   };
 }
 
-module.exports = { authenticate, requireUser, requireAdmin, requireSelfOrAdmin, stampAdmin, unauthorized, INTERNAL_TOKEN };
+module.exports = { blockViewOnly, authenticate, requireUser, requireAdmin, requireSelfOrAdmin, stampAdmin, unauthorized, INTERNAL_TOKEN };

@@ -10,6 +10,8 @@ import { cleanUpdateParam } from './services/appVersion';
 // אחרי עדכון גרסה הכתובת מגיעה עם ?v=... - מנקים אותה מיד
 cleanUpdateParam();
 import ToastHost from './components/ToastHost';
+import ViewAsBanner from './components/ViewAsBanner';
+import { isViewingAs, endViewAs } from './services/viewAs';
 import ErrorBoundary from './components/ErrorBoundary';
 import { HashRouter } from 'react-router-dom';
 import { onSchemeChange } from './services/colorScheme';
@@ -276,6 +278,8 @@ function App() {
   // כמה בקשות שנדחו בבת אחת מגיעות לכאן כמה פעמים, וזה בסדר: ההתנתקות זהה
   useEffect(() => {
     const onExpired = (e) => {
+      // טוקן צפייה שפג - חוזרים לחשבון המנהל, לא למסך הכניסה
+      if (isViewingAs()) { endViewAs(); return; }
       setLoginNotice('expired');
       handleLogout();
     };
@@ -343,6 +347,7 @@ function App() {
       {/* רשת ביטחון אחרונה: גם תקלה מחוץ ללשוניות (כותרת, ניווט) לא תשאיר דף לבן */}
       <ErrorBoundary name="app" fullScreen>
       <div className="App" style={justLoggedIn ? { animation: 'appEnter .45s ease-out both' } : undefined}>
+      {currentUser?.viewAs && <ViewAsBanner user={currentUser} />}
       {!currentUser ? (
         <Login onLogin={handleLogin} notice={loginNotice} inviteCode={getPendingJoin()} />
       ) : currentUser.role === 'admin' ? (
