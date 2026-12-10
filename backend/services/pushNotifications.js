@@ -3,6 +3,7 @@ const { IS_STAGING } = require('./environment');
 const fetch = require('node-fetch');
 const User = require('../models/User');
 const { styleFor, iconFor, BADGE } = require('./notificationStyle');
+const { trackedFor } = require('./pushTracking');
 
 console.log('🔔 [PUSH SERVICE] ========================================');
 console.log('🔔 [PUSH SERVICE] Initializing Push Notifications Service...');
@@ -264,6 +265,7 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null, on
     let usersReached = 0;
     let usersFailed = 0;
 
+    const reachedIds = [];
     for (const user of users) {
       const subscriptions = getUserSubscriptions(user);
       console.log(`→ [PUSH] ${user.name}: ${subscriptions.length} device(s)`);
@@ -271,9 +273,10 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null, on
       let userSent = 0;
       let userFailedCount = 0;
       const errors = [];
+      const userPayload = trackedFor(payload, user._id);
 
       for (const subscription of subscriptions) {
-        const success = await sendNotification(subscription, payload, errors);
+        const success = await sendNotification(subscription, userPayload, errors);
         if (success) {
           userSent++;
           totalSent++;
@@ -287,6 +290,7 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null, on
 
       if (userSent > 0) {
         usersReached++;
+        reachedIds.push(user._id);
         console.log(`  ✅ ${user.name}: ${userSent} device(s)`);
       } else if (userFailedCount > 0) {
         usersFailed++;
@@ -304,6 +308,7 @@ async function sendNotificationToAll(title, body, data = {}, imageUrl = null, on
       sent: totalSent,
       failed: totalFailed,
       users: usersReached,
+      reachedIds,
       usersFailed: usersFailed,
       total: users.length,
       message: `התראה נשלחה ל-${usersReached} משתמשים${usersFailed > 0 ? `, נכשלה ל-${usersFailed} משתמשים` : ''}`
@@ -391,14 +396,16 @@ async function sendNotificationToUsers(userIds, title, body, data = {}, imageUrl
 
     let totalPurged = 0;
 
+    const reachedIds = [];
     for (const user of users) {
       const subscriptions = getUserSubscriptions(user);
       const errors = [];
       let userSent = 0;
       let userFailedCount = 0;
+      const userPayload = trackedFor(payload, user._id);
 
       for (const subscription of subscriptions) {
-        const success = await sendNotification(subscription, payload, errors);
+        const success = await sendNotification(subscription, userPayload, errors);
         if (success) {
           userSent++;
           totalSent++;
@@ -412,6 +419,7 @@ async function sendNotificationToUsers(userIds, title, body, data = {}, imageUrl
 
       if (userSent > 0) {
         usersReached++;
+        reachedIds.push(user._id);
         console.log(`  ✅ ${user.name}: ${userSent} device(s)`);
       } else if (userFailedCount > 0) {
         usersFailed++;
@@ -430,6 +438,7 @@ async function sendNotificationToUsers(userIds, title, body, data = {}, imageUrl
       failed: totalFailed,
       purged: totalPurged,
       users: usersReached,
+      reachedIds,
       usersFailed: usersFailed,
       total: users.length
     };
@@ -511,7 +520,8 @@ async function sendWeekActivationNotification(week, options = {}) {
       data: {
         type: 'week_activated',
         weekId: week._id,
-        url: '/#/betting'
+        url: '/#/betting',
+        ...(options.nid ? { nid: options.nid } : {})
       }
     };
 
@@ -531,11 +541,12 @@ async function sendWeekActivationNotification(week, options = {}) {
     const lgName = multi.size ? await leagueName(week.privateLeagueId) : null;
     const multiPayload = { ...payload, title: prefixed(lgName, payload.title) };
 
+    const reachedIds = [];
     for (const user of users) {
       const subscriptions = getUserSubscriptions(user);
       const errors = [];
       let userSent = 0;
-      const userPayload = multi.has(String(user._id)) ? multiPayload : payload;
+      const userPayload = trackedFor(multi.has(String(user._id)) ? multiPayload : payload, user._id);
       
       for (const subscription of subscriptions) {
         if (await sendNotification(subscription, userPayload, errors)) {
@@ -546,7 +557,7 @@ async function sendWeekActivationNotification(week, options = {}) {
       
       await removeDeadSubscriptions(user, deadEndpointsFrom(errors));
 
-      if (userSent > 0) usersReached++;
+      if (userSent > 0) { usersReached++; reachedIds.push(user._id); }
     }
 
     console.log(`🏆 [PUSH] Results: ${totalSent} devices, ${usersReached} users`);
@@ -555,6 +566,7 @@ async function sendWeekActivationNotification(week, options = {}) {
       success: true,
       sent: totalSent,
       users: usersReached,
+      reachedIds,
       total: users.length
     };
   } catch (error) {

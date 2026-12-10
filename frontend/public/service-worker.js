@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.4'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.5'; // עבודה בלי קליטה
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -206,6 +206,35 @@ self.addEventListener('notificationclick', (event) => {
   // לחיצה על כפתור בהתראה מובילה ליעד של אותו כפתור. ה-service worker לא
   // מכיר את סוגי ההתראות - השרת שולח מפה מ-action ליעד, וכאן רק קוראים בה
   const data = event.notification.data || {};
+
+  // הודעה של מנהל במעקב: רושמים את הלחיצה (מסך "הודעות שנשלחו"). לא מחכים
+  // לתשובה - ההתראה נפתחת כרגיל גם אם זה נכשל
+  if (data.nid && data.clickUrl && data.uid && data.ct) {
+    event.waitUntil(fetch(data.clickUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nid: data.nid, uid: data.uid, ct: data.ct })
+    }).catch(() => {}));
+  }
+
+  // "לשלוח להם תזכורת" בהתראה למנהל: נשלח מכאן בלי לפתוח את האפליקציה,
+  // ואחר כך התראת אישור קצרה
+  if (event.action === 'nudge' && data.nudge && data.nudge.url) {
+    const n = data.nudge;
+    event.waitUntil(
+      fetch(n.url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weekId: n.weekId, uid: n.uid, deadline: n.deadline, t: n.t })
+      })
+        .then((r) => r.json().catch(() => ({})).then((j) => ({ ok: r.ok && j.ok, j })))
+        .catch(() => ({ ok: false, j: {} }))
+        .then(({ ok, j }) => self.registration.showNotification(ok ? '✅ ' + (j.message || 'התזכורת נשלחה') : '⚠️ התזכורת לא נשלחה', {
+          body: ok ? '' : 'אפשר לשלוח מהאפליקציה, במסך "לא הימרו"',
+          icon: '/logo192.png', badge: '/notif/badge.png', tag: 'manager-nudge-' + n.weekId, data: { url: data.url || '/' }
+        }))
+    );
+    return;
+  }
+
   const actionUrl = event.action ? data.actionUrls?.[event.action] : null;
 
   // פתח את האפליקציה או עבור לעמוד מסוים

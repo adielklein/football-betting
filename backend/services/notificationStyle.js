@@ -31,7 +31,11 @@ const STYLES = {
   exact_score: { vibrate: EXACT, actions: [toLive] },
   'lock-reminder': { vibrate: NUDGE, actions: [toBet] },
   nudge: { vibrate: NUDGE, actions: [toBet] },
-  week_activated: { vibrate: NUDGE, actions: [toBet] }
+  week_activated: { vibrate: NUDGE, actions: [toBet] },
+  // התראה למנהל (services/managerAlert). הכפתור לא פותח עמוד: ה-service
+  // worker שולח את התזכורת בעצמו (data.nudge) ומראה אישור
+  manager_alert: { vibrate: NUDGE, actions: [{ action: 'nudge', title: '📣 לשלוח להם תזכורת', url: null }] },
+  manager_info: { vibrate: START, actions: [] }
 };
 
 // האייקון הגדול של ההתראה (אנדרואיד): גולי, כשההתראה נוגעת בשחקן עצמו -

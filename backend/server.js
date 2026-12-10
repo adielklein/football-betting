@@ -748,6 +748,12 @@ const runReminders = async () => {
   } catch (err) {
     console.error('⏰ [REMINDER] failed:', err.message);
   }
+  // התראה למנהלים: מי עוד לא הימר (services/managerAlert)
+  try {
+    await require('./services/managerAlert').runManagerAlerts();
+  } catch (err) {
+    console.error('👀 [MANAGER] failed:', err.message);
+  }
 };
 
 cron.schedule('*/10 * * * *', runReminders, { timezone: 'Asia/Jerusalem' });

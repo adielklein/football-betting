@@ -121,7 +121,12 @@ const userSchema = new mongoose.Schema({
     lateDramaAlerts: {
       type: Boolean,
       default: false
-    }
+    },
+    // למנהלים (ראשי ומנהלי ליגות): "X שחקנים עוד לא הימרו" לפני נעילה, כמה
+    // שעות לפני, ו"כל השחקנים הימרו" (services/managerAlert)
+    managerAlerts: { type: Boolean, default: true },
+    managerAlertHours: { type: Number, default: 3 },
+    managerAllBetAlert: { type: Boolean, default: false }
   },
   createdAt: {
     type: Date,

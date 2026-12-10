@@ -51,6 +51,10 @@ const weekSchema = new mongoose.Schema({
 
   // נעילה לפי משחק: "userId:מועד" לכל תזכורת שנשלחה (services/lockReminder)
   matchRemindersSent: [{ type: String }],
+  // התראה למנהלים "מי עוד לא הימר" (services/managerAlert.js): "userId:deadline"
+  managerAlertsSent: [{ type: String }],
+  // תזכורת שנשלחה מהכפתור שבהתראה למנהל - פעם אחת לכל מועד
+  managerNudgesSent: [{ type: String }],
 
   lockRemindersSent: [{
     type: mongoose.Schema.Types.ObjectId,

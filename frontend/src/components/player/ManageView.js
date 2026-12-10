@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SentPushList, ManagerAlertSettings } from '../ManagerPush';
 import { API_URL } from '../../config';
 import { api } from '../../services/api';
 import { getHebrewNameByEnglish } from '../../utils/teamLogos';
@@ -640,7 +641,7 @@ export default function ManageView({ league, onLeagueChanged }) {
     try { return !!league && !localStorage.getItem(introKey); } catch (e) { return false; }
   });
   const closeIntro = () => { try { localStorage.setItem(introKey, '1'); } catch (e) { /* כלום */ } setIntro(false); };
-  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
+  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['push', '🔔 התראות'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
   if (!league) return null;
   return (
     <div>
@@ -656,7 +657,7 @@ export default function ManageView({ league, onLeagueChanged }) {
       <div role="tablist" style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
         {tabs.map(([k, label]) => (
           <button key={k} type="button" role="tab" data-tour={`manage-tab-${k}`} aria-selected={tab === k} onClick={() => setTab(k)} style={{
-            padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit',
+            padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit',
             background: tab === k ? 'var(--surface, #fff)' : 'transparent', color: tab === k ? 'var(--theme-primary-text, #a50044)' : 'var(--text-3, #5f6670)',
             boxShadow: tab === k ? '0 2px 8px rgba(0,0,0,0.1)' : 'none'
           }}>{label}</button>
@@ -664,6 +665,7 @@ export default function ManageView({ league, onLeagueChanged }) {
       </div>
       {tab === 'weeks' && <WeeksTab league={league} />}
       {tab === 'members' && <MembersTab league={league} />}
+      {tab === 'push' && <><ManagerAlertSettings /><SentPushList /></>}
       {tab === 'pay' && <PaymentsPanel league={league} />}
       {tab === 'league' && <LeagueTab league={league} onChanged={onLeagueChanged} />}
     </div>

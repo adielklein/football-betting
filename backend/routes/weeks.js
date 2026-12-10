@@ -194,11 +194,19 @@ router.patch('/:id/activate', requireLeagueManager(fromWeekParam('id')), async (
         console.warn('שמירת התראה בתוך האפליקציה נכשלה:', e.message);
       }
 
+      // ברשימת "הודעות שנשלחו" (services/pushTracking)
+      const track = require('../services/pushTracking');
+      const nid = await track.startSent({
+        kind: 'week', title: notificationTitle || '🏆 שבוע חדש הופעל!', body: notificationBody || week.name,
+        privateLeagueId: week.privateLeagueId || null, weekId: week._id, sentBy: req.authUser?._id || adminId
+      });
       notificationResult = await sendWeekActivationNotification(week, {
         customTitle: notificationTitle,
         customBody: notificationBody,
-        imageUrl: imageUrl
+        imageUrl: imageUrl,
+        nid
       });
+      await track.finishSent(nid, notificationResult);
       
       console.log('📢 Notification result:', notificationResult);
     } else {

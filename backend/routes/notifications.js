@@ -360,7 +360,10 @@ router.get('/settings/:userId', requireSelfOrAdmin((req) => req.params.userId), 
       redCardAlerts: !!ps.redCardAlerts,
       matchStartAlerts: !!ps.matchStartAlerts,
       matchEndAlerts: !!ps.matchEndAlerts,
-      lateDramaAlerts: !!ps.lateDramaAlerts
+      lateDramaAlerts: !!ps.lateDramaAlerts,
+      managerAlerts: ps.managerAlerts !== false,
+      managerAlertHours: ps.managerAlertHours || 3,
+      managerAllBetAlert: !!ps.managerAllBetAlert
     });
   } catch (error) {
     console.error('Error loading settings:', error);
@@ -385,11 +388,19 @@ router.patch('/settings', requireSelfOrAdmin((req) => req.body?.userId), async (
 
     // התראות אירועים במשחק חי. נשמרות רק כשנשלחו במפורש, כך שעדכון חלקי
     // של הגדרה אחרת לא מכבה אותן בטעות
-    for (const key of ['goalAlerts', 'redCardAlerts', 'matchStartAlerts', 'matchEndAlerts', 'lateDramaAlerts']) {
+    for (const key of ['goalAlerts', 'redCardAlerts', 'matchStartAlerts', 'matchEndAlerts', 'lateDramaAlerts', 'managerAlerts', 'managerAllBetAlert']) {
       if (req.body[key] !== undefined) {
         updateFields[`pushSettings.${key}`] = !!req.body[key];
       }
     }
+    // התראה למנהל: כמה שעות לפני הנעילה (1-6)
+    if (req.body.managerAlertHours !== undefined) {
+      const h = Math.round(Number(req.body.managerAlertHours));
+      if (h >= 1 && h <= 6) updateFields['pushSettings.managerAlertHours'] = h;
+    }
+    // עדכון רק של הגדרות המנהל לא נוגע בשאר
+    if (hoursBeforeLock === undefined) delete updateFields['pushSettings.hoursBeforeLock'];
+    if (soundEnabled === undefined) delete updateFields['pushSettings.soundEnabled'];
 
     const before = await User.findById(userId, 'pushSettings').lean();
     const user = await User.findByIdAndUpdate(userId, updateFields, { new: true });
@@ -435,7 +446,10 @@ router.post('/send-to-all', requireAdmin, async (req, res) => {
     // שמירה כהתראה in-app (בלי ליגה = מופיעה בכל הליגות)
     await InAppNotification.create({ title, body, imageUrl: imageUrl || undefined, privateLeagueId: leagueId || null });
 
-    const result = await sendNotificationToAll(title, body, data, imageUrl, members);
+    const track = require('../services/pushTracking');
+    const nid = await track.startSent({ kind: 'broadcast', title, body, privateLeagueId: leagueId, sentBy: req.authUser?._id });
+    const result = await sendNotificationToAll(title, body, { ...(data || {}), ...(nid ? { nid } : {}) }, imageUrl, members);
+    await track.finishSent(nid, result);
     result.scope = leagueId ? 'league' : 'all';
 
     res.json(result);
@@ -471,7 +485,10 @@ router.post('/send-to-users', requireAdmin, async (req, res) => {
       recipients: userIds.map(String)
     });
 
-    const result = await sendNotificationToUsers(userIds, title, body, data, imageUrl); // ✅ העברת imageUrl
+    const track = require('../services/pushTracking');
+    const nid = await track.startSent({ kind: 'selective', title, body, privateLeagueId: req.league?.all ? null : req.league?.id || null, sentBy: req.authUser?._id });
+    const result = await sendNotificationToUsers(userIds, title, body, { ...(data || {}), ...(nid ? { nid } : {}) }, imageUrl); // ✅ העברת imageUrl
+    await track.finishSent(nid, result);
 
     res.json(result);
   } catch (error) {
@@ -611,8 +628,12 @@ const loadPending = async (weekId) => {
   };
 };
 
+// מנהל ראשי, או מנהל הליגה של השבוע
+const { requireLeagueManager, fromWeekParam } = require('../middleware/leagueManager');
+const weekManager = requireLeagueManager(fromWeekParam('weekId'));
+
 // רשימה בלבד, בלי לשלוח דבר
-router.get('/pending-bettors/:weekId', requireAdmin, async (req, res) => {
+router.get('/pending-bettors/:weekId', weekManager, async (req, res) => {
   try {
     const data = await loadPending(req.params.weekId);
     if (!data) return res.status(404).json({ message: 'השבוע לא נמצא' });
@@ -632,60 +653,119 @@ router.get('/pending-bettors/:weekId', requireAdmin, async (req, res) => {
   }
 });
 
-// שליחה. בלי גוף - לכל מי שחסר וניתן להשגה; עם userIds - לתת-קבוצה בלבד.
-router.post('/nudge/:weekId', requireAdmin, async (req, res) => {
-  try {
-    const { userIds } = req.body || {};
-    const data = await loadPending(req.params.weekId);
-    if (!data) return res.status(404).json({ message: 'השבוע לא נמצא' });
+// תזכורת למי שלא הימר. בלי userIds - לכל מי שחסר וניתן להשגה; עם - לתת-קבוצה
+// בלבד. משמשת את המסך וגם את הכפתור שבהתראה למנהל (services/managerAlert)
+const runNudge = async (weekId, { userIds, sentBy } = {}) => {
+  const data = await loadPending(weekId);
+  if (!data) return null;
 
-    const chosen = Array.isArray(userIds) && userIds.length > 0
-      ? new Set(userIds.map(String))
-      : null;
+  const chosen = Array.isArray(userIds) && userIds.length > 0
+    ? new Set(userIds.map(String))
+    : null;
 
-    // גם כשנשלחת בחירה מפורשת, היא מסוננת מול רשימת החסרים. כך אי אפשר
-    // לדחוף בטעות מישהו שכבר סיים או שאינו רשום לחודש.
-    const targets = data.pending.filter(
-      (r) => r.canBeNotified && (!chosen || chosen.has(r.userId))
+  // גם כשנשלחת בחירה מפורשת, היא מסוננת מול רשימת החסרים. כך אי אפשר
+  // לדחוף בטעות מישהו שכבר סיים או שאינו רשום לחודש.
+  const targets = data.pending.filter(
+    (r) => r.canBeNotified && (!chosen || chosen.has(r.userId))
+  );
+
+  if (targets.length === 0) return { sent: 0, users: 0, attempted: 0, week: data.week, message: 'אין למי לשלוח' };
+
+  const { nudgeMessage } = require('../services/pendingBettors');
+  const { matchReminderText } = require('../services/lockReminder');
+  const track = require('../services/pushTracking');
+  // ברשימת "הודעות שנשלחו": כותרת אחת לכל התזכורת (כל אחד קיבל נוסח אישי)
+  const nid = await track.startSent({
+    kind: 'nudge', title: '📣 תזכורת למי שלא הימר', body: data.week.name,
+    privateLeagueId: data.week.privateLeagueId || null, weekId: data.week._id, sentBy
+  });
+
+  // ההודעה אישית: כמה חסר לכל אחד. "לא הימרת" למי שמילא עשרה משחקים
+  // מתוך שלושה-עשר נשמע שגוי ומוריד את האמון בהתראות.
+  let sent = 0;
+  let reached = 0;
+  const all = [];
+  for (const row of targets) {
+    // נעילה לפי משחק: על המשחק הקרוב, בשמו וכמה זמן נשאר לו
+    const { title, body } = data.slot
+      ? matchReminderText({ missing: row.missingIds.map((id) => data.matchesById.get(id)).filter(Boolean), deadline: data.slot.at })
+      : nudgeMessage(data.week, row);
+    // מי שחבר בכמה ליגות - עם שם הליגה בכותרת
+    const results = await require('../services/leagueNotify').sendToLeagueUsers(
+      data.week.privateLeagueId || null, [row.userId], title, body,
+      { type: 'nudge', weekId: String(data.week._id), url: '/#/betting', ...(nid ? { nid } : {}) }
     );
+    all.push(...results);
+    const got = results.reduce((n, r) => n + (r?.sent || 0), 0);
+    sent += got;
+    if (got > 0) reached++;
+  }
+  await track.finishSent(nid, all);
 
-    if (targets.length === 0) {
-      return res.json({ sent: 0, users: 0, message: 'אין למי לשלוח' });
-    }
-
-    const { nudgeMessage } = require('../services/pendingBettors');
-    const { matchReminderText } = require('../services/lockReminder');
-
-    // ההודעה אישית: כמה חסר לכל אחד. "לא הימרת" למי שמילא עשרה משחקים
-    // מתוך שלושה-עשר נשמע שגוי ומוריד את האמון בהתראות.
-    let sent = 0;
-    let reached = 0;
-    for (const row of targets) {
-      // נעילה לפי משחק: על המשחק הקרוב, בשמו וכמה זמן נשאר לו
-      const { title, body } = data.slot
-        ? matchReminderText({ missing: row.missingIds.map((id) => data.matchesById.get(id)).filter(Boolean), deadline: data.slot.at })
-        : nudgeMessage(data.week, row);
-      // מי שחבר בכמה ליגות - עם שם הליגה בכותרת
-      const results = await require('../services/leagueNotify').sendToLeagueUsers(
-        data.week.privateLeagueId || null, [row.userId], title, body,
-        { type: 'nudge', weekId: String(data.week._id), url: '/#/betting' }
-      );
-      const got = results.reduce((n, r) => n + (r?.sent || 0), 0);
-      sent += got;
-      if (got > 0) reached++;
-    }
-
+  if (sentBy) {
     const { logAdminAction } = require('../services/auditService');
-    const adminId = req.adminUser?._id || req.body?.adminId;
-    if (adminId) {
-      logAdminAction(adminId, 'תזכורת למי שלא הימר', `${data.week.name} - ${reached} שחקנים`, {
-        weekId: data.week._id
-      });
-    }
+    logAdminAction(sentBy, 'תזכורת למי שלא הימר', `${data.week.name} - ${reached} שחקנים`, { weekId: data.week._id });
+  }
+  return { sent, users: reached, attempted: targets.length, week: data.week };
+};
 
-    res.json({ sent, users: reached, attempted: targets.length });
+router.post('/nudge/:weekId', weekManager, async (req, res) => {
+  try {
+    const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, sentBy: req.authUser?._id || req.body?.adminId });
+    if (!r) return res.status(404).json({ message: 'השבוע לא נמצא' });
+    const { week, ...out } = r;
+    res.json(out);
   } catch (error) {
     console.error('nudge error:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// לחיצה על התראה במעקב (ה-service worker שולח, בלי פרטי כניסה - החתימה מספיקה)
+router.post('/click', async (req, res) => {
+  try {
+    const ok = await require('../services/pushTracking').recordClick(req.body || {});
+    res.json({ ok });
+  } catch (error) {
+    res.json({ ok: false });
+  }
+});
+
+// "לשלוח להם תזכורת" מתוך ההתראה למנהל (services/managerAlert)
+router.post('/manager-nudge', async (req, res) => {
+  try {
+    const r = await require('../services/managerAlert').nudgeFromAlert(req.body || {}, runNudge);
+    res.status(r.status || 200).json(r);
+  } catch (error) {
+    console.error('manager-nudge error:', error);
+    res.status(500).json({ ok: false, message: error.message });
+  }
+});
+
+// הודעות שנשלחו: לכמה הגיעו ומי לחץ. מנהל ראשי - בליגה שנבחרה בפאנל (או
+// הכל); מנהל ליגה - רק בליגה שלו (X-League)
+const { fromCurrentLeague } = require('../middleware/leagueManager');
+router.get('/sent', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
+  try {
+    const SentPush = require('../models/SentPush');
+    const isAdmin = req.authUser?.role === 'admin';
+    const lg = req.managerLeagueId || (req.league?.all ? null : req.league?.id);
+    const q = isAdmin && !lg ? {} : { privateLeagueId: isAdmin ? { $in: [lg, null] } : lg };
+    const rows = await SentPush.find(q).sort({ createdAt: -1 }).limit(40).lean();
+    const ids = new Set();
+    for (const r of rows) { r.reached.forEach((x) => ids.add(String(x))); r.clicks.forEach((c) => ids.add(String(c.userId))); }
+    const names = new Map((await User.find({ _id: { $in: [...ids] } }, 'name').lean()).map((u) => [String(u._id), u.name]));
+    res.json(rows.map((r) => {
+      const clicked = new Set(r.clicks.map((c) => String(c.userId)));
+      return {
+        _id: r._id, kind: r.kind, title: r.title, body: r.body, createdAt: r.createdAt, sentByName: r.sentByName,
+        allLeagues: !r.privateLeagueId, devices: r.devices,
+        reached: r.reached.length,
+        clicked: r.reached.filter((x) => clicked.has(String(x))).map((x) => names.get(String(x)) || '?'),
+        notClicked: r.reached.filter((x) => !clicked.has(String(x))).map((x) => names.get(String(x)) || '?')
+      };
+    }));
+  } catch (error) {
     res.status(500).json({ message: error.message });
   }
 });
@@ -694,3 +774,6 @@ router.post('/nudge/:weekId', requireAdmin, async (req, res) => {
 router.get('/check', requireAdmin, checkRoute);
 
 module.exports = router;
+// לשירותי רקע (services/managerAlert)
+module.exports.loadPending = loadPending;
+module.exports.runNudge = runNudge;

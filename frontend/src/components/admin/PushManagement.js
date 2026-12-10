@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { getLeague } from '../../services/leagueStore';
 import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
+import { SentPushList, ManagerAlertSettings } from '../ManagerPush';
 
 const API_URL = API_BASE;
 
@@ -12,7 +13,11 @@ function PushManagement() {
   const [notificationForm, setNotificationForm] = useState({ title: '', body: '' });
   const [notificationImage, setNotificationImage] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('broadcast');
+  // ?tab=pending - מההתראה למנהל (services/managerAlert)
+  const [activeTab, setActiveTab] = useState(() => {
+    const m = (window.location.hash || '').match(/[?&]tab=(\w+)/);
+    return m ? m[1] : 'broadcast';
+  });
   const [overview, setOverview] = useState(null);
   const [overviewFailed, setOverviewFailed] = useState(false);
 
@@ -236,6 +241,7 @@ function PushManagement() {
     { key: 'broadcast', label: 'לכולם', icon: '📢' },
     { key: 'selective', label: 'בררנית', icon: '🎯' },
     { key: 'pending', label: 'לא הימרו', icon: '⚽' },
+    { key: 'sent', label: 'נשלחו', icon: '📬' },
     { key: 'stats', label: 'משתמשים', icon: '📊' },
     { key: 'settings', label: 'מי מקבל מה', icon: '🔔' },
     { key: 'live', label: 'יומן חי', icon: '📜' }
@@ -341,7 +347,7 @@ function PushManagement() {
 
       {/* Sub-tabs */}
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
+        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
         gap: '4px', marginBottom: '0.7rem', padding: '4px',
         backgroundColor: 'var(--surface, #fff)', borderRadius: '16px',
         boxShadow: '0 2px 10px rgba(0,0,0,0.08)'
@@ -468,8 +474,13 @@ function PushManagement() {
       )}
 
       {/* Stats tab */}
+      {activeTab === 'sent' && (
+        <div style={{ animation: 'scaleIn 0.2s ease' }}><SentPushList /></div>
+      )}
+
       {activeTab === 'pending' && (
         <div style={{ animation: 'scaleIn 0.2s ease' }}>
+          <ManagerAlertSettings />
           <div className="card" style={{ marginBottom: '0.5rem' }}>
             <label style={labelStyle}>שבוע</label>
             <select value={nudgeWeekId} onChange={(e) => setNudgeWeekId(e.target.value)}
