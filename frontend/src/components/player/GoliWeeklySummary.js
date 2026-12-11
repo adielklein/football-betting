@@ -61,6 +61,7 @@ export default function GoliWeeklySummary({ weeks, user, blocked, onOpenTable })
   return (
     <StoryViewer
       track={{ kind: 'story_view', ref: data.weekName }}
+      progress={{ kind: 'story', ref: String(data.weekId) }}
       slides={data.slides}
       onClose={close}
       actionLabel="🏆 לטבלה"

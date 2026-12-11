@@ -11,6 +11,7 @@ import PushManagement from './PushManagement';
 import AdminStats from './AdminStats';
 import AuditLog from './AuditLog';
 import ActivityLog from './ActivityLog';
+import StoryViews from './StoryViews';
 import PrivateLeaguesAdmin from './PrivateLeaguesAdmin';
 import AdminLeagueBar, { ADMIN_LEAGUE_EVENT } from './AdminLeagueBar';
 import ServerLogs from './ServerLogs';
@@ -380,7 +381,7 @@ function AdminView({ user, onLogout }) {
                   {sub === 'push' && <PushManagement />}
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
-                  {sub === 'activity' && isPrimaryAdmin && <ActivityLog />}
+                  {sub === 'activity' && isPrimaryAdmin && <><StoryViews /><ActivityLog /></>}
                   {sub === 'stats' && isPrimaryAdmin && <AdminStats />}
                 </>
               )}

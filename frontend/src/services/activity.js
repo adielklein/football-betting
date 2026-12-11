@@ -12,3 +12,13 @@ export const reportActivity = (kind, extra = {}) => {
     }).catch(() => {});
   } catch (e) { /* בלי דיווח */ }
 };
+
+// כמה מסכים ראו מסיפור השבוע / מהסיכום (StoryViewer)
+export const reportStoryProgress = ({ kind, ref, total, seen, open }) => {
+  try {
+    fetch(`${API_URL}/activity/story-progress`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, ref, total, seen, open: !!open }), keepalive: true
+    }).catch(() => {});
+  } catch (e) { /* בלי דיווח */ }
+};

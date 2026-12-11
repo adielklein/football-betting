@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import GoliSprite from '../GoliSprite';
 import { teamScarf } from '../goliScarf';
 import { reducedMotion } from '../../services/motion';
-import { reportActivity } from '../../services/activity';
+import { reportActivity, reportStoryProgress } from '../../services/activity';
 
 // מסכים מתחלפים בסגנון סטוריז: פסי התקדמות למעלה, מעבר אוטומטי, נגיעה בצד
 // שמאל = הבא ובצד ימין = הקודם (כמו בעברית), לחיצה ממושכת עוצרת.
@@ -90,7 +90,7 @@ function Slide({ s, still }) {
   );
 }
 
-export default function StoryViewer({ slides = [], onClose, actionLabel, onAction, labelledBy = 'story-title', track }) {
+export default function StoryViewer({ slides = [], onClose, actionLabel, onAction, labelledBy = 'story-title', track, progress }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const still = reducedMotion();
@@ -101,6 +101,16 @@ export default function StoryViewer({ slides = [], onClose, actionLabel, onActio
   useEffect(() => {
     if (track && n) reportActivity(track.kind, { ref: track.ref });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // כמה מסכים ראו (progress = { kind, ref }): בפתיחה, ובכל פעם שמגיעים למסך
+  // רחוק יותר. המנהל רואה את זה בפאנל (מערכת ← פעילות ← סיכומים)
+  const sentMax = useRef(0);
+  useEffect(() => {
+    if (!progress || !progress.ref || !n || i + 1 <= sentMax.current) return;
+    const open = sentMax.current === 0;
+    sentMax.current = i + 1;
+    reportStoryProgress({ ...progress, total: n, seen: i + 1, open });
+  }, [i, n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (paused || still || i >= n - 1) return undefined;
