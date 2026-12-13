@@ -880,15 +880,32 @@ router.get('/insights/:matchId', async (req, res) => {
       oddsSaved = true;
     }
 
-    // התוצאה המוצעת לפי שיטת הניקוד של המשחק הזה: כשהוזנו יחסים, הניקוד
-    // על כל כיוון שונה, ומה שמשתלם להמר עליו משתנה. זה גם מה ש-McCannkey מהמר
+    // התחזית = מה ש-McCannkey 🐒 מהמר: התוצאה הכי משתלמת לפי שיטת הניקוד של
+    // המשחק (עם יחסים - לפי היחסים), מאותו צפי שערים ובאותו חישוב בדיוק
+    // (services/mccannkey.js). אם הוא כבר הימר על המשחק - ההימור שלו עצמו,
+    // כדי שלא יהיה פער בגלל נתונים שהתעדכנו מאז
     let prediction = insights.prediction;
-    const mo = match.odds;
-    if (prediction && mo && (mo.homeWin || mo.draw || mo.awayWin)) {
+    if (prediction) {
       const { pickForScoring } = require('../services/matchPredictor');
-      const odds365 = orientation.flipped ? { homeWin: mo.awayWin, draw: mo.draw, awayWin: mo.homeWin } : mo;
+      const mo = match.odds;
+      const hasMo = Boolean(mo && (mo.homeWin || mo.draw || mo.awayWin));
+      const odds365 = hasMo ? (orientation.flipped ? { homeWin: mo.awayWin, draw: mo.draw, awayWin: mo.homeWin } : mo) : null;
       const best = pickForScoring(prediction.expectedHome, prediction.expectedAway, odds365);
-      if (best) prediction = { ...prediction, suggestedHome: best.home, suggestedAway: best.away, scoringOdds: true };
+      if (best) prediction = { ...prediction, suggestedHome: best.home, suggestedAway: best.away, scoringOdds: hasMo };
+      try {
+        const bot = await require('../models/User').findOne({ role: 'bot' }, '_id').lean();
+        const botBet = bot && await require('../models/Bet').findOne({ userId: bot._id, matchId: match._id }, 'prediction').lean();
+        const bp = botBet && botBet.prediction;
+        if (bp && bp.team1Goals != null && bp.team2Goals != null) {
+          // ההימור בכיוון שלנו (team1 - team2), התחזית בכיוון של 365
+          prediction = {
+            ...prediction,
+            suggestedHome: orientation.flipped ? bp.team2Goals : bp.team1Goals,
+            suggestedAway: orientation.flipped ? bp.team1Goals : bp.team2Goals,
+            fromBot: true
+          };
+        }
+      } catch (e) { /* בלי ההימור שלו - החישוב למעלה זהה */ }
     }
 
     res.json({
