@@ -36,7 +36,7 @@ const adminTour = () => [
   { id: 'a-welcome', tab: 'today', title: 'ברוכים הבאים לפאנל הניהול!', body: <>חמש לשוניות, וכל אחת עם הכפתור הראשי שלה למעלה. אראה לך בדקה.</>, cta: 'יאללה' },
   { id: 'a-today', tab: 'today', target: ['admin-today', 'admin-tab-today'], title: '📋 היום', body: <>מה צריך לעשות עכשיו: כרטיס השבוע עם המספרים, ומתחתיו משימות. <b>כתום</b> - לטפל, <b>אדום</b> - דחוף, <b>ירוק</b> - הכל טוב. לכל משימה יש כפתור שפותר אותה.</> },
   { id: 'a-week', tab: 'week', target: ['admin-tab-week'], title: '📅 שבוע', body: <>פותחים שבוע חדש, מוסיפים משחקים, מפעילים, ומזינים תוצאות. בורר השבוע למעלה מחליף את השבוע שמנוהל.</> },
-  { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס), הימורים של כולם בשבוע שנבחר, ולמנהל הראשי גם פעילות השחקנים.</> },
+  { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס), הימורים של כולם בשבוע שנבחר, ולמנהל הראשי גם פעילות השחקנים ומי צפה בסיכומים.</> },
   { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '⚽ ליגות כדורגל', body: <>מאגר ליגות הכדורגל והגביעים שמהם בוחרים משחקים.</> },
   { id: 'a-system', tab: 'system', target: ['admin-tab-system'], title: '⚙️ מערכת', body: <>שליחת התראות, ולמנהל הראשי גם לוגים, יומן פעולות וסטטיסטיקה.</> },
   { id: 'a-menu', tab: 'today', target: 'settings', title: 'התפריט למעלה', body: <>התראות, תצוגה, מעבר לחשבון השחקן ויציאה. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'סיימתי' }
@@ -282,7 +282,7 @@ function AdminView({ user, onLogout }) {
     { key: 'users', label: 'משתמשים', icon: '👥' },
     { key: 'bets', label: 'הימורים', icon: '🎯' },
     // פעילות משתמשים (מה כל אחד עשה, מי צפה בסיכומים) - למנהל הראשי בלבד
-    ...(isPrimaryAdmin ? [{ key: 'activity', label: 'פעילות', icon: '🗂️' }] : [])
+    ...(isPrimaryAdmin ? [{ key: 'activity', label: 'פעילות', icon: '🗂️' }, { key: 'summaries', label: 'סיכומים', icon: '📖' }] : [])
   ];
 
   return (
@@ -374,7 +374,8 @@ function AdminView({ user, onLogout }) {
           {activeTab === 'players' && (
             <SubTabs parent="players" tabs={playerTabs}>
               {(sub) => (sub === 'bets' ? <BetsManagement {...sharedProps} />
-                : sub === 'activity' && isPrimaryAdmin ? <><StoryViews /><ActivityLog /></>
+                : sub === 'activity' && isPrimaryAdmin ? <ActivityLog />
+                  : sub === 'summaries' && isPrimaryAdmin ? <StoryViews />
                   : <UsersManagement {...sharedProps} />)}
             </SubTabs>
           )}
