@@ -94,4 +94,76 @@ router.put('/league/:id/:userId', manager, async (req, res) => {
   }
 });
 
+// ── תזכורת תשלום (services/payReminder.js) ──────────────────────────
+const payReminder = require('../services/payReminder');
+
+const reminderView = async (lg) => {
+  const cfg = payReminder.settingsOf(lg);
+  const month = monthKey();
+  const unpaid = lg.payLink ? await payReminder.unpaidIds(lg._id, month) : [];
+  const due = payReminder.dueOf(cfg);
+  return {
+    enabled: !!cfg.enabled, daysBefore: cfg.daysBefore, hour: cfg.hour, text: cfg.text,
+    customTitle: cfg.customTitle || '', customBody: cfg.customBody || '',
+    sentThisMonth: cfg.lastSentMonth === month,
+    next: { day: due.day, month: due.m, hour: due.hour, passed: payReminder.isDue(cfg) },
+    unpaid: unpaid.length,
+    texts: payReminder.TEXTS.map((t) => ({ key: t.key, title: t.title, body: t.body(cfg.daysBefore) })),
+    days: payReminder.DAYS, hours: payReminder.HOURS
+  };
+};
+
+router.get('/league/:id/reminder', manager, async (req, res) => {
+  try {
+    const lg = await PrivateLeague.findById(req.params.id).lean();
+    if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
+    res.json(await reminderView(lg));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.put('/league/:id/reminder', manager, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const set = {};
+    if (b.enabled !== undefined) set['payReminder.enabled'] = !!b.enabled;
+    if (b.daysBefore !== undefined) {
+      if (!payReminder.DAYS.includes(Number(b.daysBefore))) return res.status(400).json({ message: 'מועד לא תקין' });
+      set['payReminder.daysBefore'] = Number(b.daysBefore);
+    }
+    if (b.hour !== undefined) {
+      if (!payReminder.HOURS.includes(Number(b.hour))) return res.status(400).json({ message: 'שעה לא תקינה' });
+      set['payReminder.hour'] = Number(b.hour);
+    }
+    if (b.text !== undefined) {
+      const ok = ['random', 'custom', ...payReminder.TEXTS.map((t) => t.key)].includes(String(b.text));
+      if (!ok) return res.status(400).json({ message: 'טקסט לא תקין' });
+      set['payReminder.text'] = String(b.text);
+    }
+    if (b.customTitle !== undefined) set['payReminder.customTitle'] = String(b.customTitle).slice(0, 60);
+    if (b.customBody !== undefined) set['payReminder.customBody'] = String(b.customBody).slice(0, 160);
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { new: true }).lean();
+    if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
+    res.json(await reminderView(lg));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// שליחה עכשיו, בלי לחכות למועד
+router.post('/league/:id/reminder/send', manager, async (req, res) => {
+  try {
+    const lg = await PrivateLeague.findById(req.params.id).lean();
+    if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
+    if (!lg.payLink) return res.status(400).json({ message: 'אין קישור לביט בליגה' });
+    const r = await payReminder.sendForLeague(lg, { sentBy: req.authUser?._id });
+    if (r.skipped === 'all-paid') return res.json({ ok: true, recipients: 0, reached: 0, message: 'כולם כבר שילמו 🎉' });
+    logAdminAction(req.authUser._id, 'תזכורת תשלום', `${lg.name}: הגיעה ל-${r.reached} מתוך ${r.recipients}`, { privateLeagueId: lg._id });
+    res.json({ ok: true, recipients: r.recipients, reached: r.reached });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;

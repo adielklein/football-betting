@@ -6,7 +6,7 @@ import { card } from './admin/adminUi';
 // SentPushList - הודעות שנשלחו, לכמה הגיעו ומי לחץ (בשרת: services/pushTracking)
 // ManagerAlertSettings - "מי עוד לא הימר" לפני נעילה (בשרת: services/managerAlert)
 
-const KIND_ICON = { broadcast: '📢', selective: '🎯', nudge: '📣', week: '🏆' };
+const KIND_ICON = { broadcast: '📢', selective: '🎯', nudge: '📣', week: '🏆', pay: '💳' };
 
 const when = (d) => {
   const t = new Date(d);

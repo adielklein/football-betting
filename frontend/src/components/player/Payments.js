@@ -113,6 +113,7 @@ export function PaymentsPanel({ league }) {
           <button type="button" style={soft} disabled={link.trim() === (data.link || '')} onClick={saveLink}>שמירה</button>
         </div>
       </div>
+      {data.link && <PayReminderCard leagueId={league._id} />}
       {data.link && (
         <div style={card}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
@@ -138,6 +139,98 @@ export function PaymentsPanel({ league }) {
           {rows.length === 0 && <div style={{ color: 'var(--text-3, #5f6670)', fontSize: 'var(--fs-sm)' }}>אין חברים בליגה</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+// 🔔 תזכורת אוטומטית למי שלא שילם (services/payReminder.js בשרת): כמה ימים
+// לפני סוף החודש, באיזו שעה ובאיזה טקסט. רק למי שלא סימן "שילמתי"
+const DAY_LABEL = { 0: 'ביום האחרון', 3: '3 ימים לפני', 5: '5 ימים לפני', 7: 'שבוע לפני' };
+const chip = (on) => ({
+  border: `1.5px solid ${on ? 'var(--theme-primary, #a50044)' : 'var(--border, #e5e7eb)'}`,
+  background: on ? 'var(--theme-primary-soft, #fff5f8)' : 'var(--surface, #fff)',
+  color: on ? 'var(--theme-primary-text, #a50044)' : 'var(--text-2, #4b5563)',
+  borderRadius: 10, padding: '0.35rem 0.6rem', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit'
+});
+
+function PayReminderCard({ leagueId }) {
+  const [r, setR] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState({ customTitle: '', customBody: '' });
+  const url = `/payments/league/${leagueId}/reminder`;
+  useEffect(() => {
+    fetch(`${API_URL}${url}`).then(json).then((x) => { setR(x); setCustom({ customTitle: x.customTitle, customBody: x.customBody }); }).catch(() => {});
+  }, [url]);
+  if (!r) return null;
+
+  const save = async (patch) => {
+    const prev = r;
+    setR({ ...r, ...patch });
+    try { setR(await send(url, 'PUT', patch)); } catch (e) { setR(prev); toast.error(e.message); }
+  };
+  const sendNow = async () => {
+    if (!window.confirm(`לשלוח עכשיו תזכורת ל-${r.unpaid} שעוד לא שילמו?`)) return;
+    setBusy(true);
+    try {
+      const x = await send(`${url}/send`, 'POST');
+      toast.success(x.message || `נשלח · הגיע ל-${x.reached} מתוך ${x.recipients}`);
+    } catch (e) { toast.error(e.message); }
+    setBusy(false);
+  };
+  const opts = [{ key: 'random', title: '🎲 מתחלף כל פעם', body: 'אחד מהטקסטים למטה, באקראי' }, ...r.texts, { key: 'custom', title: '✏️ טקסט משלי', body: '' }];
+  const nextLine = r.sentThisMonth ? 'החודש כבר נשלחה תזכורת. הבאה בחודש הבא'
+    : r.next.passed ? 'המועד של החודש עבר. התזכורת תצא בדקות הקרובות'
+      : `הבאה: ${r.next.day}.${r.next.month} ב-${r.next.hour}:00`;
+
+  return (
+    <div style={card}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ flex: 1 }}>
+          <b style={{ fontSize: 'var(--fs-sm)' }}>🔔 תזכורת למי שלא שילם</b>
+          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 2 }}>פעם בחודש, רק למי שלא סימן "שילמתי". מי שסימן וממתין לאישור לא יקבל. לחיצה על ההתראה פותחת את הביט</div>
+        </div>
+        <button type="button" role="switch" aria-checked={r.enabled} aria-label="תזכורת אוטומטית" onClick={() => save({ enabled: !r.enabled })} style={{
+          width: 46, height: 28, borderRadius: 99, border: 'none', cursor: 'pointer', flex: 'none', position: 'relative',
+          background: r.enabled ? '#22c55e' : 'var(--surface-3, #d1d5db)'
+        }}>
+          <span style={{ position: 'absolute', top: 3, insetInlineStart: r.enabled ? 21 : 3, width: 22, height: 22, borderRadius: '50%', background: '#fff', transition: 'inset-inline-start .15s' }} />
+        </button>
+      </div>
+      {r.enabled && (
+        <>
+          <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: 'var(--text-3, #5f6670)', margin: '10px 0 5px' }}>מתי</div>
+          <div role="radiogroup" aria-label="כמה ימים לפני סוף החודש" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            {r.days.map((d) => <button key={d} type="button" role="radio" aria-checked={r.daysBefore === d} style={chip(r.daysBefore === d)} onClick={() => save({ daysBefore: d })}>{DAY_LABEL[d] || `${d} ימים לפני`}</button>)}
+          </div>
+          <div role="radiogroup" aria-label="שעה" style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 5 }}>
+            {r.hours.map((h) => <button key={h} type="button" role="radio" aria-checked={r.hour === h} style={chip(r.hour === h)} onClick={() => save({ hour: h })}>{h}:00</button>)}
+          </div>
+          <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 700, color: 'var(--text-3, #5f6670)', margin: '10px 0 2px' }}>הטקסט</div>
+          <div role="radiogroup" aria-label="טקסט התזכורת">
+            {opts.map((o) => {
+              const on = r.text === o.key;
+              return (
+                <button key={o.key} type="button" role="radio" aria-checked={on} onClick={() => save({ text: o.key })} style={{
+                  ...chip(on), display: 'block', width: '100%', textAlign: 'right', marginTop: 5, padding: '0.5rem 0.65rem', fontSize: 'var(--fs-sm)'
+                }}>
+                  <b>{o.title}</b>
+                  {o.body && <span style={{ display: 'block', fontWeight: 500, fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{o.body}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {r.text === 'custom' && (
+            <div style={{ marginTop: 6 }}>
+              <input value={custom.customTitle} maxLength={60} placeholder="כותרת" aria-label="כותרת התזכורת" onChange={(e) => setCustom({ ...custom, customTitle: e.target.value })} onBlur={() => save({ customTitle: custom.customTitle })} style={{ ...inputStyle, fontSize: 'var(--fs-sm)' }} />
+              <input value={custom.customBody} maxLength={160} placeholder="הטקסט" aria-label="טקסט התזכורת" onChange={(e) => setCustom({ ...custom, customBody: e.target.value })} onBlur={() => save({ customBody: custom.customBody })} style={{ ...inputStyle, fontSize: 'var(--fs-sm)', marginTop: 6 }} />
+            </div>
+          )}
+          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 8 }}>{nextLine} · {r.unpaid ? `${r.unpaid} עוד לא שילמו` : 'כולם כבר שילמו 🎉'}</div>
+        </>
+      )}
+      <button type="button" disabled={busy || !r.unpaid} onClick={sendNow} style={{ ...primaryBtn, background: BIT, opacity: busy || !r.unpaid ? 0.55 : 1 }}>
+        {busy ? 'שולח...' : r.unpaid ? `📣 לשלוח עכשיו ל-${r.unpaid} שלא שילמו` : 'כולם כבר שילמו 🎉'}
+      </button>
     </div>
   );
 }

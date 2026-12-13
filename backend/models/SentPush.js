@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 // למסך "הודעות שנשלחו": לכמה הגיעה וכמה לחצו (services/pushTracking.js).
 // נמחק אחרי 90 יום
 const sentPushSchema = new mongoose.Schema({
-  kind: { type: String, required: true }, // broadcast | selective | nudge | week
+  kind: { type: String, required: true }, // broadcast | selective | nudge | week | pay
   title: { type: String, default: '' },
   body: { type: String, default: '' },
   // null - נשלחה לכל הליגות

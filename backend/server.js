@@ -755,6 +755,12 @@ const runReminders = async () => {
   } catch (err) {
     console.error('👀 [MANAGER] failed:', err.message);
   }
+  // תזכורת תשלום חודשית למי שלא שילם (services/payReminder)
+  try {
+    await require('./services/payReminder').runPayReminders();
+  } catch (err) {
+    console.error('💳 [PAY] failed:', err.message);
+  }
 };
 
 cron.schedule('*/10 * * * *', runReminders, { timezone: 'Asia/Jerusalem' });

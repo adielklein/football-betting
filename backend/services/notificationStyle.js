@@ -35,7 +35,9 @@ const STYLES = {
   // התראה למנהל (services/managerAlert). הכפתור לא פותח עמוד: ה-service
   // worker שולח את התזכורת בעצמו (data.nudge) ומראה אישור
   manager_alert: { vibrate: NUDGE, actions: [{ action: 'nudge', title: '📣 לשלוח להם תזכורת', url: null }] },
-  manager_info: { vibrate: START, actions: [] }
+  manager_info: { vibrate: START, actions: [] },
+  // תזכורת תשלום: לחיצה פותחת את קבוצת הביט (data.url)
+  pay_reminder: { vibrate: NUDGE, actions: [] }
 };
 
 // האייקון הגדול של ההתראה (אנדרואיד): גולי, כשההתראה נוגעת בשחקן עצמו -
@@ -50,6 +52,7 @@ function iconFor(type, data = {}) {
     case 'late_win':
       return GOLI.happy;
     case 'late_loss':
+    case 'pay_reminder':
       return GOLI.sad;
     case 'match_end':
       if (data.points == null) return LOGO;

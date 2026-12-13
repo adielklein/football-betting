@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.5'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.6'; // עבודה בלי קליטה
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -239,7 +239,13 @@ self.addEventListener('notificationclick', (event) => {
 
   // פתח את האפליקציה או עבור לעמוד מסוים
   const urlToOpen = actionUrl || data.url || '/';
-  
+
+  // קישור החוצה (תזכורת תשלום - קבוצת הביט): חלון חדש, בלי לנווט את האפליקציה
+  if (/^https?:\/\//.test(urlToOpen) && !urlToOpen.startsWith(self.location.origin)) {
+    event.waitUntil(clients.openWindow ? clients.openWindow(urlToOpen) : Promise.resolve());
+    return;
+  }
+
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true })
       .then(windowClients => {
