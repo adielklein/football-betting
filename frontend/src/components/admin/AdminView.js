@@ -36,7 +36,7 @@ const adminTour = () => [
   { id: 'a-welcome', tab: 'today', title: 'ברוכים הבאים לפאנל הניהול!', body: <>חמש לשוניות, וכל אחת עם הכפתור הראשי שלה למעלה. אראה לך בדקה.</>, cta: 'יאללה' },
   { id: 'a-today', tab: 'today', target: ['admin-today', 'admin-tab-today'], title: '📋 היום', body: <>מה צריך לעשות עכשיו: כרטיס השבוע עם המספרים, ומתחתיו משימות. <b>כתום</b> - לטפל, <b>אדום</b> - דחוף, <b>ירוק</b> - הכל טוב. לכל משימה יש כפתור שפותר אותה.</> },
   { id: 'a-week', tab: 'week', target: ['admin-tab-week'], title: '📅 שבוע', body: <>פותחים שבוע חדש, מוסיפים משחקים, מפעילים, ומזינים תוצאות. בורר השבוע למעלה מחליף את השבוע שמנוהל.</> },
-  { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס) והימורים של כולם בשבוע שנבחר.</> },
+  { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס), הימורים של כולם בשבוע שנבחר, ולמנהל הראשי גם פעילות השחקנים.</> },
   { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '⚽ ליגות כדורגל', body: <>מאגר ליגות הכדורגל והגביעים שמהם בוחרים משחקים.</> },
   { id: 'a-system', tab: 'system', target: ['admin-tab-system'], title: '⚙️ מערכת', body: <>שליחת התראות, ולמנהל הראשי גם לוגים, יומן פעולות וסטטיסטיקה.</> },
   { id: 'a-menu', tab: 'today', target: 'settings', title: 'התפריט למעלה', body: <>התראות, תצוגה, מעבר לחשבון השחקן ויציאה. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'סיימתי' }
@@ -67,6 +67,8 @@ function AdminView({ user, onLogout }) {
     };
     const m = location.pathname.match(/^\/admin\/(\w+)\/?$/);
     if (m && legacy[m[1]]) navigate(`/admin/${legacy[m[1]]}${location.search}`, { replace: true });
+    // הפעילות עברה מ"מערכת" ל"שחקנים"
+    else if (/^\/admin\/system\/activity\/?$/.test(location.pathname)) navigate(`/admin/players/activity${location.search}`, { replace: true });
   }, [location.pathname, location.search, navigate]);
   const [loading, setLoading] = useState(true);
   const [tour, setTour] = useState(() => { try { return !localStorage.getItem(TOUR_KEY); } catch (e) { return false; } });
@@ -273,13 +275,14 @@ function AdminView({ user, onLogout }) {
     ...(isPrimaryAdmin ? [
       { key: 'logs', label: 'לוגים', icon: '📜' },
       { key: 'audit', label: 'פעולות', icon: '🔍', badge: auditCount },
-      { key: 'activity', label: 'פעילות', icon: '🗂️' },
       { key: 'stats', label: 'סטטיסטיקה', icon: '📊' }
     ] : [])
   ];
   const playerTabs = [
     { key: 'users', label: 'משתמשים', icon: '👥' },
-    { key: 'bets', label: 'הימורים', icon: '🎯' }
+    { key: 'bets', label: 'הימורים', icon: '🎯' },
+    // פעילות משתמשים (מה כל אחד עשה, מי צפה בסיכומים) - למנהל הראשי בלבד
+    ...(isPrimaryAdmin ? [{ key: 'activity', label: 'פעילות', icon: '🗂️' }] : [])
   ];
 
   return (
@@ -370,7 +373,9 @@ function AdminView({ user, onLogout }) {
           {activeTab === 'week' && <WeeksManagement {...sharedProps} />}
           {activeTab === 'players' && (
             <SubTabs parent="players" tabs={playerTabs}>
-              {(sub) => (sub === 'bets' ? <BetsManagement {...sharedProps} /> : <UsersManagement {...sharedProps} />)}
+              {(sub) => (sub === 'bets' ? <BetsManagement {...sharedProps} />
+                : sub === 'activity' && isPrimaryAdmin ? <><StoryViews /><ActivityLog /></>
+                  : <UsersManagement {...sharedProps} />)}
             </SubTabs>
           )}
           {activeTab === 'leagues' && <LeaguesManagement />}
@@ -381,7 +386,6 @@ function AdminView({ user, onLogout }) {
                   {sub === 'push' && <PushManagement />}
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
-                  {sub === 'activity' && isPrimaryAdmin && <><StoryViews /><ActivityLog /></>}
                   {sub === 'stats' && isPrimaryAdmin && <AdminStats />}
                 </>
               )}
