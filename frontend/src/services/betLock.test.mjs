@@ -26,3 +26,17 @@ test('revealed from the first lock; next lock skips started matches', () => {
   assert.equal(nextLockAt(week, ms, T + 1), T + 3 * H);
   assert.equal(nextLockAt(week, ms, T + 4 * H), null);
 });
+
+import { byKickoff } from './betLock.js';
+
+test('byKickoff: by kickoff time regardless of league, stable on ties, missing last', () => {
+  const m = (id, fullDate) => ({ _id: id, fullDate });
+  const out = byKickoff([
+    m('pl-sat-20', '2026-12-19T20:00:00Z'),
+    m('pl-sun-14', '2026-12-20T14:00:00Z'),
+    m('none', null),
+    m('ll-sat-17', '2026-12-19T17:00:00Z'),
+    m('ll-sat-20', '2026-12-19T20:00:00Z')
+  ]).map((x) => x._id);
+  assert.deepEqual(out, ['ll-sat-17', 'pl-sat-20', 'll-sat-20', 'pl-sun-14', 'none']);
+});

@@ -18,7 +18,7 @@ import MatchInsightsModal from './MatchInsightsModal';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
 import { API_URL as API_BASE } from '../../config';
-import { weekRevealed, isMatchLocked, nextLockAt } from '../../services/betLock';
+import { weekRevealed, isMatchLocked, nextLockAt, byKickoff } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import { goliPop } from '../../services/goliPop';
 import { REACTIONS, applyReaction, summarize, newReactionsOnMine } from '../../services/betReactions';
@@ -258,7 +258,8 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
       }
 
       if (seq !== loadSeq.current) return; // נטען בינתיים שבוע אחר
-      setMatches(Array.isArray(matchesData) ? matchesData : []);
+      // לפי מועד המשחק, כמו המשחקים הפתוחים מעליהם
+      setMatches(Array.isArray(matchesData) ? byKickoff(matchesData) : []);
       setAllBets(Array.isArray(betsData) ? betsData : []);
       // הגיבו על ההימורים שלי מאז הביקור האחרון - הודעה קטנה אחת
       try {

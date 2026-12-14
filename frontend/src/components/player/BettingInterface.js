@@ -19,7 +19,7 @@ import Score from '../Score';
 import { textOn } from '../../services/readableColor';
 import { API_URL as API_BASE } from '../../config';
 import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
-import { lockModeOf, isMatchLocked, nextLockAt } from '../../services/betLock';
+import { lockModeOf, isMatchLocked, nextLockAt, byKickoff } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import BetSection, { useSectionOpen } from './BetSection';
 import CalendarSheet from './CalendarSheet';
@@ -129,7 +129,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     Boolean(closedByServer[match._id]) || (perMatch && isMatchLocked(selectedWeek, match, matches));
   // בלשונית ההימורים רק משחקים שעוד אפשר להמר עליהם. משחק שהתחיל עובר
   // ל"כל ההימורים" (שם רואים את כולם, את מצבו החי ואת התגובות)
-  const openMatches = (matches || []).filter((m) => !matchClosed(m));
+  const openMatches = byKickoff(matches).filter((m) => !matchClosed(m));
   // לאן סופרים לאחור: המשחק הבא שנסגר, או נעילת השבוע בשיטה הישנה
   const lockTarget = perMatch ? nextLockAt(selectedWeek, matches) : (selectedWeek?.lockTime ? new Date(selectedWeek.lockTime).getTime() : null);
 

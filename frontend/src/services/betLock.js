@@ -11,6 +11,17 @@ export const kickoffOf = (match) => {
   return Number.isFinite(t) ? t : null;
 };
 
+// סדר המשחקים בלשונית ההימורים: לפי מועד המשחק, ולא לפי ליגה (השרת מחזיר
+// לפי ליגה, וזה נשאר הסדר במסכי הניהול). המיון יציב: משחקים באותה שעה
+// נשארים בסדר הליגות. משחק בלי מועד - בסוף
+export const byKickoff = (matches = []) =>
+  [...(matches || [])].sort((a, b) => {
+    const ta = kickoffOf(a);
+    const tb = kickoffOf(b);
+    if (ta == null || tb == null) return (ta == null) - (tb == null);
+    return ta - tb;
+  });
+
 const ms = (d) => (d ? new Date(d).getTime() : null);
 
 export const matchLockAt = (week, match, weekMatches = []) => {
