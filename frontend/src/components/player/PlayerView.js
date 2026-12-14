@@ -32,6 +32,8 @@ import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
 import { buildTourSteps, buildWhatsNewSteps, WHATS_NEW_ID } from './tourSteps';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
+import { WARM_REFRESH } from '../../services/warmStart';
+import { readResume, saveResume } from '../../services/resumeState';
 
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
 // שסיור שהתעדכן משמעותית יוכל להיפתח שוב
@@ -49,20 +51,24 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   // ליגות פרטיות: הליגות שלי, הנוכחית, והחלונות (בורר / הצטרפות / פתיחה)
   const [leagueInfo, setLeagueInfo] = useState(null);
   const [leagueSheet, setLeagueSheet] = useState(() => (getPendingJoin() ? 'join' : null));
-  useEffect(() => {
-    let alive = true;
+  const leaguesAlive = useRef(true);
+  const loadLeagues = () => {
     fetch(`${API_BASE}/private-leagues/mine`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         // תשובה לא צפויה (שרת ישן, תקלה) - ממשיכים בלי ליגות, כמו קודם
-        if (!alive || !j || !Array.isArray(j.leagues)) return;
+        if (!leaguesAlive.current || !j || !Array.isArray(j.leagues)) return;
         setLeagueInfo(j);
         // הליגה שהשרת בחר - נשמרת במכשיר, כדי שכל בקשה תישא אותה
         if (j.current && getLeague() !== String(j.current)) setLeague(j.current);
       })
       .catch(() => {});
-    return () => { alive = false; };
-  }, []);
+  };
+  useEffect(() => {
+    leaguesAlive.current = true;
+    loadLeagues();
+    return () => { leaguesAlive.current = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const open = (e) => setLeagueSheet(e.detail || 'switch');
     window.addEventListener('open-league-sheet', open);
@@ -153,9 +159,10 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     loadData();
   }, []);
 
-  const loadData = async () => {
+  // silent: רענון ברקע של מה שכבר מוצג, בלי מסך טעינה
+  const loadData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       const [weeksData, leaderboardResponse] = await Promise.all([
         api.getWeeks(),
@@ -246,6 +253,14 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     return () => window.removeEventListener(SCORES_UPDATED, onScores);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // פתיחה חמה: המסך עלה מהנתונים השמורים, והשרת החזיר משהו אחר - מרעננים
+  // בשקט את המחזורים, ההימורים והליגות (services/warmStart.js)
+  useEffect(() => {
+    const onWarm = () => { loadData({ silent: true }); loadLeagues(); };
+    window.addEventListener(WARM_REFRESH, onWarm);
+    return () => window.removeEventListener(WARM_REFRESH, onWarm);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleBetUpdate = async () => {
     if (selectedWeek && selectedWeek._id) {
       await loadWeekData(selectedWeek._id);
@@ -280,6 +295,59 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     const target = scrollByTab.current[activeTab] || 0;
     if (Math.abs(window.scrollY - target) > 1) window.scrollTo(0, target);
   }, [activeTab]);
+
+  // === המשך מאיפה שעצרתי (services/resumeState.js) ===
+  // iOS סוגר את האפליקציה כמעט מיד ברקע. המסך הנוכחי ומיקום הגלילה נשמרים
+  // במכשיר, וכשהיא נפתחת מחדש תוך זמן קצר - חוזרים בדיוק לשם
+  const resumeUid = user?._id || user?.id;
+  useEffect(() => {
+    if (!isViewingAs()) saveResume(resumeUid, { hash: window.location.hash });
+  }, [location.pathname, location.search, resumeUid]);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  useEffect(() => {
+    const save = () => {
+      if (isViewingAs()) return;
+      const tab = activeTabRef.current;
+      scrollByTab.current[tab] = window.scrollY;
+      saveResume(resumeUid, { hash: window.location.hash, scroll: { ...scrollByTab.current } });
+    };
+    const onVis = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [resumeUid]);
+  // החזרת הגלילה, פעם אחת, כשהתוכן עלה. התוכן ממשיך לגדול (תמונות, רשימות
+  // שנטענות), ולכן מנסים כמה פעמים עד שהדף ארוך מספיק - ומפסיקים מיד אם
+  // המשתמש כבר נגע במסך
+  const scrollRestored = useRef(false);
+  useEffect(() => {
+    if (loading || scrollRestored.current) return undefined;
+    scrollRestored.current = true;
+    const saved = readResume(resumeUid);
+    const target = saved?.scroll?.[activeTab] || 0;
+    if (saved?.scroll) scrollByTab.current = { ...saved.scroll };
+    if (target < 2) return undefined;
+    let stop = false;
+    const cancel = () => { stop = true; };
+    window.addEventListener('touchstart', cancel, { once: true, passive: true });
+    window.addEventListener('wheel', cancel, { once: true, passive: true });
+    const started = Date.now();
+    const step = () => {
+      if (stop) return;
+      window.scrollTo(0, target);
+      if (Math.abs(window.scrollY - target) > 2 && Date.now() - started < 2500) setTimeout(step, 120);
+    };
+    requestAnimationFrame(step);
+    return () => {
+      stop = true;
+      window.removeEventListener('touchstart', cancel);
+      window.removeEventListener('wheel', cancel);
+    };
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // === סיור מודרך ===
   const userId = user?._id || user?.id;

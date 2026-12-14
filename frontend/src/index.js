@@ -4,6 +4,14 @@ import './services/colorScheme';
 import './services/attachUserHeader';
 import './index.css';
 import App from './App';
+import { resumeHash, storedUserId } from './services/resumeState';
+
+// iOS סגר את האפליקציה ברקע והיא נפתחת שוב מכתובת ההתחלה. אם יצאנו ממנה
+// לפני זמן קצר - חוזרים למסך שהיינו בו (services/resumeState.js)
+try {
+  const back = resumeHash(storedUserId(), window.location.hash);
+  if (back) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + back);
+} catch (e) { /* פתיחה רגילה */ }
 import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));

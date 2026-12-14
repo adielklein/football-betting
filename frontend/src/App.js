@@ -16,6 +16,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { HashRouter } from 'react-router-dom';
 import { onSchemeChange } from './services/colorScheme';
 import { getToken, setToken, clearToken, AUTH_EXPIRED_EVENT } from './services/authSession';
+import { clearResume } from './services/resumeState';
 import { lazyWithReload } from './services/lazyWithReload';
 import './index.css';
 import { API_URL as API_BASE, IS_STAGING } from './config';
@@ -255,6 +256,7 @@ function App() {
       setJustLoggedIn(false); // כדי שאנימציית הכניסה תרוץ שוב בהתחברות הבאה
       // הנתונים שנשמרו לשימוש בלי קליטה שייכים למשתמש הזה בלבד
       if ('caches' in window) caches.delete('gamball-api-v1').catch(() => {});
+      clearResume();
       clearToken();
       localStorage.removeItem('football_betting_user');
       setLeague(null);
@@ -294,6 +296,7 @@ function App() {
       const { token, ...user } = e.detail || {};
       if (!token || !user.role) return;
       if ('caches' in window) caches.delete('gamball-api-v1').catch(() => {});
+      clearResume();
       setToken(token);
       // שחקן: הליגה שלו נקבעת מחדש בשרת. אדמין: נשאר על אותה ליגה שהייתה
       // פתוחה בחשבון השחקן (ולא "כל הליגות יחד", שמערבב שבועות של כל הליגות)

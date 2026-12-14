@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.6'; // עבודה בלי קליטה
+const CACHE_VERSION = 'v1.3.7'; // פתיחה מהירה מהמטמון
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -63,17 +63,65 @@ const fromCache = (res) => {
   return res.blob().then((body) => new Response(body, { status: res.status, statusText: res.statusText, headers }));
 };
 
+// מתי נשמרה תשובה מהשרת. כותרת Date של תשובת CORS לא נגישה לדף, ולכן
+// הפתיחה החמה (warmStart.js) קוראת את הזמן מכאן
+const stamped = async (res) => {
+  const headers = new Headers(res.headers);
+  headers.set('X-Cached-At', String(Date.now()));
+  const body = await res.blob();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+};
+
 const networkFirst = async (request, cacheName, cacheKey) => {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
-    if (res && res.ok) cache.put(cacheKey || request, res.clone()).catch(() => {});
+    if (res && res.ok) {
+      const toStore = cacheName === API_CACHE ? stamped(res.clone()) : Promise.resolve(res.clone());
+      toStore.then((r) => cache.put(cacheKey || request, r)).catch(() => {});
+    }
     return res;
   } catch (err) {
     const hit = await cache.match(cacheKey || request);
     if (hit) return cacheName === API_CACHE ? fromCache(hit) : hit;
     throw err;
   }
+};
+
+// פתיחת האפליקציה. iOS סוגר אותה כמעט מיד ברקע, וכל חזרה מורידה את הדף
+// מחדש. מחכים לרשת רק רגע קצר: תשובה מהירה - מצוין (גרסה עדכנית), ואם
+// לא - הדף השמור מוצג מיד והרשת ממשיכה ברקע ומעדכנת את המטמון לפעם הבאה.
+// גרסה חדשה שפוספסה כך מתגלה תוך שניות (רצועת "עדכן", appVersion.js)
+const NAV_WAIT_MS = 700;
+
+// הדף השמור שימושי רק אם גם הקבצים שהוא טוען שמורים: אחרי דיפלוי הקבצים
+// הישנים נמחקים מהשרת, ודף ישן בלי הקבצים שלו היה נפתח ריק
+const usableShell = async (cache) => {
+  const hit = await cache.match('/');
+  if (!hit) return null;
+  try {
+    const html = await hit.clone().text();
+    const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)].map((m) => m[1]);
+    if (!assets.length) return null;
+    const found = await Promise.all(assets.map((a) => cache.match(a)));
+    return found.every(Boolean) ? hit : null;
+  } catch (e) { return null; }
+};
+const navigate = async (event) => {
+  const cache = await caches.open(SHELL_CACHE);
+  const network = fetch(event.request).then((res) => {
+    if (res && res.ok) cache.put('/', res.clone()).catch(() => {});
+    return res;
+  });
+  event.waitUntil(network.catch(() => {}));
+  const cached = await usableShell(cache);
+  if (!cached) return network;
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAV_WAIT_MS));
+  try {
+    const first = await Promise.race([network, timeout]);
+    if (first && first.ok) return first;
+  } catch (e) { /* אין רשת */ }
+  return cached;
 };
 
 const cacheFirst = async (request) => {
@@ -90,9 +138,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // פתיחת האפליקציה: הדף מהרשת, ומהקאש רק כשאין רשת
+  // פתיחת האפליקציה: הרשת אם היא מהירה, ואחרת מיד הדף השמור
   if (req.mode === 'navigate') {
-    event.respondWith(networkFirst(req, SHELL_CACHE, '/'));
+    event.respondWith(navigate(event));
     return;
   }
 

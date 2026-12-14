@@ -7,6 +7,7 @@ import { useFlip } from '../../services/motion';
 import { SkeletonRows } from '../Skeleton';
 import { placesFor, anyScored } from '../../services/ranking';
 import { API_URL as API_BASE } from '../../config';
+import { readResume, saveResume } from '../../services/resumeState';
 import { Medal } from '../Motifs';
 
 // השורה שלי: צבע ערכת הנושא, עם הדגשה עדינה מעליו
@@ -24,7 +25,11 @@ function Leaderboard({ leaderboard, user, active = true }) {
   const [initializedFromData, setInitializedFromData] = useState(false);
   const [selectedWeekId, setSelectedWeekId] = useState('');
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('monthly');
+  // תצוגת הטבלה (חודשית / עונתית / מחזור) חוזרת כמו שהייתה אחרי ש-iOS סגר
+  // את האפליקציה ברקע (services/resumeState.js)
+  const resumeUid = user?._id || user?.id;
+  const [activeTab, setActiveTab] = useState(() => { const t = readResume(resumeUid)?.lbTab; return ['monthly', 'weekly', 'seasonal', 'general'].includes(t) ? t : 'monthly'; });
+  useEffect(() => { saveResume(resumeUid, { lbTab: activeTab }); }, [activeTab, resumeUid]);
 
   const API_URL = API_BASE;
 

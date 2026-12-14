@@ -10,6 +10,7 @@
 import { getToken, setToken, signalExpired } from './authSession';
 import { reportOffline, reportOnline } from './connectivity';
 import { getRequestLeague } from './leagueStore';
+import { tryWarm } from './warmStart';
 
 const originalFetch = window.fetch.bind(window);
 
@@ -53,6 +54,17 @@ window.fetch = async (input, init = {}) => {
     input = input + (input.includes('?') ? '&' : '?') + 'lg=' + encodeURIComponent(league);
   }
 
+  // פתיחה חמה: בשניות הראשונות אחרי פתיחה - הנתונים האחרונים מיד, והבקשה
+  // האמיתית ברקע (services/warmStart.js)
+  if (typeof input === 'string') {
+    const warm = await tryWarm(input, { ...request, method }, () => send(input, request, url));
+    if (warm) return warm;
+  }
+
+  return send(input, request, url);
+};
+
+const send = async (input, request, url) => {
   let response;
   try {
     response = await originalFetch(input, request);
