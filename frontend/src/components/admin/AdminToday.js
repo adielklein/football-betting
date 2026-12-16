@@ -37,7 +37,9 @@ function AdminToday() {
   useEffect(() => {
     load();
     const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    // רובוגול ביצע פעולה (מחק / פתח שבוע) - "היום" מתעדכן מיד
+    window.addEventListener('goli-agent-done', load);
+    return () => { clearInterval(t); window.removeEventListener('goli-agent-done', load); };
   }, [load]);
 
   const run = async (key, fn, done) => {

@@ -69,12 +69,21 @@ function WeeksTab({ league }) {
   const [weeks, setWeeks] = useState(null);
   const [open, setOpen] = useState(null); // שבוע פתוח
   const [wizard, setWizard] = useState(false);
-  const load = useCallback(() => fetch(`${API_URL}/weeks`).then((r) => r.json()).then((w) => setWeeks(Array.isArray(w) ? w.slice().reverse() : [])).catch(() => setWeeks([])), []);
+  const load = useCallback(() => fetch(`${API_URL}/weeks`).then((r) => r.json()).then((w) => {
+    const list = Array.isArray(w) ? w.slice().reverse() : [];
+    setWeeks(list);
+    return list;
+  }).catch(() => { setWeeks([]); return null; }), []);
   useEffect(() => { load(); }, [load]);
   // גולי-בוט ביצע פעולה - הרשימה מתעדכנת
+  // שבוע פתוח שנמחק - חוזרים לרשימה
   useEffect(() => {
-    window.addEventListener('goli-agent-done', load);
-    return () => window.removeEventListener('goli-agent-done', load);
+    const onAgent = async () => {
+      const list = await load();
+      if (Array.isArray(list)) setOpen((cur) => (cur && !list.some((w) => w._id === cur) ? null : cur));
+    };
+    window.addEventListener('goli-agent-done', onAgent);
+    return () => window.removeEventListener('goli-agent-done', onAgent);
   }, [load]);
 
   if (wizard) return <WeekWizard onDone={(w) => { setWizard(false); load(); if (w) setOpen(w._id); }} />;
@@ -278,6 +287,11 @@ function WeekPanel({ weekId, onBack }) {
     if (r) { setWeek(r.week); setMatches(r.matches || []); }
   }, [weekId]);
   useEffect(() => { load(); }, [load]);
+  // רובוגול ייבא משחקים / שינה את השבוע הפתוח
+  useEffect(() => {
+    window.addEventListener('goli-agent-done', load);
+    return () => window.removeEventListener('goli-agent-done', load);
+  }, [load]);
 
   const act = async (key, fn, ok) => {
     setBusy(key);

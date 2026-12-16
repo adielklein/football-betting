@@ -92,12 +92,23 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   useEffect(() => {
     loadData();
     // גולי-בוט פתח שבוע / ייבא משחקים / הזין תוצאה
-    const onAgent = () => { loadWeeks(); if (selectedWeekRef.current) loadWeekData(selectedWeekRef.current); };
+    // אחרי מחיקה: השבוע שנבחר כבר לא קיים - עוברים לחדש ביותר שנשאר
+    const onAgent = async () => {
+      const { loadWeeks: lw, handleSelectWeek: pick, loadWeekData: lwd } = latest.current;
+      const list = await lw({ keep: true });
+      if (!Array.isArray(list)) return;
+      const cur = selectedWeekRef.current && list.find((w) => w._id === selectedWeekRef.current);
+      if (cur) { setSelectedWeek(cur); lwd(cur._id); }
+      else if (list.length) pick(list[0]);
+      else { setSelectedWeek(null); setMatches([]); }
+    };
     window.addEventListener('goli-agent-done', onAgent);
     return () => window.removeEventListener('goli-agent-done', onAgent);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const selectedWeekRef = useRef(null);
   selectedWeekRef.current = selectedWeek?._id || null;
+  // הפונקציות העדכניות, לאירוע של רובוגול (המאזין נרשם פעם אחת)
+  const latest = useRef({});
 
   // סנכרון עם השבוע הנבחר מהאב
   useEffect(() => {
@@ -112,7 +123,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
     await loadLeagues();
   };
 
-  const loadWeeks = async () => {
+  const loadWeeks = async ({ keep = false } = {}) => {
     try {
       const response = await fetch(`${API_URL}/weeks`);
       if (!response.ok) throw new Error('Failed to fetch weeks');
@@ -120,6 +131,8 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
       const data = await response.json();
       const reversedWeeks = data.reverse();
       setWeeks(reversedWeeks);
+      // keep: מי שקרא יבחר בעצמו (רובוגול)
+      if (keep) return reversedWeeks;
       
       // הגענו מקישור לשבוע מסוים - הוא נבחר, ולא ברירת המחדל
       const wanted = focusRef.current.weekId && reversedWeeks.find((w) => w._id === focusRef.current.weekId);
@@ -203,6 +216,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
       setMatches([]);
     }
   };
+  latest.current = { loadWeeks, handleSelectWeek, loadWeekData };
 
   const scrollToId = (elementId) => {
     setTimeout(() => {
