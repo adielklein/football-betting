@@ -15,7 +15,8 @@ export const AVATAR_CATEGORIES = [
   { key: 'germany', label: '🇩🇪 גרמניה' },
   { key: 'italy', label: '🇮🇹 איטליה' },
   { key: 'europe', label: '🌍 עוד קבוצות' },
-  { key: 'national', label: '🏳️ נבחרות' }
+  { key: 'national', label: '🏳️ נבחרות' },
+  { key: 'custom', label: '⭐ מותאם אישית' }
 ];
 
 export const AVATARS = [
@@ -209,7 +210,9 @@ export const AVATARS = [
   { id: 't-boca', name: 'בוקה ג׳וניורס', cat: 'europe', c: 866 },
   { id: 't-river', name: 'ריבר פלייט', cat: 'europe', c: 868 },
   { id: 't-alnassr', name: 'אל-נאסר', cat: 'europe', c: 7549 },
-  { id: 'n-netherlands', name: 'הולנד', cat: 'national', c: 2377 }
+  { id: 'n-netherlands', name: 'הולנד', cat: 'national', c: 2377 },
+  // מותאם אישית - דמויות שהוכנו לשחקן מסוים (frontend/scripts/cut_avatar.py)
+  { id: 'ravid', name: 'רביד', cat: 'custom' }
 ];
 
 const BY_ID = new Map(AVATARS.map((a) => [a.id, a]));
