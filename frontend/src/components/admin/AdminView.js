@@ -18,6 +18,7 @@ import ServerLogs from './ServerLogs';
 import AdminToday from './AdminToday';
 import SubTabs from './SubTabs';
 import ErrorBoundary from '../ErrorBoundary';
+import GoliAgent, { AGENT_DONE } from '../GoliAgent';
 import LoadingSpinner from './LoadingSpinner';
 import Walkthrough from '../Walkthrough';
 import { SheetSelect } from './adminUi';
@@ -97,7 +98,10 @@ function AdminView({ user, onLogout }) {
   useEffect(() => {
     const onChange = () => { setLeaguesManager(false); setLeagueKey((k) => k + 1); loadData(); };
     window.addEventListener(ADMIN_LEAGUE_EVENT, onChange);
-    return () => window.removeEventListener(ADMIN_LEAGUE_EVENT, onChange);
+    // גולי-בוט ביצע פעולה (פתח שבוע, ייבא משחקים...) - טוענים מחדש
+    const onAgent = () => loadData({ silent: true });
+    window.addEventListener(AGENT_DONE, onAgent);
+    return () => { window.removeEventListener(ADMIN_LEAGUE_EVENT, onChange); window.removeEventListener(AGENT_DONE, onAgent); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "כל הליגות יחד": שבוע ושחקנים (הימורים, משתמשים) שונים מליגה לליגה, ולכן
@@ -154,9 +158,10 @@ function AdminView({ user, onLogout }) {
     return () => clearInterval(interval);
   }, [isPrimaryAdmin, API_URL]);
 
-  const loadData = async () => {
+  // silent: רענון ברקע (אחרי פעולה של גולי-בוט) - בלי מסך טעינה שמחליף הכל
+  const loadData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       // רשימת הליגות (לבורר שבמסכי שבוע/שחקנים), וב"כל הליגות" - ליגת התצוגה
       // היא הראשית עד שבוחרים אחרת
       if (isPrimaryAdmin) {
@@ -408,6 +413,8 @@ function AdminView({ user, onLogout }) {
           </div>
         )}
       </div>
+      {/* 🤖 הסוכן - שיחה חדשה בכל החלפת ליגה (הכינויים בתמונת המצב משתנים) */}
+      <GoliAgent key={leagueKey} scope={`admin:${leagueKey}`} />
     </div>
   );
 }

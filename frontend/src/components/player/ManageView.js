@@ -71,6 +71,11 @@ function WeeksTab({ league }) {
   const [wizard, setWizard] = useState(false);
   const load = useCallback(() => fetch(`${API_URL}/weeks`).then((r) => r.json()).then((w) => setWeeks(Array.isArray(w) ? w.slice().reverse() : [])).catch(() => setWeeks([])), []);
   useEffect(() => { load(); }, [load]);
+  // גולי-בוט ביצע פעולה - הרשימה מתעדכנת
+  useEffect(() => {
+    window.addEventListener('goli-agent-done', load);
+    return () => window.removeEventListener('goli-agent-done', load);
+  }, [load]);
 
   if (wizard) return <WeekWizard onDone={(w) => { setWizard(false); load(); if (w) setOpen(w._id); }} />;
   if (open) return <WeekPanel weekId={open} onBack={() => { setOpen(null); load(); }} />;

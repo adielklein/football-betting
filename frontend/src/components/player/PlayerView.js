@@ -26,6 +26,7 @@ import HolidayGreeting from './HolidayGreeting';
 import { reportActivity } from '../../services/activity';
 import { LeagueSwitcherSheet, JoinLeagueSheet, CreateLeagueSheet } from './LeagueSheets';
 import ManageView from './ManageView';
+import GoliAgent from '../GoliAgent';
 import { PayStrip } from './Payments';
 import { SwitchAccountButton } from '../LinkedAccounts';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
@@ -514,6 +515,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       <BottomNav tabs={tabs} activeTab={activeTab} onSelect={goTab} />
 
       <GoliPop />
+      {/* 🤖 גולי-בוט - רק למנהל של הליגה הנוכחית, על הליגה הזו בלבד */}
+      {currentLeague?.role === 'manager' && <GoliAgent key={String(currentLeague._id)} scope={`manager:${currentLeague._id}`} />}
       <GoliWeeklySummary
         weeks={weeks}
         user={user}

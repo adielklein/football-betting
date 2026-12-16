@@ -69,7 +69,10 @@ const SCHEMA = {
 };
 
 // "סופ"ש 1 (דצמבר)" -> "סופ"ש 1": החודש נשמר בשדה משלו
-const cleanName = (v) => String(v || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+const cleanName = (v) => String(v || '').replace(/\s*\([^)]*\)\s*/g, ' ')
+  .replace(/([\u05D0-\u05EA])[^\u0590-\u05FF\sA-Za-z0-9"'״׳\-\/.:,!?&+]([\u05D0-\u05EA])/g, '$1"$2')
+  .replace(/[\u0E00-\u0E7F\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF]/g, '')
+  .replace(/\s+/g, ' ').trim().slice(0, 40);
 
 // userId 'cron' = ההכנה הלילית: יש לה תקרה משלה (MAX_LEAGUES), לא של מנהל
 const aiSuggestions = async ({ facts, history, rules, corrections = [], userId }) => {

@@ -1,0 +1,276 @@
+// גולי-בוט: סוכן AI קטן למנהל הראשי ולמנהל זוטר (routes/agent.js).
+//
+// איך זה בנוי (כמו "גמדון הבית" בניהול הבית):
+// - המודל מקבל תמונת מצב של ליגה אחת בלבד - הליגה של הבקשה - עם כינויים
+//   קצרים (W1, M3, C2) במקום מזהים. אין בה שמות שחקנים, הימורים או מידע אישי.
+// - המודל לא משנה כלום בעצמו. הוא קורא לכלים, וכל קריאה הופכת כאן להצעה
+//   בדוקה: כרטיס עם תיאור בעברית ובקשה מוכנה לנתיב הרגיל של השרת.
+// - האפליקציה מבצעת הצעה רק אחרי שהמנהל אישר אותה, דרך אותם נתיבים של
+//   הכפתורים הרגילים - עם ההרשאות שלו, הבדיקות והיומן שלהם.
+//
+// בלי זליגה בין תפקידים, בשלוש שכבות:
+//   1. מנהל זוטר מקבל רק את הכלים שלו (MANAGER_TOOLS) - הכלים של המנהל
+//      הראשי לא נשלחים למודל בכלל.
+//   2. הצעה לכלי שלא מותר לתפקיד, או לכינוי שלא קיים בתמונת המצב (שבוע
+//      או משחק מליגה אחרת), נפסלת כאן.
+//   3. הביצוע עובר בנתיבים הרגילים, שבודקים שוב (requireLeagueManager,
+//      requireAdmin) - גם הצעה מזויפת לא תעבור שם.
+
+const naming = require('./weekNaming');
+
+const TZ = 'Asia/Jerusalem';
+const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+const fmtWhen = (d) => (d ? new Intl.DateTimeFormat('he-IL', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(d)) : '');
+const fmtToday = (d) => new Intl.DateTimeFormat('he-IL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+
+// ── תמונת מצב ────────────────────────────────────────────────────
+const WEEKS = 6;          // שבועות אחרונים בתמונה
+const WEEKS_WITH_MATCHES = 3;
+
+async function buildSnapshot({ leagueId, role }) {
+  const Week = require('../models/Week');
+  const Match = require('../models/Match');
+  const Bet = require('../models/Bet');
+  const League = require('../models/League');
+  const PrivateLeague = require('../models/PrivateLeague');
+  const { memberIds } = require('./leagueScope');
+
+  const [league, weeks, competitions, members] = await Promise.all([
+    PrivateLeague.findById(leagueId, 'name').lean(),
+    Week.find({ privateLeagueId: leagueId }, 'name month season active locked lockTime firstLockAt scoresCalculatedAt createdAt').sort({ createdAt: -1 }).limit(WEEKS).lean(),
+    League.find({ active: true }, 'name scores365CompetitionId').sort({ name: 1 }).lean(),
+    memberIds(leagueId)
+  ]);
+  const shown = weeks.slice(0, WEEKS_WITH_MATCHES).map((w) => w._id);
+  const [matches, betters] = await Promise.all([
+    Match.find({ weekId: { $in: shown } }, 'weekId leagueId team1 team2 date time fullDate result postponed').populate('leagueId', 'name').sort({ fullDate: 1 }).lean(),
+    Bet.aggregate([{ $match: { weekId: { $in: shown } } }, { $group: { _id: '$weekId', users: { $addToSet: '$userId' } } }])
+  ]);
+
+  const refs = { W: {}, M: {}, C: {} };
+  const weekRef = new Map();
+  weeks.forEach((w, i) => { refs.W['W' + (i + 1)] = w; weekRef.set(String(w._id), 'W' + (i + 1)); });
+  competitions.forEach((c, i) => { refs.C['C' + (i + 1)] = c; });
+  const betCount = new Map(betters.map((b) => [String(b._id), b.users.length]));
+
+  const status = (w) => {
+    if (w.scoresCalculatedAt) return 'ניקוד חושב';
+    if (w.active && w.locked) return 'פעיל, נעול להימורים';
+    if (w.active) return 'פעיל - פתוח להימורים' + (w.lockTime ? ` (נעילה ${fmtWhen(w.lockTime)})` : '');
+    return 'טיוטה - עוד לא נפתח להימורים';
+  };
+
+  const lines = [];
+  lines.push(`היום: ${fmtToday(new Date())}`);
+  lines.push(`הליגה: ${league?.name || 'הליגה'} (${members.length} שחקנים)`);
+  const wins = await require('./weekNameService').quickNames(leagueId).catch(() => naming.windows(naming.israelToday()));
+  lines.push('חלונות לשבוע הבא (הראשון הוא ברירת המחדל):');
+  for (const w of wins) {
+    lines.push(`- ${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to}` +
+      (w.name ? ` · שם מומלץ (לפי הסגנון והמספור של הליגה): "${w.name}"` : '') +
+      (w.comps?.length ? ` · משוחקות: ${w.comps.join(', ')}` : ''));
+  }
+  lines.push('');
+  lines.push('שבועות (מהחדש לישן):');
+  if (!weeks.length) lines.push('- אין עדיין שבועות');
+  for (const w of weeks) {
+    const r = weekRef.get(String(w._id));
+    const ms = matches.filter((m) => String(m.weekId) === String(w._id));
+    const bets = betCount.get(String(w._id));
+    lines.push(`- ${r}: "${w.name}" (${MONTHS[w.month] || ''} ${w.season || ''}) - ${status(w)}` +
+      (shown.some((id) => String(id) === String(w._id)) ? ` · ${ms.length} משחקים${bets != null ? ` · ${bets} שחקנים הימרו` : ''}` : ''));
+    for (const m of ms) {
+      // הכינויים לפי סדר ההופעה בתמונה (M1, M2... מהשבוע החדש)
+      const mr = 'M' + (Object.keys(refs.M).length + 1);
+      refs.M[mr] = m;
+      const res = m.result && m.result.team1Goals != null ? ` תוצאה ${m.result.team1Goals}-${m.result.team2Goals}` : '';
+      lines.push(`    - ${mr}: ${m.team1} נגד ${m.team2} · ${m.leagueId?.name || ''} · ${m.fullDate ? fmtWhen(m.fullDate) : `${m.date} ${m.time}`}${m.postponed ? ' · נדחה' : ''}${res}`);
+    }
+  }
+  lines.push('');
+  lines.push('תחרויות שאפשר לייבא מהן משחקים (מ-365):');
+  lines.push(competitions.filter((c) => c.scores365CompetitionId).map((c) => `${Object.keys(refs.C).find((k) => refs.C[k] === c)}: ${c.name}`).join(' · ') || '- אין');
+
+  return { text: lines.join('\n'), refs, leagueName: league?.name || '', role };
+}
+
+// ── כלים ─────────────────────────────────────────────────────────
+const S = (description) => ({ type: 'STRING', description });
+const N = (description) => ({ type: 'INTEGER', description });
+const fn = (name, description, properties, required = []) => ({ name, description, parameters: { type: 'OBJECT', properties, required } });
+const WEEK = S('כינוי השבוע מתמונת המצב (W1...), או "new" לשבוע שמוצע לפתוח באותה תשובה');
+
+const MANAGER_TOOLS = [
+  fn('create_week', 'פתיחת שבוע חדש (טיוטה, בלי משחקים). אחר כך אפשר לייבא אליו משחקים.', {
+    name: S('שם השבוע'), month: N('חודש 1-12 (ברירת מחדל: החודש של החלון)')
+  }, ['name']),
+  fn('rename_week', 'שינוי שם של שבוע', { week: WEEK, name: S('השם החדש') }, ['week', 'name']),
+  fn('import_matches', 'ייבוא משחקים מ-365 לשבוע: מתחרויות נבחרות בטווח תאריכים, ואפשר לסנן לפי קבוצות.', {
+    week: WEEK,
+    competitions: { type: 'ARRAY', items: S('כינוי תחרות C...'), description: 'התחרויות' },
+    from: S('מתאריך YYYY-MM-DD'), to: S('עד תאריך YYYY-MM-DD'),
+    teams: { type: 'ARRAY', items: S('שם קבוצה'), description: 'רק משחקים של הקבוצות האלה (לא חובה)' },
+    max: N('לכל היותר כמה משחקים (לא חובה)')
+  }, ['week', 'competitions', 'from', 'to']),
+  fn('activate_week', 'פתיחת שבוע להימורים (כל משחק ננעל בשעת הפתיחה שלו) ושליחת הודעת פתיחה לשחקנים.', {
+    week: WEEK, notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' }
+  }, ['week']),
+  fn('deactivate_week', 'סגירת שבוע פעיל (מחזיר לטיוטה)', { week: WEEK }, ['week']),
+  fn('set_result', 'הזנת תוצאה למשחק (90 דקות)', { match: S('כינוי המשחק M...'), home: N('שערי הקבוצה הראשונה'), away: N('שערי הקבוצה השנייה') }, ['match', 'home', 'away']),
+  fn('calculate_scores', 'חישוב ניקוד לשבוע (אחרי שהוזנו תוצאות)', { week: WEEK }, ['week']),
+  fn('nudge_players', 'תזכורת בהתראה לשחקנים שעוד לא הימרו בשבוע', { week: WEEK }, ['week']),
+  fn('delete_match', 'מחיקת משחק מהשבוע (גם ההימורים עליו נמחקים)', { match: S('כינוי המשחק M...') }, ['match']),
+  fn('delete_week', 'מחיקת שבוע עם כל המשחקים וההימורים שלו', { week: WEEK }, ['week'])
+];
+const ADMIN_ONLY_TOOLS = [
+  fn('push_all', 'הודעת פוש לכל המשתמשים באפליקציה (רק למנהל הראשי)', { title: S('כותרת קצרה'), body: S('תוכן ההודעה') }, ['title', 'body'])
+];
+const toolsFor = (role) => (role === 'admin' ? [...MANAGER_TOOLS, ...ADMIN_ONLY_TOOLS] : MANAGER_TOOLS);
+
+const SYSTEM = (snap) => `אתה "גולי-בוט", הסוכן החכם של גמבול (משחק ניחושי כדורגל בין חברים) - גולי, הכדור של האפליקציה, בגרסת רובוט AI. אתה מדבר על עצמך בלשון זכר, בעברית, קצר ולעניין, עם קורטוב הומור.
+אתה עוזר ל${snap.role === 'admin' ? 'מנהל הראשי של האפליקציה' : 'מנהל הליגה הפרטית'} "${snap.leagueName}" לנהל אותה: לענות על שאלות לפי תמונת המצב, ולהציע פעולות.
+
+כללים:
+- אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
+- השתמש רק בכינויים מתמונת המצב (W1, M3, C2). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
+- אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.
+- "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז import_matches עם week "new" לחלון המתאים מהרשימה. אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
+- ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
+- תוצאות: הקבוצה הראשונה היא זו שמופיעה ראשונה בשורת המשחק.
+- אחרי הזנת כל התוצאות של שבוע, הצע גם calculate_scores.
+- מחיקות: רק כשביקשו במפורש.
+- אם המנהל מתקן הצעה שעוד לא אושרה - הצע אותה שוב במלואה עם התיקון.
+
+תמונת המצב:
+${snap.text}`;
+
+// ── קריאות -> הצעות בדוקות ───────────────────────────────────────
+// כל הצעה: { type, title, detail?, danger?, steps: [{ method, path, body? }] }
+// "{{newWeek}}" בנתיב או בגוף = השבוע שנוצר בהצעה קודמת באותה תשובה
+const NEW_WEEK = '{{newWeek}}';
+const cleanText = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+// המודל מחליף לפעמים גרשיים בתו זר ("סופ้ש"): תו בודד לא-עברי בין אותיות
+// עבריות הופך לגרשיים, ותווים משפות אחרות נזרקים
+const cleanName = (v) => cleanText(v, 60)
+  .replace(/([\u05D0-\u05EA])[^\u0590-\u05FF\sA-Za-z0-9"'״׳\-\/.:,!?()&+]([\u05D0-\u05EA])/g, '$1"$2')
+  .replace(/[\u0E00-\u0E7F\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF]/g, '')
+  .trim();
+const isYmd = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {}) {
+  const allowed = new Set(toolsFor(role).map((t) => t.name));
+  const out = [];
+  const dropped = [];
+  let newWeekProposed = null;
+  const week = (ref) => {
+    if (ref === 'new') return newWeekProposed ? { id: NEW_WEEK, name: newWeekProposed, isNew: true } : null;
+    const w = snap.refs.W[ref];
+    return w ? { id: String(w._id), name: w.name, doc: w } : null;
+  };
+  const matchOf = (ref) => snap.refs.M[ref] || null;
+
+  for (const { name, args = {} } of calls) {
+    if (!allowed.has(name)) { dropped.push(name); continue; }
+    try {
+      if (name === 'create_week') {
+        const title = cleanName(args.name);
+        if (!title) throw new Error('no name');
+        const month = Number.isInteger(args.month) && args.month >= 1 && args.month <= 12 ? args.month : Number(naming.israelToday().slice(5, 7));
+        const season = naming.seasonOf(naming.israelToday());
+        newWeekProposed = title;
+        out.push({ type: name, title: `פתיחת שבוע "${title}"`, detail: `${MONTHS[month]} · עונת ${season}`, steps: [{ method: 'POST', path: '/weeks', body: { name: title, month, season }, saveAs: 'newWeek' }] });
+      } else if (name === 'rename_week') {
+        const w = week(args.week); const title = cleanName(args.name);
+        if (!w || w.isNew || !title) throw new Error('bad week');
+        out.push({ type: name, title: `שינוי שם: "${w.name}" ← "${title}"`, steps: [{ method: 'PATCH', path: `/weeks/${w.id}`, body: { name: title, month: w.doc.month, season: w.doc.season } }] });
+      } else if (name === 'import_matches') {
+        const w = week(args.week);
+        const comps = (Array.isArray(args.competitions) ? args.competitions : []).map((r) => snap.refs.C[r]).filter((c) => c && c.scores365CompetitionId);
+        if (!w || !comps.length || !isYmd(args.from) || !isYmd(args.to)) throw new Error('bad import');
+        const [from, to] = args.from <= args.to ? [args.from, args.to] : [args.to, args.from];
+        let list = await fixtures(comps, from, to);
+        const teams = (Array.isArray(args.teams) ? args.teams : []).map((t) => cleanText(t, 40)).filter(Boolean);
+        if (teams.length) list = list.filter((f) => teams.some((t) => [f.team1, f.team2, f.team1En, f.team2En].some((n) => n && String(n).includes(t))));
+        if (Number.isInteger(args.max) && args.max > 0) list = list.slice(0, args.max);
+        if (!list.length) {
+          out.push({ type: 'note', title: `לא נמצאו משחקים ב-${comps.map((c) => c.name).join(', ')} בין ${from} ל-${to}`, steps: [] });
+          continue;
+        }
+        out.push({
+          type: name,
+          title: `ייבוא ${list.length} משחקים ל"${w.name}"`,
+          detail: list.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
+          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(({ team1En, team2En, ...m }) => m) } }]
+        });
+      } else if (name === 'activate_week') {
+        const w = week(args.week);
+        if (!w) throw new Error('bad week');
+        const notify = args.notify !== false;
+        out.push({ type: name, title: `פתיחת "${w.name}" להימורים`, detail: notify ? 'כולל הודעת פתיחה לשחקנים' : 'בלי הודעה', steps: [{ method: 'PATCH', path: `/weeks/${w.id}/activate`, body: { lockMode: 'match', sendNotifications: notify } }] });
+      } else if (name === 'deactivate_week') {
+        const w = week(args.week);
+        if (!w || w.isNew) throw new Error('bad week');
+        out.push({ type: name, title: `סגירת "${w.name}" (חזרה לטיוטה)`, steps: [{ method: 'PATCH', path: `/weeks/${w.id}/deactivate`, body: {} }] });
+      } else if (name === 'set_result') {
+        const m = matchOf(args.match);
+        const h = Number(args.home), a = Number(args.away);
+        if (!m || !Number.isInteger(h) || !Number.isInteger(a) || h < 0 || a < 0 || h > 30 || a > 30) throw new Error('bad result');
+        out.push({ type: name, title: `תוצאה: ${m.team1} ${h}-${a} ${m.team2}`, steps: [{ method: 'PATCH', path: `/matches/${m._id}/result`, body: { team1Goals: h, team2Goals: a } }] });
+      } else if (name === 'calculate_scores') {
+        const w = week(args.week);
+        if (!w || w.isNew) throw new Error('bad week');
+        out.push({ type: name, title: `חישוב ניקוד ל"${w.name}"`, steps: [{ method: 'POST', path: `/scores/calculate/${w.id}`, body: {} }] });
+      } else if (name === 'nudge_players') {
+        const w = week(args.week);
+        if (!w || w.isNew) throw new Error('bad week');
+        out.push({ type: name, title: `תזכורת למי שעוד לא הימר ב"${w.name}"`, steps: [{ method: 'POST', path: `/notifications/nudge/${w.id}`, body: {} }] });
+      } else if (name === 'delete_match') {
+        const m = matchOf(args.match);
+        if (!m) throw new Error('bad match');
+        out.push({ type: name, danger: true, title: `מחיקת המשחק ${m.team1} - ${m.team2}`, detail: 'גם ההימורים על המשחק יימחקו', steps: [{ method: 'DELETE', path: `/matches/${m._id}` }] });
+      } else if (name === 'delete_week') {
+        const w = week(args.week);
+        if (!w || w.isNew) throw new Error('bad week');
+        out.push({ type: name, danger: true, title: `מחיקת השבוע "${w.name}"`, detail: 'כולל כל המשחקים, ההימורים והניקוד שלו', steps: [{ method: 'DELETE', path: `/weeks/${w.id}` }] });
+      } else if (name === 'push_all') {
+        const title = cleanText(args.title, 60), body = cleanText(args.body, 200);
+        if (!title || !body) throw new Error('bad push');
+        out.push({ type: name, title: `פוש לכל המשתמשים: "${title}"`, detail: body, steps: [{ method: 'POST', path: '/notifications/send-to-all', body: { title, body } }] });
+      }
+    } catch (e) {
+      dropped.push(name);
+    }
+  }
+  return { actions: out, dropped };
+}
+
+// משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא)
+async function defaultFixtures(comps, from, to) {
+  const { fetchUpcomingFixtures } = require('./scores365Api');
+  const fmt = (iso) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+    return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}` };
+  };
+  const all = [];
+  for (const c of comps) {
+    let list = [];
+    try { list = await fetchUpcomingFixtures({ scores365CompetitionId: c.scores365CompetitionId, fromDate: from, toDate: to }); } catch (e) { list = []; }
+    for (const f of list) {
+      if (!f.kickoffIso || new Date(f.kickoffIso).getTime() <= Date.now()) continue;
+      all.push({
+        ...fmt(f.kickoffIso), kickoffIso: f.kickoffIso,
+        team1: f.team1He || f.team1En,
+        team2: f.team2He || f.team2En,
+        team1En: f.team1En, team2En: f.team2En,
+        externalId: f.apiId, externalProvider: '365scores', round: f.round || null, leagueId: String(c._id),
+        team1LogoUrl: f.team1LogoUrl || null, team2LogoUrl: f.team2LogoUrl || null,
+        team1ExternalId: f.team1ExternalId || null, team2ExternalId: f.team2ExternalId || null,
+        team1Color: f.team1Color || null, team2Color: f.team2Color || null
+      });
+    }
+  }
+  all.sort((a, b) => String(a.kickoffIso).localeCompare(String(b.kickoffIso)));
+  return all.map(({ kickoffIso, ...m }) => m);
+}
+
+module.exports = { cleanName, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, NEW_WEEK };

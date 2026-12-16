@@ -167,4 +167,18 @@ async function prepareAll() {
   return report;
 }
 
-module.exports = { suggest, recordChoice, refreshLeague, prepareAll, learned, norm };
+// שם מוצע לכל חלון לפי הכללים בלבד (בלי AI) - לסוכן (services/goliAgent.js)
+async function quickNames(leagueId) {
+  const history = await historyOf(leagueId);
+  const out = [];
+  for (const w of naming.windows(naming.israelToday())) {
+    try {
+      const facts = await factsFor(w.from, w.to);
+      const top = naming.ruleSuggestions(facts, history)[0];
+      out.push({ ...w, name: top?.name || null, comps: facts.competitions.map((c) => c.name) });
+    } catch (e) { out.push({ ...w, name: null, comps: [] }); }
+  }
+  return out;
+}
+
+module.exports = { suggest, quickNames, recordChoice, refreshLeague, prepareAll, learned, norm };

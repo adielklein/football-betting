@@ -91,7 +91,13 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
 
   useEffect(() => {
     loadData();
-  }, []);
+    // גולי-בוט פתח שבוע / ייבא משחקים / הזין תוצאה
+    const onAgent = () => { loadWeeks(); if (selectedWeekRef.current) loadWeekData(selectedWeekRef.current); };
+    window.addEventListener('goli-agent-done', onAgent);
+    return () => window.removeEventListener('goli-agent-done', onAgent);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectedWeekRef = useRef(null);
+  selectedWeekRef.current = selectedWeek?._id || null;
 
   // סנכרון עם השבוע הנבחר מהאב
   useEffect(() => {
