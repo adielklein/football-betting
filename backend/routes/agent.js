@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const gemini = require('../services/gemini');
 const agent = require('../services/goliAgent');
+const AgentChat = require('../models/AgentChat');
 
 // גולי-בוט: שיחה עם הסוכן (services/goliAgent.js). מחזיר תשובה בטקסט
 // והצעות פעולה; האפליקציה מבצעת הצעה רק אחרי אישור, בנתיבים הרגילים.
@@ -14,6 +15,11 @@ const MAX_TURNS = 12;
 // אותו לפני השליחה, כך שתמונה רגילה הרבה מתחת לתקרה
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_B64 = 4 * 1024 * 1024;
+// הודעה קולית (עד דקה): אנדרואיד מקליט webm/ogg, אייפון mp4/aac
+const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/mpeg', 'audio/wav', 'audio/x-m4a'];
+const MAX_AUDIO_B64 = 3 * 1024 * 1024;
+const b64ok = (d) => /^[A-Za-z0-9+/=]+$/.test(d.slice(0, 200));
+const HEARD = /^\s*שמעתי:\s*(.+?)\s*(?:\n|$)/;
 const PER_MINUTE = 6;
 const PER_DAY = 120;
 const usage = new Map();
@@ -39,6 +45,77 @@ const scopeOf = async (req) => {
   if (req.league?.role === 'manager' && req.league.id) return { role: 'manager', leagueId: req.league.id };
   return null;
 };
+
+// ── יומן שיחות ───────────────────────────────────────────────────
+// כל תור נשמר (AgentChat). chatId מהאפליקציה = המשך שיחה קיימת, רק אם היא
+// של אותו משתמש באותה ליגה; אחרת נפתחת שיחה חדשה.
+const MAX_SAVED = 300;
+const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
+const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
+const mine = (req, scope) => ({ userId: req.authUser._id, privateLeagueId: scope.leagueId });
+
+async function saveTurn(req, scope, snap, { user, model }) {
+  const id = req.body?.chatId;
+  const at = new Date();
+  user.at = at; model.at = at;
+  if (isId(id)) {
+    const done = await AgentChat.findOneAndUpdate(
+      { _id: id, ...mine(req, scope) },
+      { $push: { messages: { $each: [user, model], $slice: -MAX_SAVED } }, $set: { updatedAt: at } },
+      { new: true, projection: { _id: 1 } }
+    );
+    if (done) return String(done._id);
+  }
+  const chat = await AgentChat.create({
+    ...mine(req, scope), userName: req.authUser.name, role: scope.role, leagueName: snap.leagueName,
+    title: (user.voice ? '🎤 ' : '') + String(user.text).replace(/\s+/g, ' ').slice(0, 60), messages: [user, model], createdAt: at, updatedAt: at
+  });
+  return String(chat._id);
+}
+
+// מה קרה להצעה (אושרה, נדחתה, נכשלה) - ליומן ולהמשך השיחה
+router.post('/chats/:id/action', async (req, res) => {
+  const scope = await scopeOf(req);
+  if (!scope || !isId(req.params.id)) return res.status(404).json({ message: 'לא נמצא' });
+  const { key, state, error } = req.body || {};
+  if (typeof key !== 'string' || !['done', 'error', 'rejected'].includes(state)) return res.status(400).json({ message: 'בקשה לא תקינה' });
+  await AgentChat.updateOne(
+    { _id: req.params.id, ...mine(req, scope) },
+    { $set: { 'messages.$[].actions.$[a].state': state, 'messages.$[].actions.$[a].error': String(error || '').slice(0, 200) } },
+    { arrayFilters: [{ 'a.key': key }] }
+  );
+  res.json({ ok: true });
+});
+
+// השיחות האחרונות שלי בליגה הזו
+router.get('/chats', async (req, res) => {
+  const scope = await scopeOf(req);
+  if (!scope) return res.status(403).json({ message: 'אין גישה' });
+  const rows = await AgentChat.find(mine(req, scope), { title: 1, updatedAt: 1, n: { $size: '$messages' } }).sort({ updatedAt: -1 }).limit(8).lean();
+  res.json(rows.map((r) => ({ id: r._id, title: r.title, updatedAt: r.updatedAt, count: r.n })));
+});
+
+router.get('/chats/:id', async (req, res) => {
+  const scope = await scopeOf(req);
+  if (!scope || !isId(req.params.id)) return res.status(404).json({ message: 'לא נמצא' });
+  const chat = await AgentChat.findOne({ _id: req.params.id, ...mine(req, scope) }, { messages: { $slice: -60 }, title: 1 }).lean();
+  if (!chat) return res.status(404).json({ message: 'לא נמצא' });
+  res.json({ id: chat._id, title: chat.title, messages: chat.messages });
+});
+
+// יומן כל השיחות - למנהל הראשי בלבד
+router.get('/log', async (req, res) => {
+  if (req.authUser?.role !== 'admin' || req.authUser.username !== 'adielklein') return res.status(403).json({ message: 'אין גישה' });
+  const limit = Math.min(Number(req.query.limit) || 20, 50);
+  const skip = Math.max(Number(req.query.skip) || 0, 0);
+  const filter = {};
+  if (req.query.role === 'admin' || req.query.role === 'manager') filter.role = req.query.role;
+  const [rows, total] = await Promise.all([
+    AgentChat.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(),
+    AgentChat.countDocuments(filter)
+  ]);
+  res.json({ total, rows: rows.map((r) => ({ id: r._id, userName: r.userName, role: r.role, leagueName: r.leagueName, title: r.title, createdAt: r.createdAt, updatedAt: r.updatedAt, messages: r.messages })) });
+});
 
 router.get('/status', async (req, res) => {
   const scope = await scopeOf(req);
@@ -66,6 +143,16 @@ router.post('/chat', async (req, res) => {
       }
       turns[turns.length - 1].parts.push({ inlineData: { mimeType: image.mime, data } });
     }
+    const audio = req.body?.audio;
+    if (audio) {
+      const mime = typeof audio.mime === 'string' ? audio.mime.split(';')[0].trim().toLowerCase() : '';
+      const data = typeof audio.data === 'string' ? audio.data.replace(/^data:[^,]*,/, '') : '';
+      if (!AUDIO_TYPES.includes(mime) || !data || data.length > MAX_AUDIO_B64 || !b64ok(data)) {
+        return res.status(400).json({ message: 'ההקלטה לא נתמכת או ארוכה מדי (עד דקה)' });
+      }
+      const last = turns[turns.length - 1];
+      last.parts = [{ text: 'הודעה קולית מהמנהל:' }, { inlineData: { mimeType: mime, data } }];
+    }
 
     const snap = await agent.buildSnapshot(scope);
     const tools = agent.toolsFor(scope.role);
@@ -82,11 +169,24 @@ router.post('/chat', async (req, res) => {
       budgetMs: 40000
     });
 
-    const { actions, dropped } = await agent.toActions(result.calls || [], snap, { role: scope.role });
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role });
+    const { dropped } = made;
+    const stamp = Date.now().toString(36);
+    const actions = made.actions.map((a, i) => ({ ...a, key: `${stamp}_${i}` }));
     if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
     let reply = (result.text || '').trim();
+    // בהודעה קולית המודל פותח ב"שמעתי: ..." - זה עובר לבועה של המנהל
+    let heard = null;
+    if (audio) {
+      const m = reply.match(HEARD);
+      if (m) { heard = m[1].replace(/^["«]|["»]$/g, '').slice(0, 500); reply = reply.slice(m[0].length).trim(); }
+    }
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
-    res.json({ reply, actions, model: result.model, role: scope.role, league: snap.leagueName });
+    const chatId = await saveTurn(req, scope, snap, {
+      user: { role: 'user', text: audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000), voice: !!audio, image: !!image },
+      model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction) }
+    }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
+    res.json({ reply, heard, actions, chatId, model: result.model, role: scope.role, league: snap.leagueName });
   } catch (error) {
     console.error('❌ [agent]', error.status || '', error.message);
     const busy = [429, 503].includes(error.status);

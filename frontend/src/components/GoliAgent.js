@@ -60,12 +60,19 @@ const shrinkImage = (file) => new Promise((resolve, reject) => {
   img.src = url;
 });
 
-const STATE_LABEL = { done: '✅ בוצע', error: '⚠️ נכשל', rejected: '✖ נדחה', running: '⏳ מבצע...' };
+const STATE_LABEL = { done: '✅ בוצע', error: '⚠️ נכשל', rejected: '✖ נדחה', running: '⏳ מבצע...', expired: '⌛ לא אושר בזמנו' };
+const fmtAgo = (d) => {
+  const min = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+  if (min < 1) return 'עכשיו';
+  if (min < 60) return `לפני ${min} דק'`;
+  if (min < 24 * 60) return `לפני ${Math.round(min / 60)} שע'`;
+  return new Date(d).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+};
 
 // סיכום מה קרה להצעות, כדי שבתור הבא הסוכן ידע מה אושר ומה לא
 const withOutcome = (m) => {
   if (!m.actions?.length) return m.text;
-  const lines = m.actions.filter((a) => a.steps?.length).map((a) => `${a.title} - ${a.state === 'done' ? 'אושר ובוצע' : a.state === 'rejected' ? 'נדחה' : a.state === 'error' ? `נכשל (${a.error || ''})` : 'ממתין לאישור'}`);
+  const lines = m.actions.filter((a) => a.steps?.length || a.hasSteps).map((a) => `${a.title} - ${a.state === 'done' ? 'אושר ובוצע' : a.state === 'rejected' ? 'נדחה' : a.state === 'error' ? `נכשל (${a.error || ''})` : a.state === 'expired' ? 'לא אושר' : 'ממתין לאישור'}`);
   return lines.length ? `${m.text}\n[הצעות: ${lines.join('; ')}]` : m.text;
 };
 
@@ -89,6 +96,16 @@ export default function GoliAgent({ scope = 'default' }) {
   const [look, setLook] = useState(0);    // לאן העיניים מסתכלות (-1..1)
   const [mood, setMood] = useState('idle');
   const kb = useKeyboardOffset(open);
+  const chatId = useRef(mem.chatId || null); // השיחה בשרת (יומן, המשך שיחה)
+  const setChatId = (id) => { chatId.current = id || null; mem.chatId = chatId.current; };
+  const [hist, setHist] = useState(null); // null = סגור, [] = רשימת שיחות אחרונות
+  const [rec, setRec] = useState(null);   // הקלטה: { secs }
+  const recRef = useRef(null);
+  // יציאה מהמסך באמצע הקלטה: לעצור ולשחרר את המיקרופון בלי לשלוח
+  useEffect(() => () => {
+    const st = recRef.current;
+    if (st) { st.send = false; if (st.mr.state !== 'inactive') st.mr.stop(); }
+  }, []);
 
   // העתקת תשובה של רובוגול (עם גיבוי לדפדפנים בלי clipboard API)
   const [copied, setCopied] = useState(-1);
@@ -114,6 +131,8 @@ export default function GoliAgent({ scope = 'default' }) {
     if (pending && !window.confirm('יש הצעות שעוד לא אושרו. להתחיל שיחה חדשה בכל זאת?')) return;
     saved.current = {};
     mem.saved = saved.current;
+    setChatId(null);
+    setHist(null);
     setMsgs([WELCOME]);
     setInput('');
     setImage(null);
@@ -179,12 +198,12 @@ export default function GoliAgent({ scope = 'default' }) {
     try { setImage(await shrinkImage(file)); } catch (e) { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
   };
 
-  const send = async (text) => {
-    const pic = image;
-    const t = String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : '');
+  const send = async (text, voice) => {
+    const pic = voice ? null : image;
+    const t = voice ? '🎤 הודעה קולית' : (String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : ''));
     if (!t || busy) return;
-    // התמונה נשלחת רק עם ההודעה הזו (בהיסטוריה נשאר רק הטקסט)
-    const next = [...msgs, { role: 'user', text: t, ...(pic ? { thumb: pic.url } : {}) }];
+    // התמונה / ההקלטה נשלחות רק עם ההודעה הזו (בהיסטוריה נשאר רק הטקסט)
+    const next = [...msgs, { role: 'user', text: t, ...(pic ? { thumb: pic.url } : {}), ...(voice ? { voice: true } : {}) }];
     setMsgs(next);
     setInput('');
     setImage(null);
@@ -195,12 +214,18 @@ export default function GoliAgent({ scope = 'default' }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: next.filter((m) => !m.local).map((m) => ({ role: m.role, text: withOutcome(m) })),
-          ...(pic ? { image: { mime: pic.mime, data: pic.data } } : {})
+          ...(pic ? { image: { mime: pic.mime, data: pic.data } } : {}),
+          ...(voice ? { audio: voice } : {}),
+          ...(chatId.current ? { chatId: chatId.current } : {})
         })
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message || 'משהו השתבש');
-      setMsgs((cur) => [...cur, { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })) }]);
+      if (j.chatId) setChatId(j.chatId);
+      setMsgs((cur) => [
+        ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
+        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })) }
+      ]);
     } catch (e) {
       setMsgs((cur) => [...cur, { role: 'model', text: `🔌 ${e.message}`, local: true }]);
     } finally {
@@ -208,9 +233,83 @@ export default function GoliAgent({ scope = 'default' }) {
     }
   };
 
-  const setAction = (key, patch) => setMsgs((cur) => cur.map((m) => (m.actions ? { ...m, actions: m.actions.map((a) => (a.key === key ? { ...a, ...patch } : a)) } : m)));
+  const setAction = (key, patch) => {
+    setMsgs((cur) => cur.map((m) => (m.actions ? { ...m, actions: m.actions.map((a) => (a.key === key ? { ...a, ...patch } : a)) } : m)));
+    // ליומן: מה קרה להצעה
+    if (chatId.current && ['done', 'error', 'rejected'].includes(patch.state)) {
+      fetch(`${API_URL}/agent/chats/${chatId.current}/action`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, state: patch.state, error: patch.error })
+      }).catch(() => {});
+    }
+  };
 
-  const needsNewWeek = (a) => JSON.stringify(a.steps).includes(NEW_WEEK);
+  // ── שיחות אחרונות ──
+  const openHistory = async () => {
+    if (hist) { setHist(null); return; }
+    setHist('loading');
+    try {
+      const r = await fetch(`${API_URL}/agent/chats`);
+      setHist(r.ok ? await r.json() : []);
+    } catch { setHist([]); }
+  };
+  const loadChat = async (id) => {
+    try {
+      const r = await fetch(`${API_URL}/agent/chats/${id}`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message || 'לא נמצא');
+      // הצעות שלא אושרו בשיחה ישנה לא מבצעים (אולי כבר לא רלוונטיות)
+      const loaded = (j.messages || []).map((m) => ({
+        role: m.role, text: m.text, ...(m.voice ? { voice: true } : {}),
+        ...(m.actions?.length ? { actions: m.actions.map((a) => ({ ...a, state: a.state === 'pending' ? 'expired' : a.state })) } : {})
+      }));
+      saved.current = {}; mem.saved = saved.current;
+      setChatId(String(j.id));
+      setMsgs([WELCOME, ...loaded]);
+      setHist(null);
+    } catch (e) { toast.error?.(e.message); }
+  };
+
+  // ── הודעה קולית ──
+  const startRec = async () => {
+    if (busy || rec) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === 'undefined') { toast.error?.('הדפדפן לא תומך בהקלטה'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast.error?.('אין גישה למיקרופון - צריך לאשר בהגדרות'); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find((t) => window.MediaRecorder.isTypeSupported?.(t));
+    const mr = new window.MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+    const chunks = [];
+    const started = Date.now();
+    const state = { mr, stream, chunks, send: false, timer: null };
+    recRef.current = state;
+    mr.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+    mr.onstop = async () => {
+      clearInterval(state.timer);
+      stream.getTracks().forEach((t) => t.stop());
+      recRef.current = null;
+      setRec(null);
+      if (!state.send) return;
+      const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' });
+      if (blob.size < 1500 || Date.now() - started < 700) { toast.error?.('ההקלטה קצרה מדי'); return; }
+      const data = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(blob); });
+      send('', { mime: blob.type, data });
+    };
+    mr.start();
+    setRec({ secs: 0 });
+    state.timer = setInterval(() => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      setRec({ secs });
+      if (secs >= 60) stopRec(true); // עד דקה
+    }, 250);
+  };
+  const stopRec = (andSend) => {
+    const st = recRef.current;
+    if (!st) return;
+    st.send = andSend;
+    if (st.mr.state !== 'inactive') st.mr.stop();
+  };
+
+  const needsNewWeek = (a) => JSON.stringify(a.steps || []).includes(NEW_WEEK);
   const blocked = (a) => needsNewWeek(a) && !saved.current.newWeek;
 
   const run = async (a) => {
@@ -291,6 +390,10 @@ export default function GoliAgent({ scope = 'default' }) {
                     aria-label={big ? 'הקטנת החלון' : 'הגדלת החלון'} aria-pressed={big} title={big ? 'הקטנה' : 'הגדלה עד למעלה'}>
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={big ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} /></svg>
                   </button>
+                  <button type="button" className={`rg-x rg-new${hist ? ' on' : ''}`} onClick={openHistory} disabled={busy}
+                    aria-label="שיחות אחרונות" aria-pressed={!!hist} title="שיחות אחרונות - להמשיך מאיפה שעצרנו">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></g></svg>
+                  </button>
                   {msgs.length > 1 && (
                     <button type="button" className="rg-x rg-new" onClick={resetChat} disabled={busy}
                       aria-label="שיחה חדשה" title="שיחה חדשה - מתחילים מההתחלה">
@@ -300,7 +403,21 @@ export default function GoliAgent({ scope = 'default' }) {
                   <button type="button" className="rg-x" onClick={() => setOpen(false)} aria-label="סגירה">✕</button>
                 </div>
 
-                <div className="rg-list" ref={listRef}>
+                {hist && (
+                  <div className="rg-hist">
+                    <div className="rg-hist__title">שיחות אחרונות</div>
+                    {hist === 'loading' ? <div className="rg-hist__empty">טוען...</div>
+                      : !hist.length ? <div className="rg-hist__empty">עוד אין שיחות שמורות</div>
+                        : hist.map((h) => (
+                          <button key={h.id} type="button" className={`rg-hist__item${String(h.id) === chatId.current ? ' cur' : ''}`} onClick={() => loadChat(h.id)}>
+                            <span className="t">{h.title || 'שיחה'}</span>
+                            <span className="d">{fmtAgo(h.updatedAt)} · {Math.ceil((h.count || 0) / 2)} הודעות{String(h.id) === chatId.current ? ' · השיחה הנוכחית' : ''}</span>
+                          </button>
+                        ))}
+                  </div>
+                )}
+
+                <div className="rg-list" ref={listRef} style={hist ? { display: 'none' } : undefined}>
                   {msgs.map((m, i) => (
                     <div key={i} className={`rg-row ${m.role === 'user' ? 'me' : 'bot'}`}>
                       {m.thumb && <img className="rg-thumb" src={m.thumb} alt="צילום מסך שצורף" />}
@@ -337,15 +454,31 @@ export default function GoliAgent({ scope = 'default' }) {
                   </div>
                 )}
 
+                {rec ? (
+                  <div className="rg-input rg-rec" role="status">
+                    <button type="button" className="rg-round ghost" onClick={() => stopRec(false)} aria-label="ביטול ההקלטה">✕</button>
+                    <div className="rg-rec__bar"><i />מקליט... {Math.floor(rec.secs / 60)}:{String(rec.secs % 60).padStart(2, '0')}<span>עד דקה</span></div>
+                    <button type="button" className="rg-round send" onClick={() => stopRec(true)} aria-label="שליחת ההקלטה">
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
+                    </button>
+                  </div>
+                ) : (
                 <form className="rg-input" onSubmit={(e) => { e.preventDefault(); send(input); }}>
                   <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
                   <button type="button" className="rg-round ghost" onClick={() => fileRef.current?.click()} disabled={busy}
                     aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
                   <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="מה עושים?" maxLength={600} disabled={busy} />
-                  <button type="submit" className="rg-round send" disabled={!canSend} aria-label="שליחה">
-                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
-                  </button>
+                  {!input.trim() && !image ? (
+                    <button type="button" className="rg-round send mic" onClick={startRec} disabled={busy} aria-label="הודעה קולית" title="הודעה קולית">
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></g></svg>
+                    </button>
+                  ) : (
+                    <button type="submit" className="rg-round send" disabled={!canSend} aria-label="שליחה">
+                      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
+                    </button>
+                  )}
                 </form>
+                )}
               </div>
             </>
           )}
@@ -483,17 +616,28 @@ const CSS = `
 .rg-panel::before{content:'';position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(120% 60% at 100% 0%,rgba(34,211,238,.12),transparent 60%),radial-gradient(90% 50% at 0% 100%,rgba(167,139,250,.12),transparent 60%),
   repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
-.rg-head{position:relative;display:flex;align-items:center;gap:10px;padding:12px 14px 10px;border-bottom:1px solid rgba(34,211,238,.15)}
+.rg-head{position:relative;display:flex;align-items:center;gap:7px;padding:12px 14px 10px;border-bottom:1px solid rgba(34,211,238,.15)}
 .rg-head::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,#22d3ee,#a78bfa,transparent);
   background-size:200% 100%;animation:rgSweep 3s linear infinite}
 .rg-ava{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:radial-gradient(circle,rgba(34,211,238,.22),transparent 70%)}
 .rg-name{font-weight:900;font-size:17px;letter-spacing:.3px;background:linear-gradient(90deg,#67e8f9,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
-.rg-status{font-size:11.5px;color:#94b8cc;display:flex;align-items:center;gap:5px}
+.rg-status{font-size:11.5px;color:#94b8cc;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
 .rg-status i{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399}
 .rg-status i.busy{background:#a78bfa;box-shadow:0 0 6px #a78bfa;animation:rgBlink .6s infinite}
-.rg-new{display:grid;place-items:center;padding:0}.rg-new:disabled{opacity:.4}
-.rg-x{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#cbe7f5;font-size:14px;cursor:pointer}
+.rg-new{display:grid;place-items:center;padding:0}.rg-new:disabled{opacity:.4}.rg-new.on{background:rgba(34,211,238,.18);border-color:rgba(34,211,238,.5)}
+.rg-hist{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:7px;min-height:120px}
+.rg-hist__title{font-size:12px;color:#7fb4c8;font-weight:700;margin-bottom:2px}
+.rg-hist__empty{color:#9fbfd0;font-size:13px;padding:14px 2px}
+.rg-hist__item{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:right;padding:10px 12px;border-radius:14px;border:1px solid rgba(34,211,238,.18);background:rgba(255,255,255,.04);color:#e0f7ff;cursor:pointer}
+.rg-hist__item.cur{border-color:rgba(34,211,238,.55);background:rgba(34,211,238,.1)}
+.rg-hist__item .t{font-size:14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rg-hist__item .d{font-size:11.5px;color:#8fb3c4}
+.rg-rec__bar{flex:1;display:flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:999px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);color:#fecaca;font-size:14px;font-variant-numeric:tabular-nums}
+.rg-rec__bar i{width:10px;height:10px;border-radius:50%;background:#ef4444;box-shadow:0 0 10px #ef4444;animation:rgRec 1s ease-in-out infinite}
+.rg-rec__bar span{margin-inline-start:auto;font-size:11px;color:#fca5a5;opacity:.8}
+@keyframes rgRec{50%{opacity:.25}}
+.rg-x{flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#cbe7f5;font-size:14px;cursor:pointer}
 .rg-list{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 12px 6px;overscroll-behavior:contain}
 .rg-row{display:flex;flex-direction:column;margin-bottom:10px}
 .rg-row.me{align-items:flex-start}.rg-row.bot{align-items:flex-end}
