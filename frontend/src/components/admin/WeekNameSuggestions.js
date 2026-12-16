@@ -7,6 +7,7 @@ import { API_URL } from '../../config';
 // הפעילות) וממשיך את הסגנון והמספור של השמות הקודמים; כשיש מפתח AI, הוא גם
 // מנסח הצעות (routes/weeks.js -> name-suggestions). לחיצה על הצעה ממלאת את
 // השם, החודש והעונה. ההצעה הראשונה ממולאת לבד אם השדה עוד ריק.
+// אלה רק הצעות: השדה נשאר טקסט חופשי, ואף פעם לא דורסים שם שהמנהל כתב.
 
 const ddmm = (s) => (s ? `${Number(s.slice(8, 10))}.${Number(s.slice(5, 7))}` : '');
 const rangeLabel = (w) => `${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${ddmm(w.from)}–${ddmm(w.to)}`;
@@ -91,6 +92,9 @@ export default function WeekNameSuggestions({ currentName, onPick }) {
                 {s.source === 'ai' ? '✨ ' : ''}{s.name}
               </button>
             ))}
+          </div>
+          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #888)', marginTop: 6 }}>
+            💡 הצעות בלבד - אפשר לערוך את השם או לכתוב כל שם אחר
           </div>
         </>
       )}
