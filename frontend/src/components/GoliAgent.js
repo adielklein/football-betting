@@ -248,7 +248,7 @@ export default function GoliAgent({ scope = 'default' }) {
             <>
               <div className="rg-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
               <div className="rg-panel" role="dialog" aria-modal="true" aria-labelledby="rg-title" dir="rtl"
-                style={{ bottom: kb ? `${kb + 8}px` : 'calc(var(--bottom-nav-h, 0px) + 14px + env(safe-area-inset-bottom, 0px))', maxHeight: kb ? `calc(100dvh - ${kb + 24}px)` : undefined }}>
+                style={{ bottom: kb ? `${kb + 8}px` : 'calc(var(--bottom-nav-h, 0px) + 14px + env(safe-area-inset-bottom, 0px))', maxHeight: kb ? `min(50dvh, calc(100dvh - ${kb + 24}px))` : undefined }}>
                 <div className="rg-head">
                   <div className="rg-ava"><RoboFace size={44} mood={mood} look={busy ? 0 : look} still={still} /></div>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -426,7 +426,7 @@ const CSS = `
 
 /* ── חלון השיחה ── */
 .rg-scrim{position:fixed;inset:0;z-index:10440;background:rgba(2,6,15,.35);animation:rgFade .2s ease both}
-.rg-panel{position:fixed;left:10px;right:10px;z-index:10450;max-width:440px;max-height:min(74dvh,640px);display:flex;flex-direction:column;
+.rg-panel{position:fixed;left:10px;right:10px;z-index:10450;max-width:440px;max-height:min(50dvh,520px);min-height:min(260px,50dvh);display:flex;flex-direction:column;
   border-radius:26px;overflow:hidden;color:#e6f6ff;
   background:linear-gradient(160deg,rgba(14,25,48,.94),rgba(6,11,24,.96));-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
   border:1px solid rgba(34,211,238,.35);box-shadow:0 0 0 1px rgba(167,139,250,.15),0 0 30px rgba(34,211,238,.25),0 24px 60px rgba(0,0,0,.55);
