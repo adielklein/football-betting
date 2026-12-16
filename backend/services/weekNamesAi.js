@@ -46,6 +46,7 @@ const buildPrompt = (facts, history, rules) => {
     'הצעות שכבר חושבו לפי כללים (אפשר לאמץ, לשפר או להציע אחרות):',
     rules.map((r) => `- ${r.name}`).join('\n') || '- אין',
     '',
+    'השם עצמו בלבד: בלי שם החודש, בלי סוגריים ובלי תאריכים (החודש נשמר בשדה נפרד).',
     'החזר 3 הצעות שונות, הטובה ביותר ראשונה, וסיבה קצרה (עד 8 מילים) לכל אחת.'
   ].filter((l) => l !== '').join('\n');
 };
@@ -65,6 +66,9 @@ const SCHEMA = {
   required: ['suggestions']
 };
 
+// "סופ"ש 1 (דצמבר)" -> "סופ"ש 1": החודש נשמר בשדה משלו
+const cleanName = (v) => String(v || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+
 const aiSuggestions = async ({ facts, history, rules, userId }) => {
   if (!gemini.isEnabled()) return { suggestions: [], status: 'off' };
   if (overLimit(userId)) return { suggestions: [], status: 'limit' };
@@ -72,10 +76,15 @@ const aiSuggestions = async ({ facts, history, rules, userId }) => {
     const result = await gemini.generate({
       contents: [{ role: 'user', parts: [{ text: buildPrompt(facts, history, rules) }] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.7, maxOutputTokens: 400 }
+    }, {
+      // החלון מחכה לתשובה: המודל הקל עונה בשנייה-שתיים, והגדולים נתקעים
+      // לפעמים עשרות שניות. אחרי 9 שניות מוותרים, ונשארות הצעות הכללים
+      prefer: ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite'],
+      budgetMs: 9000
     });
     const parsed = JSON.parse(result.text || '{}');
     const suggestions = (parsed.suggestions || [])
-      .map((s) => ({ name: String(s.name || '').replace(/\s+/g, ' ').trim().slice(0, 40), why: String(s.why || '').trim().slice(0, 80), source: 'ai' }))
+      .map((s) => ({ name: cleanName(s.name), why: String(s.why || '').trim().slice(0, 80), source: 'ai' }))
       .filter((s) => s.name)
       .slice(0, 3);
     return { suggestions, status: 'ok', model: result.model };
@@ -85,4 +94,4 @@ const aiSuggestions = async ({ facts, history, rules, userId }) => {
   }
 };
 
-module.exports = { aiSuggestions, buildPrompt };
+module.exports = { aiSuggestions, buildPrompt, cleanName };

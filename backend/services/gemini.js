@@ -116,13 +116,15 @@ function thinkingFor(model) {
 
 // Streams the answer: onText(delta) gets the visible text as it arrives, and
 // onFallback(model) is called when a busy model is skipped.
-async function generate(body, { onText = () => {}, onFallback = () => {} } = {}) {
-  const deadline = Date.now() + BUDGET_MS;
+// A quick feature can ask for its own models (tried first) and a shorter budget.
+async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS } = {}) {
+  const deadline = Date.now() + budgetMs;
   const tried = [];
   let lastErr;
-  for (const model of await models()) {
+  const chain = [...new Set([...prefer, ...(await models())])];
+  for (const model of chain) {
     const left = deadline - Date.now();
-    if (left < 3000) break;
+    if (left < Math.min(3000, budgetMs / 3)) break;
     if (tried.length) onFallback(model);
     try {
       const result = await generateWith(model, body, Math.min(left, 40000), onText);
