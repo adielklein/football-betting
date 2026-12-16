@@ -107,7 +107,10 @@ router.get('/chats/:id', async (req, res) => {
 
 // יומן כל השיחות - למנהל הראשי בלבד
 router.get('/log', async (req, res) => {
-  if (req.authUser?.role !== 'admin' || req.authUser.username !== 'adielklein') return res.status(403).json({ message: 'אין גישה' });
+  // המשתמש המחובר נטען בלי שם משתמש (middleware/requireAdmin.js) - בודקים כאן
+  if (req.authUser?.role !== 'admin') return res.status(403).json({ message: 'אין גישה' });
+  const me = await require('../models/User').findById(req.authUser._id, 'username').lean();
+  if (me?.username !== 'adielklein') return res.status(403).json({ message: 'אין גישה' });
   const limit = Math.min(Number(req.query.limit) || 20, 50);
   const skip = Math.max(Number(req.query.skip) || 0, 0);
   const filter = {};
