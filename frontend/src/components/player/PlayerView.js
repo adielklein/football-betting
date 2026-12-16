@@ -515,7 +515,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       <BottomNav tabs={tabs} activeTab={activeTab} onSelect={goTab} />
 
       <GoliPop />
-      {/* 🤖 גולי-בוט - רק למנהל של הליגה הנוכחית, על הליגה הזו בלבד */}
+      {/* 🤖 רובוגול - רק למנהל של הליגה הנוכחית, על הליגה הזו בלבד */}
       {currentLeague?.role === 'manager' && <GoliAgent key={String(currentLeague._id)} scope={`manager:${currentLeague._id}`} />}
       <GoliWeeklySummary
         weeks={weeks}

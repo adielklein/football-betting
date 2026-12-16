@@ -5,7 +5,7 @@ import { API_URL } from '../config';
 import { toast } from '../services/toast';
 import { reducedMotion } from '../services/motion';
 
-// 🤖 גולי-בוט: גולי מרחף בגרסת רובוט AI, לסוכן של המנהלים (backend/routes/agent.js).
+// 🤖 רובוגול: גולי מרחף בגרסת רובוט AI, לסוכן של המנהלים (backend/routes/agent.js).
 //
 // מדברים איתו בשפה חופשית ("תכין את הסופ"ש עם הפרמיירליג", "ארסנל סיטי 3-1").
 // הוא עונה ומציע פעולות ככרטיסים; שום דבר לא קורה בלי "אשר". פעולה מאושרת
@@ -25,7 +25,7 @@ const NEW_WEEK = '{{newWeek}}';
 
 const WELCOME = {
   role: 'model',
-  text: 'היי! אני גולי AI 🤖 אפשר לבקש ממני לפתוח שבוע, לייבא משחקים מ-365, לפתוח להימורים ולשלוח תזכורת למי שלא הימר. אפשר גם לצרף 📷 צילום מסך של רשימת משחקים (למשל מוואטסאפ) ואכין ממנה שבוע. תוצאות וניקוד מתעדכנים לבד. כל פעולה מחכה לאישור שלך.',
+  text: 'רובוגול כאן 🤖 מה עושים?',
   local: true
 };
 const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תכין את הסופ"ש רק עם המשחקים הגדולים', 'תזכורת למי שעוד לא הימר'];
@@ -172,7 +172,7 @@ export default function GoliAgent({ scope = 'default' }) {
       <style>{CSS}</style>
       {!open && createPortal(
         <button type="button" className={`goli-bot${still ? ' still' : ''}${busy ? ' thinking' : ''}`} style={{ bottom: 'calc(var(--bottom-nav-h, 0px) + 26px + env(safe-area-inset-bottom, 0px))' }}
-          onClick={() => setOpen(true)} aria-label="גולי AI - הסוכן החכם">
+          onClick={() => setOpen(true)} aria-label="רובוגול - הסוכן החכם">
           <span className="goli-bot__glow" aria-hidden="true" />
           <span className="goli-bot__aura" aria-hidden="true" />
           <img className="goli-bot__img" src={busy ? BOT_IMG.thinking : BOT_IMG.idle} alt="" draggable="false" />
@@ -182,7 +182,7 @@ export default function GoliAgent({ scope = 'default' }) {
       )}
 
       {open && (
-        <Sheet title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><img src={BOT_IMG.idle} alt="" style={{ width: 30, height: 30 }} />גולי AI</span>} sub={status.role === 'admin' ? 'הסוכן של המנהל הראשי · כל פעולה מחכה לאישור' : 'הסוכן של מנהל הליגה · כל פעולה מחכה לאישור'}
+        <Sheet title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><img src={BOT_IMG.idle} alt="" style={{ width: 30, height: 30 }} />רובוגול</span>} sub={status.role === 'admin' ? 'הסוכן של המנהל הראשי · כל פעולה מחכה לאישור' : 'הסוכן של מנהל הליגה · כל פעולה מחכה לאישור'}
           onClose={() => setOpen(false)} labelId="goli-agent-title">
           <div ref={listRef} style={{ maxHeight: '56vh', overflowY: 'auto', margin: '0.7rem -0.2rem 0', padding: '0 0.2rem' }}>
             {msgs.map((m, i) => (
@@ -197,7 +197,7 @@ export default function GoliAgent({ scope = 'default' }) {
                 )}
               </div>
             ))}
-            {busy && <div className="goli-bot__typing" style={{ ...bubbleBot, alignSelf: 'flex-end', marginRight: 0, marginLeft: 'auto', width: 'fit-content' }}>גולי AI חושב<span>.</span><span>.</span><span>.</span></div>}
+            {busy && <div className="goli-bot__typing" style={{ ...bubbleBot, alignSelf: 'flex-end', marginRight: 0, marginLeft: 'auto', width: 'fit-content' }}>רובוגול חושב<span>.</span><span>.</span><span>.</span></div>}
           </div>
 
           {msgs.length === 1 && (

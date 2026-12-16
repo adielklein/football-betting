@@ -48,8 +48,8 @@ router.get('/status', async (req, res) => {
 router.post('/chat', async (req, res) => {
   try {
     const scope = await scopeOf(req);
-    if (!scope) return res.status(403).json({ message: 'גולי-בוט זמין רק למנהלים' });
-    if (!gemini.isEnabled()) return res.status(503).json({ message: 'גולי-בוט עוד לא מחובר (אין מפתח AI בשרת)' });
+    if (!scope) return res.status(403).json({ message: 'רובוגול זמין רק למנהלים' });
+    if (!gemini.isEnabled()) return res.status(503).json({ message: 'רובוגול עוד לא מחובר (אין מפתח AI בשרת)' });
     const limited = overLimit(req.authUser._id);
     if (limited) return res.status(429).json({ message: limited });
 
