@@ -19,6 +19,23 @@
 //      requireAdmin) - גם הצעה מזויפת לא תעבור שם.
 
 const naming = require('./weekNaming');
+const CATALOG = require('./goliCatalog.json');
+
+// ערכות נושא ודמויות (goliCatalog.json, נבנה מקבצי האפליקציה): המודל כותב
+// שם בעברית, וכאן הוא הופך למזהה. בלי התאמה אחת ברורה - אין הצעה
+const normName = (v) => String(v || '').toLowerCase().replace(/["'׳״`\-–_.\s]/g, '');
+function findIn(list, idKey, q) {
+  const n = normName(q);
+  if (!n) return null;
+  const exact = list.filter((x) => normName(x.name) === n || normName(x[idKey]) === n);
+  if (exact.length === 1) return exact[0];
+  const part = list.filter((x) => normName(x.name).includes(n));
+  return part.length === 1 ? part[0] : null;
+}
+const findTheme = (q) => findIn(CATALOG.themes, 'key', q);
+const findAvatar = (q) => findIn(CATALOG.avatars, 'id', q);
+const themeName = (key) => CATALOG.themes.find((t) => t.key === (key || 'default'))?.name || key || 'בסיסי';
+const avatarName = (id) => (id ? CATALOG.avatars.find((a) => a.id === id)?.name || id : 'בלי');
 
 const TZ = 'Asia/Jerusalem';
 const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
@@ -81,7 +98,7 @@ async function buildSnapshot({ leagueId, role }) {
     Bet.aggregate([{ $match: { weekId: { $in: allIds } } }, { $group: { _id: '$weekId', users: { $addToSet: '$userId' } } }])
   ]);
 
-  const refs = { W: {}, M: {}, C: {}, F: {} };
+  const refs = { W: {}, M: {}, C: {}, F: {}, U: {} };
   const weekRef = new Map();
   weeks.forEach((w, i) => { refs.W['W' + (i + 1)] = w; weekRef.set(String(w._id), 'W' + (i + 1)); });
   competitions.forEach((c, i) => { refs.C['C' + (i + 1)] = c; });
@@ -147,6 +164,25 @@ async function buildSnapshot({ leagueId, role }) {
 
   lines.push('');
   lines.push(await require('./leagueRecords').loadRecords(leagueId).catch((e) => { console.warn('🤖 [agent] שיאים:', e.message); return 'שיאים: לא זמינים כרגע.'; }));
+
+  // משתמשים - רק למנהל הראשי, לכלים של המשתמשים (ערכת נושא, גולי, שם)
+  refs.U = {};
+  if (role === 'admin') {
+    const User = require('../models/User');
+    const users = await User.find({ role: { $ne: 'bot' } }, 'name username role theme avatar nameLocked').sort({ name: 1 }).limit(400).lean();
+    lines.push('');
+    lines.push('משתמשים באפליקציה (לשינוי ערכת נושא, גולי ושם):');
+    for (const u of users) {
+      const ur = 'U' + (Object.keys(refs.U).length + 1);
+      refs.U[ur] = u;
+      lines.push(`- ${ur}: ${u.name} (@${u.username})${u.role === 'admin' ? ' · מנהל' : ''} · ערכה: ${themeName(u.theme)} · גולי: ${avatarName(u.avatar)}${u.nameLocked ? ' · שם נעול' : ''}`);
+    }
+    const byCat = new Map();
+    for (const a of CATALOG.avatars) byCat.set(a.cat, [...(byCat.get(a.cat) || []), a.name]);
+    lines.push('');
+    lines.push('ערכות נושא קיימות: ' + CATALOG.themes.map((t) => t.name).join(', '));
+    lines.push('דמויות גולי קיימות: ' + [...byCat.values()].map((l) => l.join(', ')).join(' | '));
+  }
 
   // פרטים מזהים לכל שבוע, לכרטיסים (toActions -> describeWeek)
   const info = {};
@@ -219,6 +255,17 @@ const ADMIN_ONLY_TOOLS = [
     title: S('כותרת קצרה'), body: S('תוכן ההודעה'),
   use_image: { type: 'BOOLEAN', description: 'לצרף להודעה את התמונה שהמנהל צירף להודעה הזו - רק אם ביקש במפורש להשתמש בה בהודעה' }
   }, ['title', 'body'])
+  ,
+  fn('set_user_theme', 'שינוי ערכת הנושא (הקבוצה / הצבעים) של משתמש', {
+    user: S('כינוי המשתמש U...'), theme: S('שם הערכה בדיוק כמו ברשימת "ערכות נושא קיימות"')
+  }, ['user', 'theme']),
+  fn('set_user_avatar', 'שינוי הגולי (הדמות) של משתמש', {
+    user: S('כינוי המשתמש U...'), avatar: S('שם הדמות בדיוק כמו ברשימת "דמויות גולי קיימות", או "בלי" להסרה')
+  }, ['user', 'avatar']),
+  fn('rename_user', 'שינוי שם התצוגה של משתמש', { user: S('כינוי המשתמש U...'), name: S('השם החדש') }, ['user', 'name']),
+  fn('lock_user_name', 'נעילת שם התצוגה של משתמש (שלא יוכל לשנות אותו בעצמו), או שחרור הנעילה', {
+    user: S('כינוי המשתמש U...'), locked: { type: 'BOOLEAN', description: 'true לנעול, false לשחרר' }
+  }, ['user', 'locked'])
 ];
 // למנהל הראשי: פתיחת שבוע עם נוסח הודעה משלו (השרת מתעלם מנוסח של מנהל זוטר)
 const ADMIN_ACTIVATE = fn('activate_week', 'פתיחת שבוע להימורים (כל משחק ננעל בשעת הפתיחה שלו) ושליחת הודעת פתיחה לשחקנים. אפשר נוסח משלך להודעה (למשל מצחיק) - הוא מוצג למנהל באישור.', {
@@ -237,9 +284,9 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 
 כללים:
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
-- השתמש רק בכינויים מתמונת המצב (W1, M3, C2). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
-- הכינויים (W1, M3, C2, F7) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
-- אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.
+- השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
+- הכינויים (W1, M3, C2, F7, U4) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
+- ${snap.role === 'admin' ? 'משתמשים: אתה יכול להציע שינוי ערכת נושא (set_user_theme), גולי (set_user_avatar), שם תצוגה (rename_user) ונעילת שם (lock_user_name), לפי רשימת המשתמשים. זהה את המשתמש לפי השם (גם בכתיב חלקי או שגוי מההקלטה); אם יש כמה מתאימים או אף אחד - שאל. "ערכה של X" / "קבוצה" / "צבעים" = ערכת נושא; "דמות" / "גולי" = set_user_avatar. בחר שם מהרשימות הקיימות בלבד. סיסמאות, תפקידים, מחיקת משתמשים וליגות אחרות - לא בידיים שלך, אפשר במסכי הניהול.' : 'אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.'}
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז ייבוא משחקים עם week "new". אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
 - לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
 - לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה.
@@ -405,6 +452,27 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
         const w = week(args.week);
         if (!w || w.isNew) throw new Error('bad week');
         out.push({ type: name, danger: true, title: `מחיקת השבוע "${w.name}"`, detail: [describeWeek(snap, w), 'יימחקו כל המשחקים, ההימורים והניקוד שלו'].filter(Boolean).join('\n'), steps: [{ method: 'DELETE', path: `/weeks/${w.id}` }] });
+      } else if (['set_user_theme', 'set_user_avatar', 'rename_user', 'lock_user_name'].includes(name)) {
+        const u = snap.refs.U?.[args.user];
+        if (!u) throw new Error('bad user');
+        const who = `${u.name} (@${u.username})`;
+        if (name === 'set_user_theme') {
+          const t = findTheme(args.theme);
+          if (!t) { out.push({ type: 'note', title: `לא מצאתי ערכת נושא בשם "${cleanText(args.theme, 40)}"`, steps: [] }); continue; }
+          out.push({ type: name, title: `ערכת נושא ל${u.name}: ${t.name}`, detail: `${who}\nעכשיו: ${themeName(u.theme)}`, steps: [{ method: 'PATCH', path: `/auth/users/${u._id}/theme`, body: { theme: t.key } }] });
+        } else if (name === 'set_user_avatar') {
+          const none = /^(בלי|ללא|none|)$/i.test(cleanText(args.avatar, 40));
+          const a = none ? null : findAvatar(args.avatar);
+          if (!none && !a) { out.push({ type: 'note', title: `לא מצאתי גולי בשם "${cleanText(args.avatar, 40)}"`, steps: [] }); continue; }
+          out.push({ type: name, title: a ? `גולי ל${u.name}: ${a.name}` : `הסרת הגולי של ${u.name}`, detail: `${who}\nעכשיו: ${avatarName(u.avatar)}`, avatar: a ? a.id : '', steps: [{ method: 'PATCH', path: `/auth/users/${u._id}/profile`, body: { avatar: a ? a.id : '' } }] });
+        } else if (name === 'rename_user') {
+          const nm = cleanName(args.name).slice(0, 40);
+          if (!nm || nm === u.name) throw new Error('bad name');
+          out.push({ type: name, title: `שינוי שם: "${u.name}" ← "${nm}"`, detail: `@${u.username}`, steps: [{ method: 'PATCH', path: `/auth/users/${u._id}/profile`, body: { name: nm } }] });
+        } else {
+          const locked = args.locked !== false;
+          out.push({ type: name, title: `${locked ? 'נעילת' : 'שחרור'} השם של ${u.name}`, detail: locked ? `${who} לא יוכל לשנות את השם בעצמו` : `${who} יוכל שוב לשנות את השם בעצמו`, steps: [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { name: u.name, username: u.username, role: u.role || 'player', nameLocked: locked } }] });
+        }
       } else if (name === 'push_all') {
         const title = cleanText(args.title, 60), body = cleanText(args.body, 200);
         if (!title || !body) throw new Error('bad push');
@@ -457,4 +525,4 @@ async function defaultFixtures(comps, from, to) {
   return all.map(({ kickoffIso, ...m }) => m);
 }
 
-module.exports = { cleanName, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, NEW_WEEK };
+module.exports = { cleanName, findTheme, findAvatar, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, NEW_WEEK };

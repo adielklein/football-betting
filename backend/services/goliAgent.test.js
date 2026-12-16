@@ -132,3 +132,34 @@ test('תמונה להודעה: עולה רק כשהמודל ביקש, ורק ל�
   assert.equal(m.actions[0].steps[0].body.imageUrl, undefined);
   assert.equal(uploads, 2);
 });
+
+test('משתמשים: ערכת נושא, גולי, שם ונעילה - רק למנהל הראשי', async () => {
+  const s2 = { ...snap, refs: { ...snap.refs, U: { U1: { _id: 'u1', name: 'רועי', username: 'roi', role: 'player', theme: 'default', avatar: '' } } } };
+  const calls = [
+    { name: 'set_user_theme', args: { user: 'U1', theme: 'הפועל באר שבע' } },
+    { name: 'set_user_avatar', args: { user: 'U1', avatar: 'ישנוני' } },
+    { name: 'rename_user', args: { user: 'U1', name: 'רועי ז' } },
+    { name: 'lock_user_name', args: { user: 'U1', locked: true } }
+  ];
+  const r = await toActions(calls, s2, { role: 'admin', fixtures });
+  assert.deepStrictEqual(r.actions.map((a) => a.steps[0].path), ['/auth/users/u1/theme', '/auth/users/u1/profile', '/auth/users/u1/profile', '/auth/users/u1']);
+  assert.deepStrictEqual(r.actions[0].steps[0].body, { theme: 'hapoel_beer_sheva' });
+  assert.deepStrictEqual(r.actions[1].steps[0].body, { avatar: 'sleepy' });
+  assert.strictEqual(r.actions[1].avatar, 'sleepy');
+  assert.deepStrictEqual(r.actions[3].steps[0].body, { name: 'רועי', username: 'roi', role: 'player', nameLocked: true });
+
+  const m = await toActions(calls, s2, { role: 'manager', fixtures });
+  assert.strictEqual(m.actions.length, 0);
+  assert.ok(!toolsFor('manager').some((t) => t.name.includes('user')));
+});
+
+test('משתמשים: ערכה או גולי שלא קיימים - הערה בלי פעולה; משתמש לא מוכר - נפסל', async () => {
+  const s2 = { ...snap, refs: { ...snap.refs, U: { U1: { _id: 'u1', name: 'רועי', username: 'roi' } } } };
+  const r = await toActions([
+    { name: 'set_user_theme', args: { user: 'U1', theme: 'הפועל קטמון הגליל' } },
+    { name: 'set_user_avatar', args: { user: 'U1', avatar: 'דרקון ורוד' } },
+    { name: 'set_user_theme', args: { user: 'U9', theme: 'ליברפול' } }
+  ], s2, { role: 'admin', fixtures });
+  assert.deepStrictEqual(r.actions.map((a) => [a.type, a.steps.length]), [['note', 0], ['note', 0]]);
+  assert.deepStrictEqual(r.dropped, ['set_user_theme']);
+});
