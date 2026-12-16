@@ -23,9 +23,10 @@ const seasonOf = (s) => {
 };
 
 // החלון הבא לפתיחה, לפי היום שבו יוצרים את השבוע (שעון ישראל):
-//   שני        -> אמצע השבוע הקרוב (שלישי-חמישי)
-//   שלישי-חמישי -> אמצע השבוע הזה (היום עד חמישי)
-//   שישי-ראשון -> הסופ"ש הזה (היום עד שני)
+//   ראשון-שני   -> אמצע השבוע הקרוב (שלישי-חמישי)
+//   שלישי       -> אמצע השבוע הזה (היום עד חמישי)
+//   רביעי-חמישי -> הסופ"ש הקרוב (שישי-שני)
+//   שישי-שבת    -> הסופ"ש הזה (היום עד שני)
 // alt: החלון השני, להחלפה בלחיצה
 const israelToday = (now = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(now);
@@ -41,7 +42,8 @@ const windows = (today) => {
   const weekend = (dow === 5 || dow === 6 || dow === 0)
     ? { kind: 'weekend', from: today, to: toWeekday(1) }
     : { kind: 'weekend', from: toWeekday(5), to: addDays(toWeekday(5), 3) };
-  const midFirst = dow >= 1 && dow <= 4;
+  // המנהל פותח אמצע שבוע בראשון-שלישי, ומרביעי והלאה כבר את הסופ"ש
+  const midFirst = dow >= 0 && dow <= 2;
   return midFirst ? [midweek, weekend] : [weekend, midweek];
 };
 

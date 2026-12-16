@@ -15,9 +15,13 @@ test('season runs August to July', () => {
 
 test('next window by weekday', () => {
   assert.deepEqual(windows('2026-12-14')[0], { kind: 'midweek', from: '2026-12-15', to: '2026-12-17' }); // Monday
-  assert.deepEqual(windows('2026-12-16')[0], { kind: 'midweek', from: '2026-12-16', to: '2026-12-17' }); // Wednesday
+  assert.deepEqual(windows('2026-12-13')[0], { kind: 'midweek', from: '2026-12-15', to: '2026-12-17' }); // Sunday
+  assert.deepEqual(windows('2026-12-15')[0], { kind: 'midweek', from: '2026-12-15', to: '2026-12-17' }); // Tuesday
+  assert.deepEqual(windows('2026-12-16')[0], { kind: 'weekend', from: '2026-12-18', to: '2026-12-21' }); // Wednesday
+  assert.deepEqual(windows('2026-12-17')[0], { kind: 'weekend', from: '2026-12-18', to: '2026-12-21' }); // Thursday
   assert.deepEqual(windows('2026-12-19')[0], { kind: 'weekend', from: '2026-12-19', to: '2026-12-21' }); // Saturday
-  assert.equal(windows('2026-12-16')[1].kind, 'weekend');
+  assert.equal(windows('2026-12-16')[1].kind, 'midweek');
+  assert.equal(windows('2026-12-14')[1].kind, 'weekend');
 });
 
 test('competition kinds', () => {
