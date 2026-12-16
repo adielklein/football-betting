@@ -206,19 +206,23 @@ router.post('/chat', async (req, res) => {
     // תמונה להודעה: עולה לשרת התמונות רק אם המודל ביקש לצרף אותה (פעם אחת)
     let uploaded = null;
     const upload = image ? () => (uploaded = uploaded || require('../services/pushNotifications').uploadImageToImgBB(image.data).catch((e) => { console.warn('🤖 [agent] העלאת תמונה נכשלה:', e.message); return null; })) : null;
-    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload });
-    console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
-    const { dropped } = made;
-    const stamp = Date.now().toString(36);
-    const actions = made.actions.map((a, i) => ({ ...a, key: `${stamp}_${i}` }));
-    if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
-    let reply = (result.text || '').trim();
     // בהודעה קולית המודל פותח ב"שמעתי: ..." - זה עובר לבועה של המנהל
+    let reply = (result.text || '').trim();
     let heard = null;
     if (audio) {
       const m = reply.match(HEARD);
       if (m) { heard = m[1].replace(/^["«]|["»]$/g, '').slice(0, 500); reply = reply.slice(m[0].length).trim(); }
     }
+    // מה שהמנהל אמר בשלוש ההודעות האחרונות - לזיהוי משתמש כשיש שניים באותו שם
+    const said = [...req.body.messages.filter((m) => m && m.role === 'user').slice(-3).map((m) => String(m.text || '')), heard || ''].join('\n');
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said });
+    console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
+    const { dropped } = made;
+    const stamp = Date.now().toString(36);
+    const actions = made.actions.map((a, i) => ({ ...a, key: `${stamp}_${i}` }));
+    if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
+    // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
+    if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     const chatId = await saveTurn(req, scope, snap, {
       user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },

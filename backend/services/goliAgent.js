@@ -331,9 +331,49 @@ function describeWeek(snap, w) {
   return lines.join('\n');
 }
 
+// "רועי" כשיש שני רועי: המשתמש שהמודל בחר מזוהה רק אם במה שהמנהל כתב
+// או אמר (said) יש משהו שמבדיל אותו מהאחרים עם אותו שם פרטי - שם משפחה
+// או שם משתמש (גם עם אות שימוש לפניו, "לזלינסקי", או טעות כתיב אחת
+// מההקלטה). אחרת מחזיר את כל המועמדים, ושואלים במקום להציע
+const nameTokens = (u) => String(u.name || '').split(/\s+/).map(normName).filter(Boolean);
+function lev1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+// 2 = מופיע כמו שהוא, 1 = בטעות כתיב אחת, 0 = לא
+function saidHas(said, token) {
+  if (!token || token.length < 2) return 0;
+  if (normName(said).includes(token)) return 2;
+  if (token.length < 4) return 0;
+  return String(said).split(/\s+/).map(normName).some((w) => lev1(w, token) || (w.length > 1 && lev1(w.slice(1), token))) ? 1 : 0;
+}
+function sameNameUsers(snap, u, said) {
+  if (said == null) return null;
+  const first = nameTokens(u)[0];
+  const all = Object.values(snap.refs.U || {});
+  const group = all.filter((x) => nameTokens(x)[0] === first);
+  if (group.length < 2) return null;
+  const marks = (x) => {
+    const others = new Set(group.filter((y) => y !== x).flatMap((y) => [...nameTokens(y), normName(y.username)]));
+    return [...nameTokens(x).slice(1), normName(x.username)].filter((t) => t && !others.has(t));
+  };
+  const score = (x) => Math.max(0, ...marks(x).map((t) => saidHas(said, t)));
+  const mine = score(u);
+  const other = Math.max(0, ...group.filter((x) => x !== u).map(score));
+  return mine > other ? null : group;
+}
+
+// said: מה שהמנהל כתב או אמר (ההודעות האחרונות שלו) - לבדיקת שמות כפולים
 // image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
 // נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
-async function toActions(calls, snap, { role, fixtures = defaultFixtures, image = null } = {}) {
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, image = null, said = null } = {}) {
+  const questions = [];
   const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
   const allowed = new Set(toolsFor(role).map((t) => t.name));
   const out = [];
@@ -455,6 +495,12 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
       } else if (['set_user_theme', 'set_user_avatar', 'rename_user', 'lock_user_name'].includes(name)) {
         const u = snap.refs.U?.[args.user];
         if (!u) throw new Error('bad user');
+        const group = sameNameUsers(snap, u, said);
+        if (group) {
+          const q = `יש ${group.length} משתמשים בשם ${String(u.name).split(/\s+/)[0]} - למי התכוונת? ${group.map((x) => `${x.name} (@${x.username})`).join(', ')}`;
+          if (!questions.includes(q)) questions.push(q);
+          continue;
+        }
         const who = `${u.name} (@${u.username})`;
         if (name === 'set_user_theme') {
           const t = findTheme(args.theme);
@@ -483,7 +529,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
       dropped.push(name);
     }
   }
-  return { actions: out, dropped };
+  return { actions: out, dropped, questions };
 }
 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא)

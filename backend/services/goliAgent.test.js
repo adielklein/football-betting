@@ -163,3 +163,33 @@ test('משתמשים: ערכה או גולי שלא קיימים - הערה בל
   assert.deepStrictEqual(r.actions.map((a) => [a.type, a.steps.length]), [['note', 0], ['note', 0]]);
   assert.deepStrictEqual(r.dropped, ['set_user_theme']);
 });
+
+test('שני משתמשים באותו שם פרטי: שואלים, אלא אם נאמר מה מבדיל ביניהם', async () => {
+  const U = {
+    U1: { _id: 'u1', name: 'רועי זלינסקי', username: 'roiz' },
+    U2: { _id: 'u2', name: 'רועי כהן', username: 'roic' },
+    U3: { _id: 'u3', name: 'גיא', username: 'guy' }
+  };
+  const s2 = { ...snap, refs: { ...snap.refs, U } };
+  const call = (user, theme = 'ארסנל') => [{ name: 'set_user_theme', args: { user, theme } }];
+  const run = (user, said) => toActions(call(user), s2, { role: 'admin', fixtures, said });
+
+  let r = await run('U2', 'תחליף לרועי את הערכה לארסנל');
+  assert.strictEqual(r.actions.length, 0);
+  assert.match(r.questions[0], /יש 2 משתמשים בשם רועי.*רועי זלינסקי.*רועי כהן/);
+
+  // שם משפחה, עם אות שימוש וטעות כתיב מההקלטה
+  for (const said of ['תן לרועי זלינסקי ארסנל', 'ערכה של ארסנל לזלינסקי', 'תן לרועי זילינסקי ארסנל', 'ל-roiz']) {
+    r = await run('U1', said);
+    assert.strictEqual(r.actions.length, 1, said);
+  }
+  // המודל בחר את הלא נכון
+  r = await run('U2', 'תן לרועי זלינסקי ארסנל');
+  assert.strictEqual(r.actions.length, 0);
+  // שם פרטי יחיד - בלי שאלה
+  r = await run('U3', 'תן לגיא ארסנל');
+  assert.strictEqual(r.actions.length, 1);
+  // תשובה בהודעה הבאה ("כהן") - ההודעות האחרונות נבדקות יחד
+  r = await run('U2', 'תחליף לרועי את הערכה לארסנל\nכהן');
+  assert.strictEqual(r.actions.length, 1);
+});
