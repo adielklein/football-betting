@@ -39,12 +39,12 @@ const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תכין א
 // (אחרי פעולה) לא ימחק אותה
 const memory = new Map();
 
-// מקטין צילום מסך לצד ארוך של 1600px, JPEG - קריא למודל וקטן לשליחה
+// מקטין צילום מסך לצד ארוך של 2400px, JPEG - חד מספיק לקריאת טקסט, וקטן לשליחה
 const shrinkImage = (file) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(img.width * scale);
     canvas.height = Math.round(img.height * scale);

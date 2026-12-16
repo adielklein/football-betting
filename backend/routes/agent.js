@@ -155,7 +155,16 @@ router.post('/chat', async (req, res) => {
       last.parts = [{ text: 'הודעה קולית מהמנהל' + (image ? ' (על צילום המסך המצורף)' : '') + ':' }, ...last.parts.filter((p) => p.inlineData), { inlineData: { mimeType: mime, data } }];
     }
 
-    const snap = await agent.buildSnapshot(scope);
+    // צילום מסך: קודם העתקה מדויקת של הטקסט שבו (services/imageText.js),
+    // במקביל לבניית תמונת המצב
+    const [snap, seen] = await Promise.all([
+      agent.buildSnapshot(scope),
+      image ? require('../services/imageText').readImage({ mime: image.mime, data: image.data.replace(/^data:[^,]*,/, '') }) : null
+    ]);
+    if (seen) {
+      const last = turns[turns.length - 1];
+      last.parts.splice(1, 0, { text: `הטקסט שבצילום המסך, כפי שהועתק מילה במילה:\n\n${seen}\n` });
+    }
     const tools = agent.toolsFor(scope.role);
     const result = await gemini.generate({
       systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
@@ -187,7 +196,7 @@ router.post('/chat', async (req, res) => {
     }
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     const chatId = await saveTurn(req, scope, snap, {
-      user: { role: 'user', text: audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000), voice: !!audio, image: !!image },
+      user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },
       model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction) }
     }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
     res.json({ reply, heard, actions, chatId, model: result.model, role: scope.role, league: snap.leagueName });
