@@ -158,7 +158,8 @@ async function buildSnapshot({ leagueId, role }) {
       matches: ms.length,
       sample: ms.slice(0, 3).map((m) => `${m.team1}-${m.team2}`),
       bets: betCount.get(String(w._id)) || 0,
-      sameName: weeks.filter((x) => x.name === w.name).length
+      // רק באותו חודש ועונה: סופ"ש 3 של נובמבר ושל דצמבר הם שבועות שונים ותקינים
+      sameName: weeks.filter((x) => x.name === w.name && x.month === w.month && x.season === w.season).length
     };
   }
 
