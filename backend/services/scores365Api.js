@@ -195,7 +195,13 @@ const fetchUpcomingFixtures = async ({ scores365CompetitionId, fromDate, toDate,
         leagueName: g.competitionDisplayName || g.competition?.name || null,
         // שלב וסיבוב, כפי שהספק קורא להם: "מחזור 5", "שלב הבתים"
         // 365 מחזירים לפעמים "מחזור" בלי המספר, והמספר עצמו ב-roundNum
-        round: (g.roundName && !/\d/.test(g.roundName) && g.roundNum != null ? `${g.roundName} ${g.roundNum}` : g.roundName) || g.groupName || null,
+        // בשלבי הנוקאאוט אין מספר מחזור - השלב עצמו ("שמינית גמר") הוא המחזור
+        round: (g.roundName && !/\d/.test(g.roundName)
+          ? (g.roundNum != null ? `${g.roundName} ${g.roundNum}` : (g.stageName || g.roundName))
+          : g.roundName) || g.groupName || null,
+        stage: g.stageName || null,
+        // 1 = משחק ראשון, 2 = גומלין (null כשאין שני משחקים)
+        leg: g.legNum != null ? Number(g.legNum) : null,
         // האם לספק יש בכלל יחסים למשחק הזה. חוסך פנייה נפרדת למשחק
         // שאין עליו מה להביא
         hasOdds: g.hasBets !== false,

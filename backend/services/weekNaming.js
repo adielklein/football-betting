@@ -91,12 +91,17 @@ const weekFacts = ({ from, to, fixturesByLeague = [] }) => {
     .filter((x) => x.fixtures && x.fixtures.length)
     .map(({ league, fixtures }) => {
       const rounds = [...new Set(fixtures.map((f) => f.round).filter(Boolean))];
-      return { name: league.name, kind: kindOf(league), order: Number(league.order) || 0, count: fixtures.length, rounds };
+      const stages = [...new Set(fixtures.map((f) => f.stage).filter(Boolean))];
+      const legs = [...new Set(fixtures.map((f) => f.leg).filter((x) => x != null))];
+      return { name: league.name, kind: kindOf(league), order: Number(league.order) || 0, count: fixtures.length, rounds, stages, legs };
     })
     .sort((a, b) => a.order - b.order || b.count - a.count);
 
   // אילו ימים יש בהם משחקים בפועל (ולא רק הטווח שנבחר)
-  const days = [...new Set(fixturesByLeague.flatMap((x) => (x.fixtures || []).map((f) =>
+  // סוג הימים לפי הליגות והמפעלים האירופיים בלבד: משחקי גביע ונבחרות
+  // מפוזרים על כל ימי השבוע, ובגללם כמעט כל שבוע נראה "מעורב"
+  const core = fixturesByLeague.filter((x) => ['league', 'europe'].includes(kindOf(x.league)));
+  const days = [...new Set((core.length && core.some((x) => x.fixtures && x.fixtures.length) ? core : fixturesByLeague).flatMap((x) => (x.fixtures || []).map((f) =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(f.kickoffIso))
   )))].sort();
   const dows = days.map(dayOfWeek);
@@ -121,6 +126,10 @@ const weekFacts = ({ from, to, fixturesByLeague = [] }) => {
 };
 
 // ---------- מספור מההיסטוריה ----------
+//
+// מההיסטוריה של הליגה הראשית: המספור מתחיל מחדש בכל חודש ("סופ"ש 1" עד
+// "סופ"ש 4", ובחודש הבא שוב 1), ולכל סוג מספור משלו ("אמצע שבוע 1",
+// "פגרת נבחרות 2"). כתיב שונה של אותו בסיס (סופ"ש / סופ״ש / סופש) נחשב אחד.
 
 const trailingNumber = (name) => {
   const m = String(name || '').trim().match(/^(.*?)[\s#-]*(\d{1,3})$/);
@@ -128,24 +137,28 @@ const trailingNumber = (name) => {
 };
 const norm = (s) => String(s || '').replace(/["״׳']/g, '').replace(/\s+/g, ' ').trim();
 
-// המספר הבא לבסיס הזה בעונה (1 אם עוד לא היה)
-const nextNumber = (history, base, season) => {
+// המספר הבא לבסיס הזה באותו חודש ועונה (1 אם עוד לא היה)
+const nextNumber = (history, base, season, month) => {
   const want = norm(base);
   let max = 0;
   for (const w of history) {
     if (season && w.season && w.season !== season) continue;
+    if (month && w.month && Number(w.month) !== Number(month)) continue;
     const t = trailingNumber(w.name);
     if (t && norm(t.base) === want) max = Math.max(max, t.n);
   }
   return max + 1;
 };
 
-// הסגנון האחרון שהמנהל השתמש בו: "סופ"ש 2" -> בסיס 'סופ"ש'
+// בסיסים ממוספרים שהמנהל השתמש בהם לאחרונה, בלי שמות של תחרות מסוימת
+// (את אלה בונים מהעובדות, לא מהמספור)
+const SPECIFIC = /אלופות|אירופה|קונפרנס|נבחר|מונדיאל|אומות|גביע|גמר|מחזור|עונ|\/|ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר/;
 const recentBases = (history) => {
   const out = [];
-  for (const w of [...history].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))) {
+  // רק השבועות האחרונים: סגנון שהמנהל זנח לא חוזר בהצעות
+  for (const w of [...history].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 8)) {
     const t = trailingNumber(w.name);
-    if (t && t.base && !out.includes(t.base)) out.push(t.base);
+    if (t && t.base && !SPECIFIC.test(t.base) && !out.some((b) => norm(b) === norm(t.base))) out.push(t.base);
     if (out.length >= 3) break;
   }
   return out;
@@ -155,6 +168,24 @@ const recentBases = (history) => {
 
 const WEEKEND_BASE = 'סופ"ש';
 const MIDWEEK_BASE = 'אמצע שבוע';
+const BREAK_BASE = 'פגרת נבחרות';
+
+// שם לשבוע אירופי, בסגנון ההיסטוריה:
+//   שלב הליגה:  "ליגת האלופות מחזור 5"
+//   נוקאאוט:     "רבע גמר ליגת האלופות", ובגומלין "גומלין רבע גמר ליגת האלופות"
+//   גמר:         "גמר ליגת אירופה"
+const europeName = (comp) => {
+  const numbered = comp.rounds.find((r) => /\d/.test(r));
+  if (numbered && !comp.stages.some((st) => /גמר/.test(st))) return `${comp.name} ${numbered}`;
+  const stage = comp.stages.find((st) => /גמר|פלייאוף|נוקאאוט/.test(st)) || comp.rounds.find((r) => /גמר|פלייאוף/.test(r));
+  if (stage) return `${comp.legs.includes(2) && !comp.legs.includes(1) ? 'גומלין ' : ''}${stage} ${comp.name}`;
+  return comp.name;
+};
+
+const shortSeason = (season) => {
+  const m = String(season || '').match(/^(\d{4})-(\d{2})$/);
+  return m ? `${m[1].slice(2)}/${m[2]}` : season;
+};
 
 const ruleSuggestions = (facts, history = []) => {
   const out = [];
@@ -162,47 +193,53 @@ const ruleSuggestions = (facts, history = []) => {
     const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (clean && !out.some((s) => norm(s.name) === norm(clean))) out.push({ name: clean, why, source: 'rules' });
   };
-  const season = facts.season;
+  const { season, month } = facts;
   const has = (kind) => facts.competitions.filter((c) => c.kind === kind);
   const europe = has('europe');
   const leagues = has('league');
-  const cups = has('cup');
   const nations = has('national');
+  const cups = has('cup');
+  const num = (base) => `${base} ${nextNumber(history, base, season, month)}`;
 
-  // 1. מועד מיוחד
-  if (facts.holiday) {
-    const base = facts.dayKind === 'midweek' ? MIDWEEK_BASE : WEEKEND_BASE;
-    add(`${base} ${facts.holiday}`, `השבוע נופל על ${facts.holiday}`);
-  }
-
-  // 2. מה שמגדיר את השבוע
-  if (nations.length && !leagues.length) {
-    add(`חלון נבחרות ${nextNumber(history, 'חלון נבחרות', season)}`, `משוחקים רק משחקי נבחרות (${nations.map((c) => c.name).join(', ')})`);
-  }
-  if (europe.length && facts.dayKind !== 'weekend') {
-    const main = europe[0];
-    const round = main.rounds.length === 1 ? ` - ${main.rounds[0]}` : '';
-    add(`${main.name}${round}`, `אמצע שבוע עם ${europe.map((c) => c.name).join(', ')}`);
-    add(`ערב אירופי ${nextNumber(history, 'ערב אירופי', season)}`, 'משחקים אירופאיים באמצע השבוע');
-  }
-  if (cups.length && !europe.length && cups.reduce((n, c) => n + c.count, 0) >= leagues.reduce((n, c) => n + c.count, 0)) {
-    add(`שבוע גביע ${nextNumber(history, 'שבוע גביע', season)}`, `רוב המשחקים בגביע (${cups.map((c) => c.name).join(', ')})`);
+  // סוף העונה: השבוע האחרון בסוף מאי
+  if (month === 5 && facts.from && Number(facts.from.slice(8, 10)) >= 25) {
+    add(`סוף עונת ${shortSeason(season)}`, 'השבוע האחרון של העונה');
   }
 
-  // 3. המשך המספור של המנהל
-  const kindBase = facts.dayKind === 'weekend' ? WEEKEND_BASE : facts.dayKind === 'midweek' ? MIDWEEK_BASE : null;
-  // בסיס שמתאר ימים ("סופ"ש", "אמצע שבוע") ממשיך רק בשבוע מאותו סוג
-  const baseKind = (base) => (/סופ/.test(base) ? 'weekend' : /אמצע/.test(base) ? 'midweek' : null);
+  // פגרת נבחרות: משחקי נבחרות בלי ליגות
+  const count = (list) => list.reduce((n, c) => n + c.count, 0);
+  const isBreak = count(nations) >= 4 && count(nations) > count(leagues) && !europe.length;
+  if (isBreak) {
+    add(num(BREAK_BASE), `פגרת נבחרות (${nations.map((c) => c.name).join(', ')})`);
+    const main = nations[0];
+    const stage = main.stages[0] || (main.rounds.length === 1 && !/\d/.test(main.rounds[0]) ? main.rounds[0] : null);
+    add(stage ? `${main.name} - ${stage}` : main.name, `${main.name} בשבוע הזה`);
+  }
+
+  // אמצע שבוע אירופי: לפי המפעל הבכיר שמשוחק (אלופות לפני אירופה וקונפרנס)
+  // בהיסטוריה: אמצע שבוע נקרא על שם ליגת האלופות כשהיא משוחקת. ליגה
+  // אירופית וקונפרנס - רק בגמר; אחרת הם הצעה משנית, אחרי "אמצע שבוע N"
+  const rank = (c) => (/אלופות|champions/i.test(c.name) ? 0 : /אירופ|europa/i.test(c.name) ? 1 : 2);
+  const mainEurope = europe.length && facts.dayKind !== 'weekend' ? [...europe].sort((a, b) => rank(a) - rank(b))[0] : null;
+  const europeLeads = mainEurope && (rank(mainEurope) === 0 || mainEurope.stages.includes('גמר') || mainEurope.rounds.includes('גמר'));
+  if (europeLeads) add(europeName(mainEurope), `משוחקת ${mainEurope.name}`);
+
+  // הבסיס הרגיל לפי הימים, ממוספר בתוך החודש
+  if (facts.dayKind === 'weekend' || facts.dayKind === 'mixed') add(num(WEEKEND_BASE), `המספור של ${WEEKEND_BASE} בחודש הזה`);
+  if (facts.dayKind === 'midweek') add(num(MIDWEEK_BASE), 'אמצע שבוע בלי ליגת האלופות');
+  if (mainEurope && !europeLeads) add(europeName(mainEurope), `משוחקת ${mainEurope.name}`);
+  if (cups.length && !mainEurope && facts.dayKind !== 'weekend') {
+    add(`${cups[0].name}${cups[0].stages[0] ? ` - ${cups[0].stages[0]}` : ''}`, `משוחק ${cups[0].name}`);
+  }
+
+  // סגנון אחר שהמנהל משתמש בו (בליגות פרטיות עם מסורת משלהן)
+  const baseKind = (base) => (/סופ/.test(base) ? 'weekend' : /אמצע/.test(base) ? 'midweek' : /פגרת/.test(base) ? 'break' : null);
   for (const base of recentBases(history)) {
     const bk = baseKind(base);
-    if (bk && facts.dayKind !== 'mixed' && bk !== facts.dayKind) continue;
-    add(`${base} ${nextNumber(history, base, season)}`, 'המשך המספור של השבועות הקודמים');
+    if (bk === 'break' && !isBreak) continue;
+    if (bk && bk !== 'break' && facts.dayKind !== 'mixed' && bk !== facts.dayKind) continue;
+    add(num(base), 'המשך המספור של השבועות הקודמים');
   }
-  if (kindBase) add(`${kindBase} ${nextNumber(history, kindBase, season)}`, facts.dayKind === 'weekend' ? 'משחקים בסוף השבוע' : 'משחקים באמצע השבוע');
-
-  // 4. מחזור ליגה, כשכל הליגה הראשית באותו מחזור
-  const top = leagues[0];
-  if (top && top.rounds.length === 1 && /\d/.test(top.rounds[0])) add(top.rounds[0], `${top.name}: ${top.rounds[0]}`);
 
   return out;
 };

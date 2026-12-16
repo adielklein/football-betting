@@ -81,7 +81,9 @@ router.post('/name-suggestions', requireLeagueManager(fromCurrentLeague()), asyn
     const ai = await aiSuggestions({ facts, history: history.slice(0, 25), rules: rules.slice(0, 5), userId: req.authUser?._id });
 
     const seen = new Set();
-    const suggestions = [...ai.suggestions, ...rules].filter((s) => {
+    // ההצעה הראשונה של הכללים קודם (היא גם זו שממולאת לבד): מול ההיסטוריה
+    // היא פגעה בשם שהמנהל נתן בפועל כמעט בכל שבוע. אחריה ניסוחי ה-AI
+    const suggestions = [...rules.slice(0, 1), ...ai.suggestions, ...rules.slice(1)].filter((s) => {
       const key = s.name.replace(/["״׳']/g, '').trim();
       if (seen.has(key)) return false;
       seen.add(key);
