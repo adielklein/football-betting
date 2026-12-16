@@ -129,6 +129,12 @@ export default function GoliAgent({ scope = 'default' }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, [!!pos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resetPos = () => {
+    try { localStorage.removeItem(POS_KEY); } catch { /* */ }
+    setPos(null);
+    setOpen(false);
+    toast.success?.('רובוגול חזר למקום 👇');
+  };
   const tapOpen = () => { if (Date.now() - dragEnd.current < 400) return; setChirp(''); setOpen(true); };
   const [look, setLook] = useState(0);    // לאן העיניים מסתכלות (-1..1)
   const [mood, setMood] = useState('idle');
@@ -444,6 +450,12 @@ export default function GoliAgent({ scope = 'default' }) {
                     <button type="button" className="rg-x rg-new" onClick={resetChat} disabled={busy}
                       aria-label="שיחה חדשה" title="שיחה חדשה - מתחילים מההתחלה">
                       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" /></svg>
+                    </button>
+                  )}
+                  {pos && (
+                    <button type="button" className="rg-x rg-new" onClick={resetPos}
+                      aria-label="החזרת רובוגול למקום המקורי" title="החזרת רובוגול למקום המקורי (בפינה למטה)">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19L17 7" /><path d="M5 11v8h8" /></g></svg>
                     </button>
                   )}
                   <button type="button" className="rg-x" onClick={() => setOpen(false)} aria-label="סגירה">✕</button>
