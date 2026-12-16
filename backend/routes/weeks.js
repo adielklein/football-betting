@@ -43,6 +43,58 @@ router.get('/:id', async (req, res) => {
 });
 
 // Create new week
+// הצעות לשם שבוע חדש (services/weekNaming.js + weekNamesAi.js).
+// body: { from, to } - טווח התאריכים (YYYY-MM-DD). בלעדיו - החלון הבא לפי
+// היום (אמצע שבוע / סופ"ש). מחזיר גם את החלון השני, להחלפה בלחיצה
+router.post('/name-suggestions', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
+  const naming = require('../services/weekNaming');
+  const { aiSuggestions } = require('../services/weekNamesAi');
+  const { fetchUpcomingFixtures } = require('../services/scores365Api');
+  const { leagueFilter } = require('../services/leagueScope');
+  try {
+    const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const options = naming.windows(naming.israelToday());
+    let from = isDate(req.body?.from) ? req.body.from : options[0].from;
+    let to = isDate(req.body?.to) ? req.body.to : options[0].to;
+    if (to < from) [from, to] = [to, from];
+
+    // כל התחרויות הפעילות שיש להן לוח משחקים, במקביל (עם תקרה)
+    const leagues = await League.find({ active: true, scores365CompetitionId: { $ne: null } }).lean();
+    const fixturesByLeague = [];
+    const queue = [...leagues];
+    const worker = async () => {
+      while (queue.length) {
+        const league = queue.shift();
+        try {
+          const fixtures = await fetchUpcomingFixtures({ scores365CompetitionId: league.scores365CompetitionId, fromDate: from, toDate: to, includePast: true });
+          fixturesByLeague.push({ league, fixtures });
+        } catch (e) { /* תחרות שלא ענתה - בלעדיה */ }
+      }
+    };
+    const deadline = new Promise((resolve) => setTimeout(resolve, 15000));
+    await Promise.race([Promise.all(Array.from({ length: 6 }, worker)), deadline]);
+    queue.length = 0;
+
+    const facts = naming.weekFacts({ from, to, fixturesByLeague: [...fixturesByLeague] });
+    const history = await Week.find(leagueFilter(req), 'name season month createdAt').sort({ createdAt: -1 }).limit(40).lean();
+    const rules = naming.ruleSuggestions(facts, history);
+    const ai = await aiSuggestions({ facts, history: history.slice(0, 25), rules: rules.slice(0, 5), userId: req.authUser?._id });
+
+    const seen = new Set();
+    const suggestions = [...ai.suggestions, ...rules].filter((s) => {
+      const key = s.name.replace(/["״׳']/g, '').trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 5);
+
+    res.json({ from, to, month: facts.month, season: facts.season, facts, suggestions, ai: ai.status, windows: options });
+  } catch (error) {
+    console.error('❌ name-suggestions:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.post('/', requireLeagueManager(fromCurrentLeague()), async (req, res) => {
   try {
     const { name, month, season } = req.body;

@@ -121,6 +121,8 @@ app.use('/api/external', externalRoutes);
 app.use('/api/image-proxy', require('./routes/imageProxy'));
 // 📋 מסך "היום" ומצב שבוע - למנהלים בלבד
 app.use('/api/admin', require('./routes/admin'));
+// קריאת נתוני משחק לפיתוח - סביבת ניסוי בלבד, עם מפתח (routes/devExport.js)
+if (require('./services/environment').IS_STAGING) app.use('/api/dev', require('./routes/devExport').router);
 
 // Audit log endpoint - רק לאדמין הראשי
 // 📜 לוגים: השורות האחרונות שהשרת כתב, ומצב החיבור ל-365

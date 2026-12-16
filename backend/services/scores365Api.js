@@ -194,7 +194,8 @@ const fetchUpcomingFixtures = async ({ scores365CompetitionId, fromDate, toDate,
         // null תמיד - וזה מה שהשאיר את מסך הבדיקה בלי שם התחרות
         leagueName: g.competitionDisplayName || g.competition?.name || null,
         // שלב וסיבוב, כפי שהספק קורא להם: "מחזור 5", "שלב הבתים"
-        round: g.roundName || g.groupName || null,
+        // 365 מחזירים לפעמים "מחזור" בלי המספר, והמספר עצמו ב-roundNum
+        round: (g.roundName && !/\d/.test(g.roundName) && g.roundNum != null ? `${g.roundName} ${g.roundNum}` : g.roundName) || g.groupName || null,
         // האם לספק יש בכלל יחסים למשחק הזה. חוסך פנייה נפרדת למשחק
         // שאין עליו מה להביא
         hasOdds: g.hasBets !== false,

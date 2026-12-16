@@ -7,6 +7,7 @@ import { shirtsForMatch } from '../../data/kits';
 import LeagueLogo from '../LeagueLogo';
 import ImportMatchesModal from './ImportMatchesModal';
 import WeekPicker from './WeekPicker';
+import WeekNameSuggestions from './WeekNameSuggestions';
 import { CtaButton, Field, SheetSelect, GoliTip, LeagueSelect } from './adminUi';
 import { Sheet, primaryBtn, inputStyle } from '../player/LeagueSheets';
 import { toast } from '../../services/toast';
@@ -976,8 +977,10 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
       {createWeekOpen && (
         <Sheet title="➕ שבוע חדש" sub="אחרי היצירה עוברים ישר להוספת משחקים" onClose={() => setCreateWeekOpen(false)} labelId="admin-new-week">
           <div style={{ marginTop: '0.8rem' }}>
+            <WeekNameSuggestions currentName={newWeek.name}
+              onPick={(v) => setNewWeek((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== '')) }))} />
             <Field label="שם השבוע">
-              <input type="text" placeholder="לדוגמה: שבוע 1" value={newWeek.name} autoFocus
+              <input type="text" placeholder="לדוגמה: שבוע 1" value={newWeek.name}
                 onChange={(e) => setNewWeek({ ...newWeek, name: e.target.value })} style={inputStyle} />
             </Field>
             <div style={{ display: 'flex', gap: 8 }}>
