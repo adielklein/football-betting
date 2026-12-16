@@ -199,7 +199,7 @@ export default function GoliAgent({ scope = 'default' }) {
   };
 
   const send = async (text, voice) => {
-    const pic = voice ? null : image;
+    const pic = image;
     const t = voice ? '🎤 הודעה קולית' : (String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : ''));
     if (!t || busy) return;
     // התמונה / ההקלטה נשלחות רק עם ההודעה הזו (בהיסטוריה נשאר רק הטקסט)
@@ -449,7 +449,7 @@ export default function GoliAgent({ scope = 'default' }) {
                 {image && (
                   <div className="rg-attach">
                     <img src={image.url} alt="" />
-                    <span>צילום מסך מצורף · אפשר לשלוח כמו שהוא</span>
+                    <span>צילום מסך מצורף · לשלוח כמו שהוא, לכתוב או להקליט 🎤</span>
                     <button type="button" onClick={() => setImage(null)} aria-label="הסרת התמונה">✕</button>
                   </div>
                 )}
@@ -468,11 +468,13 @@ export default function GoliAgent({ scope = 'default' }) {
                   <button type="button" className="rg-round ghost" onClick={() => fileRef.current?.click()} disabled={busy}
                     aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
                   <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="מה עושים?" maxLength={600} disabled={busy} />
-                  {!input.trim() && !image ? (
-                    <button type="button" className="rg-round send mic" onClick={startRec} disabled={busy} aria-label="הודעה קולית" title="הודעה קולית">
+                  {/* מיקרופון כשאין טקסט - גם עם צילום מסך מצורף (התמונה נשלחת עם ההקלטה) */}
+                  {!input.trim() && (
+                    <button type="button" className={`rg-round ${image ? 'ghost' : 'send'} mic`} onClick={startRec} disabled={busy} aria-label="הודעה קולית" title="הודעה קולית">
                       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></g></svg>
                     </button>
-                  ) : (
+                  )}
+                  {(input.trim() || image) && (
                     <button type="submit" className="rg-round send" disabled={!canSend} aria-label="שליחה">
                       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
                     </button>

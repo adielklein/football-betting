@@ -150,8 +150,9 @@ router.post('/chat', async (req, res) => {
       if (!AUDIO_TYPES.includes(mime) || !data || data.length > MAX_AUDIO_B64 || !b64ok(data)) {
         return res.status(400).json({ message: 'ההקלטה לא נתמכת או ארוכה מדי (עד דקה)' });
       }
+      // הטקסט של בועת ההקלטה מוחלף; צילום מסך שצורף איתה נשאר
       const last = turns[turns.length - 1];
-      last.parts = [{ text: 'הודעה קולית מהמנהל:' }, { inlineData: { mimeType: mime, data } }];
+      last.parts = [{ text: 'הודעה קולית מהמנהל' + (image ? ' (על צילום המסך המצורף)' : '') + ':' }, ...last.parts.filter((p) => p.inlineData), { inlineData: { mimeType: mime, data } }];
     }
 
     const snap = await agent.buildSnapshot(scope);
