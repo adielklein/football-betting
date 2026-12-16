@@ -117,3 +117,18 @@ test('פתיחת שבוע עם נוסח הודעה: רק למנהל הראשי, 
   assert.ok(toolsFor('admin').find((t) => t.name === 'activate_week').parameters.properties.title);
   assert.ok(!toolsFor('manager').find((t) => t.name === 'activate_week').parameters.properties.title);
 });
+
+test('תמונה להודעה: עולה רק כשהמודל ביקש, ורק למנהל הראשי', async () => {
+  let uploads = 0;
+  const image = async () => { uploads++; return 'https://i.ibb.co/x/pic.jpg'; };
+  const a = await toActions([{ name: 'activate_week', args: { week: 'W1', title: 'כותרת', use_image: true } }], snap, { role: 'admin', fixtures, image });
+  assert.equal(a.actions[0].image, 'https://i.ibb.co/x/pic.jpg');
+  assert.equal(a.actions[0].steps[0].body.imageUrl, 'https://i.ibb.co/x/pic.jpg');
+  const p = await toActions([{ name: 'push_all', args: { title: 't', body: 'b', use_image: true } }], snap, { role: 'admin', fixtures, image });
+  assert.equal(p.actions[0].steps[0].body.imageUrl, 'https://i.ibb.co/x/pic.jpg');
+  const no = await toActions([{ name: 'activate_week', args: { week: 'W1' } }], snap, { role: 'admin', fixtures, image });
+  assert.equal(no.actions[0].steps[0].body.imageUrl, undefined);
+  const m = await toActions([{ name: 'activate_week', args: { week: 'W1', use_image: true } }], snap, { role: 'manager', fixtures, image });
+  assert.equal(m.actions[0].steps[0].body.imageUrl, undefined);
+  assert.equal(uploads, 2);
+});

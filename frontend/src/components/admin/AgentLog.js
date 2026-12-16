@@ -79,6 +79,7 @@ export default function AgentLog() {
                       {m.actions?.map((a) => (
                         <div key={a.key || a.title} style={{ marginTop: 4, fontSize: 'var(--fs-xs)', padding: '5px 9px', borderRadius: 8, background: a.danger ? '#fef2f2' : '#ecfeff', border: `1px solid ${a.danger ? '#fecaca' : '#a5f3fc'}`, color: '#1f2937' }}>
                           <b>{a.title}</b> · {STATE[a.state] || a.state}{a.error ? ` (${a.error})` : ''}
+                          {a.image && <img src={a.image} alt="" style={{ display: 'block', maxWidth: 160, maxHeight: 100, borderRadius: 6, marginTop: 4 }} />}
                         </div>
                       ))}
                       <div style={{ fontSize: 10.5, color: 'var(--text-3, #999)', marginTop: 2 }}>{m.at ? fmt(m.at) : ''}{m.model ? ` · ${m.model}` : ''}</div>

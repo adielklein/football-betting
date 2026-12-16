@@ -53,7 +53,7 @@ const scopeOf = async (req) => {
 // של אותו משתמש באותה ליגה; אחרת נפתחת שיחה חדשה.
 const MAX_SAVED = 300;
 const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
-const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
+const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, image: a.image, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
 const mine = (req, scope) => ({ userId: req.authUser._id, privateLeagueId: scope.leagueId });
 
 async function saveTurn(req, scope, snap, { user, model }) {
@@ -203,7 +203,10 @@ router.post('/chat', async (req, res) => {
         if ((again.calls || []).length) result = { ...again, text: result.text };
       } catch (e) { console.warn('🤖 [agent] ניסיון חוזר נכשל:', e.message); }
     }
-    const made = await agent.toActions(result.calls || [], snap, { role: scope.role });
+    // תמונה להודעה: עולה לשרת התמונות רק אם המודל ביקש לצרף אותה (פעם אחת)
+    let uploaded = null;
+    const upload = image ? () => (uploaded = uploaded || require('../services/pushNotifications').uploadImageToImgBB(image.data).catch((e) => { console.warn('🤖 [agent] העלאת תמונה נכשלה:', e.message); return null; })) : null;
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload });
     console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
     const stamp = Date.now().toString(36);

@@ -215,14 +215,18 @@ const MANAGER_TOOLS = [
   fn('delete_week', 'מחיקת שבוע עם כל המשחקים וההימורים שלו', { week: WEEK }, ['week'])
 ];
 const ADMIN_ONLY_TOOLS = [
-  fn('push_all', 'הודעת פוש לכל המשתמשים באפליקציה (רק למנהל הראשי)', { title: S('כותרת קצרה'), body: S('תוכן ההודעה') }, ['title', 'body'])
+  fn('push_all', 'הודעת פוש לכל המשתמשים באפליקציה (רק למנהל הראשי)', {
+    title: S('כותרת קצרה'), body: S('תוכן ההודעה'),
+  use_image: { type: 'BOOLEAN', description: 'לצרף להודעה את התמונה שהמנהל צירף להודעה הזו - רק אם ביקש במפורש להשתמש בה בהודעה' }
+  }, ['title', 'body'])
 ];
 // למנהל הראשי: פתיחת שבוע עם נוסח הודעה משלו (השרת מתעלם מנוסח של מנהל זוטר)
 const ADMIN_ACTIVATE = fn('activate_week', 'פתיחת שבוע להימורים (כל משחק ננעל בשעת הפתיחה שלו) ושליחת הודעת פתיחה לשחקנים. אפשר נוסח משלך להודעה (למשל מצחיק) - הוא מוצג למנהל באישור.', {
   week: WEEK,
   notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' },
   title: S('כותרת ההודעה (לא חובה; בלי - הנוסח הרגיל)'),
-  body: S('תוכן ההודעה (לא חובה)')
+  body: S('תוכן ההודעה (לא חובה)'),
+  use_image: { type: 'BOOLEAN', description: 'לצרף להודעה את התמונה שהמנהל צירף להודעה הזו - רק אם ביקש במפורש להשתמש בה בהודעה' }
 }, ['week']);
 const toolsFor = (role) => (role === 'admin'
   ? [...MANAGER_TOOLS.map((t) => (t.name === 'activate_week' ? ADMIN_ACTIVATE : t)), ...ADMIN_ONLY_TOOLS]
@@ -247,6 +251,7 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 - שאלות על שיאים, בולים, נקודות והיסטוריה ("היה כבר מישהו עם 5 בולים?", "מי הכי טוב?"): ענה לפי סעיף השיאים בתמונת המצב - הוא מכסה את כל ההיסטוריה של הליגה. ציין שמות, מספרים ושבועות. אל תגיד שאין לך גישה להיסטוריה.
 - תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365), אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.
 - מחיקות: רק כשביקשו במפורש.
+- תמונה להודעה: ${snap.role === 'admin' ? 'אם המנהל צירף תמונה וביקש להשתמש בה בהודעה (פתיחת שבוע או פוש) - use_image: true. תמונה שצורפה כרשימת משחקים (צילום מוואטסאפ) היא לא תמונה להודעה. אם ביקש תמונה להודעה בלי לצרף אותה להודעה הנוכחית - בקש שיצרף אותה (📷) יחד עם הבקשה. אתה לא יכול לייצר תמונות.' : 'אין למנהל ליגה הודעות עם תמונה.'}
 - נוסח להודעת פתיחה (מצחיק / אישי): ${snap.role === 'admin' ? 'כתוב אותו בתשובה, ושים אותו ב-title וב-body של activate_week - הוא מוצג בכרטיס ונשלח רק אחרי אישור.' : 'מנהל ליגה שולח את הודעת הפתיחה הרגילה בלבד; אפשר להציע נוסח בטקסט, אבל הוא לא נשלח.'}
 - אם המנהל מתקן הצעה שעוד לא אושרה - הצע אותה שוב במלואה עם התיקון.
 
@@ -279,7 +284,10 @@ function describeWeek(snap, w) {
   return lines.join('\n');
 }
 
-async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {}) {
+// image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
+// נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, image = null } = {}) {
+  const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
   const allowed = new Set(toolsFor(role).map((t) => t.name));
   const out = [];
   const dropped = [];
@@ -372,10 +380,12 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
         const msg = !notify ? 'בלי הודעה'
           : nTitle || nBody ? `ההודעה לשחקנים:\n🔔 ${nTitle || '🏆 שבוע חדש הופעל!'}\n${nBody || `${w.name} נפתח להימורים!`}`
             : 'כולל הודעת הפתיחה הרגילה לשחקנים';
+        const img = notify ? await pic(args) : null;
         out.push({
           type: name, title: `פתיחת "${w.name}" להימורים`,
-          detail: [msg, describeWeek(snap, w)].filter(Boolean).join('\n'),
-          steps: [{ method: 'PATCH', path: `/weeks/${w.id}/activate`, body: { lockMode: 'match', sendNotifications: notify, ...(nTitle ? { notificationTitle: nTitle } : {}), ...(nBody ? { notificationBody: nBody } : {}) } }]
+          detail: [msg + (img ? '\n🖼️ עם התמונה שצירפת' : ''), describeWeek(snap, w)].filter(Boolean).join('\n'),
+          ...(img ? { image: img } : {}),
+          steps: [{ method: 'PATCH', path: `/weeks/${w.id}/activate`, body: { lockMode: 'match', sendNotifications: notify, ...(nTitle ? { notificationTitle: nTitle } : {}), ...(nBody ? { notificationBody: nBody } : {}), ...(img ? { imageUrl: img } : {}) } }]
         });
       } else if (name === 'deactivate_week') {
         const w = week(args.week);
@@ -398,7 +408,8 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
       } else if (name === 'push_all') {
         const title = cleanText(args.title, 60), body = cleanText(args.body, 200);
         if (!title || !body) throw new Error('bad push');
-        out.push({ type: name, title: `פוש לכל המשתמשים: "${title}"`, detail: body, steps: [{ method: 'POST', path: '/notifications/send-to-all', body: { title, body } }] });
+        const img = await pic(args);
+        out.push({ type: name, title: `פוש לכל המשתמשים: "${title}"`, detail: body + (img ? '\n🖼️ עם התמונה שצירפת' : ''), ...(img ? { image: img } : {}), steps: [{ method: 'POST', path: '/notifications/send-to-all', body: { title, body, ...(img ? { imageUrl: img } : {}) } }] });
       }
     } catch (e) {
       dropped.push(name);

@@ -8,6 +8,7 @@ const actionSchema = new mongoose.Schema({
   type: String,
   title: String,
   detail: String,
+  image: String,     // תמונה שצורפה להודעה (כתובת)
   danger: Boolean,
   hasSteps: Boolean,
   state: String,     // pending | done | error | rejected | note

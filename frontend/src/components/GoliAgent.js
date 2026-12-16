@@ -546,6 +546,7 @@ function ActionCard({ a, blocked, onRun, onReject }) {
   return (
     <div className={`rg-card ${kind} ${a.state}`}>
       <div className="rg-card__title">{a.danger ? '⚠️ ' : a.state === 'note' ? 'ℹ️ ' : '⚡ '}{a.title}</div>
+      {a.image && <img className="rg-card__img" src={a.image} alt="התמונה שתצורף להודעה" />}
       {a.detail && (
         <div className="rg-card__detail">
           {shown.join('\n')}
@@ -646,6 +647,7 @@ const CSS = `
 .rg-msg{max-width:86%;padding:9px 13px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
 .rg-msg.bot{border-radius:18px 18px 18px 6px;background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.22);color:#e0f7ff}
 .rg-msg.me{border-radius:18px 18px 6px 18px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;box-shadow:0 6px 18px rgba(79,70,229,.35)}
+.rg-card__img{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin:6px 0 4px;border:1px solid rgba(255,255,255,.12)}
 .rg-copy{display:inline-flex;align-items:center;gap:4px;margin:3px 4px 0;padding:3px 9px;border-radius:999px;border:1px solid rgba(34,211,238,.2);background:rgba(255,255,255,.04);color:#8fd3ea;font-size:11.5px;cursor:pointer}
 .rg-copy.done{color:#34d399;border-color:rgba(52,211,153,.4)}
 .rg-msg.fresh{animation:rgIn .28s ease both}
