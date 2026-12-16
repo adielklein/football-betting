@@ -19,6 +19,8 @@ const MAX_IMAGE_B64 = 4 * 1024 * 1024;
 const AUDIO_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/aac', 'audio/mpeg', 'audio/wav', 'audio/x-m4a'];
 const MAX_AUDIO_B64 = 3 * 1024 * 1024;
 const b64ok = (d) => /^[A-Za-z0-9+/=]+$/.test(d.slice(0, 200));
+// "הנה ההצעה, אפשר לאשר למטה" בלי כרטיס
+const PROMISED = /הנה ההצעה|אפשר לאשר|לאשר למטה/;
 const HEARD = /^\s*שמעתי:\s*(.+?)\s*(?:\n|$)/;
 const PER_MINUTE = 6;
 const PER_DAY = 120;
@@ -119,6 +121,7 @@ router.get('/log', async (req, res) => {
 
 router.get('/status', async (req, res) => {
   const scope = await scopeOf(req);
+  if (scope && gemini.isEnabled()) agent.warmFixtures().catch(() => {});
   res.json({ allowed: !!scope, enabled: gemini.isEnabled(), role: scope?.role || null });
 });
 
@@ -166,7 +169,8 @@ router.post('/chat', async (req, res) => {
       last.parts.splice(1, 0, { text: `הטקסט שבצילום המסך, כפי שהועתק מילה במילה:\n\n${seen}\n` });
     }
     const tools = agent.toolsFor(scope.role);
-    const result = await gemini.generate({
+    const started = Date.now();
+    let result = await gemini.generate({
       systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
       contents: turns,
       tools: [{ functionDeclarations: tools }],
@@ -182,7 +186,22 @@ router.post('/chat', async (req, res) => {
       budgetMs: 50000
     });
 
+    // המודל כתב "הנה ההצעה" אבל לא קרא לאף כלי - שואלים שוב, הפעם חייב לקרוא
+    if (!(result.calls || []).length && PROMISED.test(result.text || '')) {
+      console.warn(`🤖 [agent] ${result.model} הבטיח הצעה בלי כלי - מנסה שוב`);
+      try {
+        const again = await gemini.generate({
+          systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
+          contents: [...turns, { role: 'model', parts: [{ text: result.text }] }, { role: 'user', parts: [{ text: 'לא הופיע כרטיס. הצע את זה עכשיו דרך הכלי המתאים.' }] }],
+          tools: [{ functionDeclarations: tools }],
+          toolConfig: { functionCallingConfig: { mode: 'ANY' } },
+          generationConfig: { temperature: 0.2, maxOutputTokens: 4000 }
+        }, { prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'], race: 2, raceMs: 20000, budgetMs: 30000 });
+        if ((again.calls || []).length) result = { ...again, text: result.text };
+      } catch (e) { console.warn('🤖 [agent] ניסיון חוזר נכשל:', e.message); }
+    }
     const made = await agent.toActions(result.calls || [], snap, { role: scope.role });
+    console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
     const stamp = Date.now().toString(36);
     const actions = made.actions.map((a, i) => ({ ...a, key: `${stamp}_${i}` }));
@@ -202,7 +221,7 @@ router.post('/chat', async (req, res) => {
     res.json({ reply, heard, actions, chatId, model: result.model, role: scope.role, league: snap.leagueName });
   } catch (error) {
     console.error('❌ [agent]', error.status || '', error.message);
-    const busy = [429, 503].includes(error.status);
+    const busy = [429, 503, 0].includes(error.status) || /timeout/i.test(error.message || '');
     res.status(busy ? 503 : 500).json({ message: busy ? 'ה-AI עמוס כרגע, נסה שוב בעוד רגע 🤖' : 'משהו השתבש אצלי, נסה שוב' });
   }
 });

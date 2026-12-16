@@ -50,6 +50,14 @@ async function upcoming(competitions, from, to) {
   }
 }
 
+// חימום הלוח כשהחלון של רובוגול נפתח (routes/agent.js /status), כדי
+// שההודעה הראשונה לא תחכה ל-365
+async function warmFixtures() {
+  const League = require('../models/League');
+  const competitions = await League.find({ active: true }, 'name scores365CompetitionId').lean();
+  await Promise.all(naming.windows(naming.israelToday()).slice(0, 2).map((w) => upcoming(competitions, w.from, w.to)));
+}
+
 async function buildSnapshot({ leagueId, role }) {
   const Week = require('../models/Week');
   const Match = require('../models/Match');
@@ -99,8 +107,9 @@ async function buildSnapshot({ leagueId, role }) {
   // המשחקים האמיתיים בחלונות הקרובים - המודל בוחר מהם ולא ממציא
   const compName = new Map(competitions.map((c) => [String(c._id), c.name]));
   const seen = new Set();
-  for (const w of wins.slice(0, 2)) {
-    const list = await upcoming(competitions, w.from, w.to);
+  const lists = await Promise.all(wins.slice(0, 2).map((w) => upcoming(competitions, w.from, w.to)));
+  for (const [wi, w] of wins.slice(0, 2).entries()) {
+    const list = lists[wi];
     lines.push('');
     if (list === null) { lines.push(`משחקים ב-365 ל${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to}: לא זמינים כרגע`); continue; }
     lines.push(`משחקים ב-365 ל${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to} (רק אלה קיימים בחלון הזה):`);
@@ -415,4 +424,4 @@ async function defaultFixtures(comps, from, to) {
   return all.map(({ kickoffIso, ...m }) => m);
 }
 
-module.exports = { cleanName, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, NEW_WEEK };
+module.exports = { cleanName, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, NEW_WEEK };
