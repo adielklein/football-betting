@@ -376,6 +376,14 @@ const runResultsSync = async () => {
 // כל שעה בדקה 17 (כדי לא להתנגש עם שעה עגולה ולחסוך טראפיק לאתרים אחרים)
 cron.schedule('17 * * * *', runResultsSync, { timezone: 'Asia/Jerusalem' });
 // 💤 ליגות פרטיות נטושות מושהות פעם ביום, בצהריים - בלילה השרת ישן (services/leagueIdle)
+// 00:05 - הצעות לשם שבוע מוכנות מראש לכל ליגה פעילה (מה משוחק בחלון הקרוב
+// וניסוחי ה-AI בסגנון של הליגה), כדי שחלון "שבוע חדש" ייפתח מיד
+cron.schedule('5 0 * * *', () => {
+  if (mongoose.connection.readyState !== 1) return;
+  require('./services/weekNameService').prepareAll()
+    .then((r) => console.log(`🏷️ [week names] הוכן מראש: ${r.windows} חלונות, ${r.leagues} ליגות, AI ${r.ai} / נכשל ${r.failed}`))
+    .catch((e) => console.warn('🏷️ [week names] ההכנה הלילית נכשלה:', e.message));
+}, { timezone: 'Asia/Jerusalem' });
 cron.schedule('23 12 * * *', () => require('./services/leagueIdle').pauseIdleLeagues().catch((e) => console.warn('💤 [leagues] השהיה נכשלה:', e.message)), { timezone: 'Asia/Jerusalem' });
 // 🗑️ ליגות שנמחקו והגיע מועד המחיקה הסופית שלהן (services/leagueDelete)
 cron.schedule('27 12 * * *', () => require('./services/leagueDelete').purgeDue().catch((e) => console.warn('🗑️ [leagues] מחיקה סופית נכשלה:', e.message)), { timezone: 'Asia/Jerusalem' });

@@ -19,7 +19,7 @@ const chip = (active) => ({
   borderRadius: 999, padding: '6px 12px', fontSize: 'var(--fs-sm)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit'
 });
 
-export default function WeekNameSuggestions({ currentName, onPick }) {
+export default function WeekNameSuggestions({ currentName, onPick, onData }) {
   const [range, setRange] = useState(null); // null = ברירת המחדל של השרת
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +41,8 @@ export default function WeekNameSuggestions({ currentName, onPick }) {
       .then((j) => {
         if (!alive) return;
         setData(j);
+        // מה הוצע - נשלח עם יצירת השבוע, כדי שהליגה תלמד מה המנהל בחר
+        onData?.({ from: j.from, to: j.to, dayKind: j.facts?.dayKind, suggested: (j.suggestions || []).map(({ name, source }) => ({ name, source })) });
         // ממלאים לבד רק פעם אחת, ורק אם המנהל עוד לא הקליד שם
         const first = j.suggestions?.[0];
         if (first && !autoFilled.current && !nameRef.current) {
@@ -95,6 +97,7 @@ export default function WeekNameSuggestions({ currentName, onPick }) {
           </div>
           <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #888)', marginTop: 6 }}>
             💡 הצעות בלבד - אפשר לערוך את השם או לכתוב כל שם אחר
+            {data.learning?.samples ? ` · ההצעות לומדות מהשמות שבחרת (${data.learning.samples} שבועות)` : ''}
           </div>
         </>
       )}

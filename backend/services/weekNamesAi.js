@@ -23,7 +23,7 @@ const overLimit = (userId) => {
   return false;
 };
 
-const buildPrompt = (facts, history, rules) => {
+const buildPrompt = (facts, history, rules, corrections = []) => {
   const comps = facts.competitions.length
     ? facts.competitions.map((c) => `- ${c.name} (${KIND[c.kind]}): ${c.count} משחקים${c.rounds.length ? `, ${c.rounds.join(' / ')}` : ''}`).join('\n')
     : '- לא נמצאו משחקים בטווח הזה';
@@ -46,9 +46,11 @@ const buildPrompt = (facts, history, rules) => {
     'הצעות שכבר חושבו לפי כללים (אפשר לאמץ, לשפר או להציע אחרות):',
     rules.map((r) => `- ${r.name}`).join('\n') || '- אין',
     '',
+    corrections.length ? 'כך המנהל תיקן הצעות קודמות (למד מזה את הטעם שלו, וזה גובר על הכללים):' : '',
+    corrections.map((c) => `- הוצע "${c.suggested}", המנהל בחר "${c.chosen}"`).join('\n'),
     'השם עצמו בלבד: בלי שם החודש, בלי סוגריים ובלי תאריכים (החודש נשמר בשדה נפרד).',
     'החזר 3 הצעות שונות, הטובה ביותר ראשונה, וסיבה קצרה (עד 8 מילים) לכל אחת.'
-  ].filter((l) => l !== '').join('\n');
+  ].filter((l) => l !== '' && l != null).join('\n');
 };
 
 const SCHEMA = {
@@ -69,12 +71,13 @@ const SCHEMA = {
 // "סופ"ש 1 (דצמבר)" -> "סופ"ש 1": החודש נשמר בשדה משלו
 const cleanName = (v) => String(v || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
-const aiSuggestions = async ({ facts, history, rules, userId }) => {
+// userId 'cron' = ההכנה הלילית: יש לה תקרה משלה (MAX_LEAGUES), לא של מנהל
+const aiSuggestions = async ({ facts, history, rules, corrections = [], userId }) => {
   if (!gemini.isEnabled()) return { suggestions: [], status: 'off' };
-  if (overLimit(userId)) return { suggestions: [], status: 'limit' };
+  if (userId !== 'cron' && overLimit(userId)) return { suggestions: [], status: 'limit' };
   try {
     const result = await gemini.generate({
-      contents: [{ role: 'user', parts: [{ text: buildPrompt(facts, history, rules) }] }],
+      contents: [{ role: 'user', parts: [{ text: buildPrompt(facts, history, rules, corrections) }] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.7, maxOutputTokens: 400 }
     }, {
       // החלון מחכה לתשובה: המודל הקל עונה בשנייה-שתיים, והגדולים נתקעים

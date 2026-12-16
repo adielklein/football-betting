@@ -32,6 +32,8 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
   const [newWeek, setNewWeek] = useState({ name: '', month: '', season: '2026-27' });
+  // מה הוצע בחלון "שבוע חדש" (WeekNameSuggestions) - נשלח עם היצירה, ללמידה
+  const nameSuggestionsRef = useRef(null);
   const [newMatch, setNewMatch] = useState({ leagueId: '', team1: '', team2: '', date: '', time: '', oddsHome: '', oddsDraw: '', oddsAway: '' });
   const [editingMatch, setEditingMatch] = useState({});
   const [editingWeek, setEditingWeek] = useState(null);
@@ -333,7 +335,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
       const response = await fetch(`${API_URL}/weeks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newWeek)
+        body: JSON.stringify({ ...newWeek, nameSuggestions: nameSuggestionsRef.current || undefined })
       });
 
       if (!response.ok) {
@@ -343,6 +345,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
 
       const created = await response.json();
       setNewWeek({ name: '', month: '', season: '2026-27' });
+      nameSuggestionsRef.current = null;
       await loadWeeks();
 
       // עוברים מיד לשבוע החדש ופותחים את "הוסף משחק", כדי שאפשר יהיה
@@ -977,7 +980,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
       {createWeekOpen && (
         <Sheet title="➕ שבוע חדש" sub="אחרי היצירה עוברים ישר להוספת משחקים" onClose={() => setCreateWeekOpen(false)} labelId="admin-new-week">
           <div style={{ marginTop: '0.8rem' }}>
-            <WeekNameSuggestions currentName={newWeek.name}
+            <WeekNameSuggestions currentName={newWeek.name} onData={(d) => { nameSuggestionsRef.current = d; }}
               onPick={(v) => setNewWeek((prev) => ({ ...prev, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== '')) }))} />
             <Field label="שם השבוע">
               <input type="text" placeholder="לדוגמה: שבוע 1" value={newWeek.name}
