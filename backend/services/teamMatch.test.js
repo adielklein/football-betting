@@ -45,3 +45,15 @@ test('ציונים בסיסיים', () => {
   assert.ok(nameScore('man utd', 'Manchester United') >= 0.5);
   assert.ok(nameScore('מכבי', 'מכבי חיפה') < 0.5);
 });
+
+test('קבוצות שחולקות מילה לא מתבלבלות, וקיצורים לא נפתחים בשם של 365', () => {
+  const f = [
+    { externalId: 1, team1: 'מנצ\'סטר סיטי', team2: 'האל סיטי', team1En: 'Manchester City', team2En: 'Hull City' },
+    { externalId: 2, team1: 'ארסנל', team2: 'מנצ\'סטר יונייטד', team1En: 'Arsenal', team2En: 'Manchester United' }
+  ];
+  const r = matchRows([{ home: 'מנצ\'סטר סיטי', away: 'מנצ\'סטר יונייטד', homeEn: 'Manchester City', awayEn: 'Manchester United' }], f);
+  assert.deepStrictEqual(r.found, []);
+  assert.ok(nameScore('אתלטיקו מדריד', 'ריאל מדריד') < 0.5);
+  assert.ok(nameScore('מנצסטר יונייטד', 'האל סיטי') < 0.5);
+  assert.ok(nameScore('ספרס', 'טוטנהאם הוטספר') >= 0.9);
+});

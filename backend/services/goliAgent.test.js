@@ -73,3 +73,22 @@ test('שם עם תו זר במקום גרשיים - מתוקן', () => {
   assert.equal(cleanName('סופ้ש 1'), 'סופ"ש 1');
   assert.equal(cleanName('ליגת האלופות - גומלין'), 'ליגת האלופות - גומלין');
 });
+
+test('import_fixtures: רק כינויים מהרשימה של 365, בלי כפילויות', async () => {
+  const s2 = { refs: { ...snap.refs, F: {
+    F1: { date: '19.12', time: '17:00', team1: 'ארסנל', team2: 'צ\'לסי', team1En: 'Arsenal', team2En: 'Chelsea', ymd: '2026-12-19', leagueId: 'c1', externalId: 1 },
+    F2: { date: '20.12', time: '18:30', team1: 'ליברפול', team2: 'אברטון', team1En: 'Liverpool', team2En: 'Everton', ymd: '2026-12-20', leagueId: 'c1', externalId: 2 }
+  } } };
+  const r = await toActions([
+    { name: 'create_week', args: { name: 'סופ"ש 3' } },
+    { name: 'import_fixtures', args: { week: 'new', fixtures: ['F2', 'F9', 'F2'] } }
+  ], s2, { role: 'manager', fixtures });
+  assert.equal(r.actions.length, 2);
+  const body = r.actions[1].steps[0].body;
+  assert.equal(body.weekId, NEW_WEEK);
+  assert.equal(body.matches.length, 1);
+  assert.equal(body.matches[0].team1, 'ליברפול');
+  assert.equal(body.matches[0].team1En, undefined);
+  const bad = await toActions([{ name: 'import_fixtures', args: { week: 'W1', fixtures: ['F7'] } }], s2, { role: 'admin', fixtures });
+  assert.deepEqual(bad.dropped, ['import_fixtures']);
+});

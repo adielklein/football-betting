@@ -30,11 +30,15 @@ const tokens = (s) => expand(s).split(' ').filter((w) => w.length > 1 || /\d/.te
 const GENERIC = new Set(['מכבי', 'הפועל', 'עירוני', 'בני', 'בית', 'united', 'city', 'real', 'fc', 'אתלטיקו', 'ריאל', 'סיטי', 'maccabi', 'hapoel']);
 
 // עד כמה השם מהרשימה מתאים לשם של 365 (0-1)
+// הקיצורים נפתחים רק בצד של הרשימה: השם של 365 כבר מלא, ופתיחה שלו
+// הייתה הופכת את "האל סיטי" ל"האל מנצסטר סיטי"
+const ctokens = (s) => norm(s).split(' ').filter((w) => w.length > 1 || /\d/.test(w));
+
 function nameScore(query, candidate) {
-  const q = expand(query), c = expand(candidate);
+  const q = expand(query), c = norm(candidate);
   if (!q || !c) return 0;
   if (q === c) return 1;
-  const qt = tokens(query), ct = tokens(candidate);
+  const qt = tokens(query), ct = ctokens(candidate);
   if (!qt.length || !ct.length) return 0;
   const onlyGeneric = qt.every((w) => GENERIC.has(w));
   if (!onlyGeneric && (c.includes(q) || q.includes(c))) return 0.9;
@@ -43,6 +47,13 @@ function nameScore(query, candidate) {
   if (!hit.length) return 0;
   // מילה ייחודית שהתאימה ("טוטנהאם") שווה יותר ממילה כללית ("מכבי", "הפועל")
   const strong = hit.filter((w) => !GENERIC.has(w)).length;
+  // שתי קבוצות שחולקות מילה ("מנצסטר יונייטד" / "מנצסטר סיטי", "אתלטיקו
+  // מדריד" / "ריאל מדריד"): לשני הצדדים נשארת מילה משלהם - זו לא אותה קבוצה
+  const own = (w) => w.length >= 3;
+  const close = (w, x) => x === w || (w.length >= 3 && (x.startsWith(w) || w.startsWith(x)));
+  const qLeft = qt.filter((w) => own(w) && !ct.some((x) => close(w, x)));
+  const cLeft = ct.filter((x) => own(x) && !qt.some((w) => close(w, x)));
+  if (qLeft.length && cLeft.length) return 0.2;
   const ratio = hit.length / Math.max(qt.length, 1);
   return strong ? 0.5 + 0.4 * ratio : 0.3 * ratio;
 }

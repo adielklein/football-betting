@@ -29,6 +29,27 @@ const fmtToday = (d) => new Intl.DateTimeFormat('he-IL', { timeZone: TZ, weekday
 const WEEKS = 6;          // שבועות אחרונים בתמונה
 const WEEKS_WITH_MATCHES = 3;
 
+// לוח המשחקים מ-365 לחלון, בזיכרון לעשרים דקות (כל הודעה בונה תמונת מצב)
+const FIX_TTL = 20 * 60 * 1000;
+const fixCache = new Map();
+async function upcoming(competitions, from, to) {
+  const key = `${from}|${to}`;
+  const hit = fixCache.get(key);
+  if (hit && Date.now() - hit.at < FIX_TTL) return hit.list;
+  const comps = competitions.filter((c) => c.scores365CompetitionId);
+  try {
+    const list = await Promise.race([
+      defaultFixtures(comps, from, to),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))
+    ]);
+    fixCache.set(key, { at: Date.now(), list: list.slice(0, 80) });
+    return list.slice(0, 80);
+  } catch (e) {
+    console.warn('🤖 [agent] לוח 365:', e.message);
+    return hit ? hit.list : null;
+  }
+}
+
 async function buildSnapshot({ leagueId, role }) {
   const Week = require('../models/Week');
   const Match = require('../models/Match');
@@ -49,7 +70,7 @@ async function buildSnapshot({ leagueId, role }) {
     Bet.aggregate([{ $match: { weekId: { $in: shown } } }, { $group: { _id: '$weekId', users: { $addToSet: '$userId' } } }])
   ]);
 
-  const refs = { W: {}, M: {}, C: {} };
+  const refs = { W: {}, M: {}, C: {}, F: {} };
   const weekRef = new Map();
   weeks.forEach((w, i) => { refs.W['W' + (i + 1)] = w; weekRef.set(String(w._id), 'W' + (i + 1)); });
   competitions.forEach((c, i) => { refs.C['C' + (i + 1)] = c; });
@@ -71,6 +92,23 @@ async function buildSnapshot({ leagueId, role }) {
     lines.push(`- ${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to}` +
       (w.name ? ` · שם מומלץ (לפי הסגנון והמספור של הליגה): "${w.name}"` : '') +
       (w.comps?.length ? ` · משוחקות: ${w.comps.join(', ')}` : ''));
+  }
+  // המשחקים האמיתיים בחלונות הקרובים - המודל בוחר מהם ולא ממציא
+  const compName = new Map(competitions.map((c) => [String(c._id), c.name]));
+  const seen = new Set();
+  for (const w of wins.slice(0, 2)) {
+    const list = await upcoming(competitions, w.from, w.to);
+    lines.push('');
+    if (list === null) { lines.push(`משחקים ב-365 ל${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to}: לא זמינים כרגע`); continue; }
+    lines.push(`משחקים ב-365 ל${w.kind === 'weekend' ? 'סופ"ש' : 'אמצע שבוע'} ${w.from} עד ${w.to} (רק אלה קיימים בחלון הזה):`);
+    const fresh = list.filter((f) => !seen.has(f.externalId));
+    if (!fresh.length) lines.push('- אין');
+    for (const f of fresh) {
+      seen.add(f.externalId);
+      const fr = 'F' + (Object.keys(refs.F).length + 1);
+      refs.F[fr] = f;
+      lines.push(`- ${fr}: ${f.date} ${f.time} · ${f.team1} - ${f.team2} · ${compName.get(String(f.leagueId)) || ''}`);
+    }
   }
   lines.push('');
   lines.push('שבועות (מהחדש לישן):');
@@ -117,6 +155,10 @@ const MANAGER_TOOLS = [
     teams: { type: 'ARRAY', items: S('שם קבוצה'), description: 'רק משחקים של הקבוצות האלה (לא חובה)' },
     max: N('לכל היותר כמה משחקים (לא חובה)')
   }, ['week', 'competitions', 'from', 'to']),
+  fn('import_fixtures', 'ייבוא משחקים נבחרים מרשימת המשחקים של 365 בתמונת המצב (לפי הכינויים F...). כך בוחרים "המשחקים הגדולים", "רק פרמיירליג וליגת העל" וכו\'.', {
+    week: WEEK,
+    fixtures: { type: 'ARRAY', items: S('כינוי משחק F...'), description: 'המשחקים שנבחרו' }
+  }, ['week', 'fixtures']),
   fn('import_listed_matches', 'ייבוא משחקים מרשימה שהמנהל נתן (טקסט או צילום מסך, למשל מוואטסאפ): כל משחק נמצא בלוח של 365 לפי שמות הקבוצות, בכל התחרויות.', {
     week: WEEK,
     matches: {
@@ -155,8 +197,11 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
 - השתמש רק בכינויים מתמונת המצב (W1, M3, C2). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
 - אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.
-- "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז import_matches עם week "new" לחלון המתאים מהרשימה. אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
-- רשימת משחקים (בטקסט או בתמונה, למשל צילום מוואטסאפ): קרא את כל המשחקים מהרשימה והשתמש ב-import_listed_matches (לא ב-import_matches). אם צריך גם לפתוח שבוע - קודם create_week ואז week "new". אם לא נכתבו תאריכים - אל תמציא; השרת מחפש בחלון הקרוב. אם התמונה לא קריאה או שאין בה משחקים - אמור זאת.
+- "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז ייבוא משחקים עם week "new". אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
+- לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
+- לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה.
+- "המשחקים הגדולים": קודם משחקים בין שתי קבוצות גדולות ודרבים, ואחריהם משחקים של קבוצה גדולה. גדולות באירופה: ריאל מדריד, ברצלונה, אתלטיקו, באיירן, דורטמונד, לייפציג, לברקוזן, ליברפול, מנצ'סטר סיטי, מנצ'סטר יונייטד, ארסנל, צ'לסי, טוטנהאם, אינטר, מילאן, יובנטוס, נאפולי, רומא, PSG. בליגת העל: מכבי תל אביב, מכבי חיפה, הפועל באר שבע, בית"ר ירושלים, הפועל תל אביב. עדיף לגוון בין הליגות.
+- רשימת משחקים שהמנהל נתן (בטקסט, בתמונה כמו צילום מוואטסאפ, או בהקלטה): אם כל המשחקים מהרשימה מופיעים ב"משחקים ב-365" - השתמש ב-import_fixtures עם הכינויים שלהם (התאם קיצורים: "סיטי" = מנצ'סטר סיטי, "ב"ש" = הפועל באר שבע). אחרת קרא את כל המשחקים מהרשימה והשתמש ב-import_listed_matches. אם צריך גם לפתוח שבוע - קודם create_week ואז week "new". אם לא נכתבו תאריכים - אל תמציא; השרת מחפש בחלון הקרוב. אם התמונה לא קריאה או שאין בה משחקים - אמור זאת.
 - הודעה קולית: השורה הראשונה בתשובה היא בדיוק "שמעתי: " ואחריה מה שהמנהל אמר, בקצרה ובמדויק. אחר כך ענה ופעל לפי מה שנאמר, כמו בהודעה כתובה. אם לא שומעים או לא מבינים - אמור זאת.
 - ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
 - שאלות על שיאים, בולים, נקודות והיסטוריה ("היה כבר מישהו עם 5 בולים?", "מי הכי טוב?"): ענה לפי סעיף השיאים בתמונת המצב - הוא מכסה את כל ההיסטוריה של הליגה. ציין שמות, מספרים ושבועות. אל תגיד שאין לך גישה להיסטוריה.
@@ -224,6 +269,16 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
           title: `ייבוא ${list.length} משחקים ל"${w.name}"`,
           detail: list.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
           steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(toBulk) } }]
+        });
+      } else if (name === 'import_fixtures') {
+        const w = week(args.week);
+        const picked = [...new Set(Array.isArray(args.fixtures) ? args.fixtures : [])].map((r) => snap.refs.F?.[r]).filter(Boolean);
+        if (!w || !picked.length) throw new Error('bad fixtures');
+        out.push({
+          type: name,
+          title: `ייבוא ${picked.length} משחקים ל"${w.name}"`,
+          detail: picked.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
+          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: picked.map(toBulk) } }]
         });
       } else if (name === 'import_listed_matches') {
         const w = week(args.week);

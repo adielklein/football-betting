@@ -133,7 +133,7 @@ function thinkingFor(model) {
 // chain is tried one by one. Free-tier models are often slow or busy, and each
 // has its own quota, so racing trades a few extra requests for a fast answer.
 // Streaming text (onText) is not offered while racing.
-async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS, race = 1 } = {}) {
+async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS, race = 1, raceMs = 40000 } = {}) {
   const deadline = Date.now() + budgetMs;
   const tried = [];
   let lastErr;
@@ -144,7 +144,8 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
     chain = chain.slice(race);
     const stop = new AbortController();
     const started = Date.now();
-    const runs = racers.map((model) => generateWith(model, body, Math.min(deadline - Date.now(), 40000), () => {}, stop.signal)
+    // raceMs: כמה מחכים למרוץ, כדי שאם כולם נתקעו יישאר זמן לגיבוי
+    const runs = racers.map((model) => generateWith(model, body, Math.min(deadline - Date.now(), raceMs), () => {}, stop.signal)
       .then((result) => {
         // An empty answer (no text, no calls) is not a win
         if (!result.text && !result.calls.length) throw new GeminiError(0, 'empty answer');

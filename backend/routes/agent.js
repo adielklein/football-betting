@@ -161,13 +161,16 @@ router.post('/chat', async (req, res) => {
       systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
       contents: turns,
       tools: [{ functionDeclarations: tools }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 1500 }
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4000 }
     }, {
       // שלושה מודלים במקביל, התשובה הראשונה התקינה מנצחת; אם שלושתם נכשלו -
       // שאר המודלים בשרשרת, אחד אחרי השני (services/gemini.js)
-      prefer: ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'],
-      race: 3,
-      budgetMs: 40000
+      // רק המודלים החזקים במרוץ: lite מהיר יותר אבל בוחר משחקים גרוע ולפעמים
+      // עונה בטקסט בלי להציע. הוא נשאר בשרשרת הגיבוי
+      prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'],
+      race: 2,
+      raceMs: 25000,
+      budgetMs: 50000
     });
 
     const made = await agent.toActions(result.calls || [], snap, { role: scope.role });
