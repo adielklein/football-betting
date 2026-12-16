@@ -94,6 +94,42 @@ export default function GoliAgent({ scope = 'default' }) {
   const still = reducedMotion();
   const [act, setAct] = useState('');      // תנועה חד-פעמית: hop / peek / spin / wave / happy
   const [chirp, setChirp] = useState(''); // משפט בבועה
+  // גרירה: הרובוט עובר לאן שגוררים אותו, והמקום נשמר במכשיר
+  const [pos, setPos] = useState(() => { try { return JSON.parse(localStorage.getItem(POS_KEY)) || null; } catch { return null; } });
+  const drag = useRef(null);
+  const dragEnd = useRef(0);
+  const onDown = (e) => {
+    if (e.button > 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: window.innerHeight - r.bottom, moved: false };
+    // תופסים את האצבע מיד: בגרירה מהירה היא יוצאת מהרובוט לפני שזוהתה גרירה
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* */ }
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 8) return;
+    d.moved = true;
+    setPos(clampPos({ x: d.ox + dx, y: d.oy - dy }));
+  };
+  const onUp = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) {
+      e.preventDefault();
+      setPos((p) => { const c = clampPos(p); try { localStorage.setItem(POS_KEY, JSON.stringify(c)); } catch { /* */ } return c; });
+      dragEnd.current = Date.now();
+    }
+  };
+  useEffect(() => {
+    if (!pos) return undefined;
+    const fit = () => setPos((p) => (p ? clampPos(p) : p));
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [!!pos]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tapOpen = () => { if (Date.now() - dragEnd.current < 400) return; setChirp(''); setOpen(true); };
   const [look, setLook] = useState(0);    // לאן העיניים מסתכלות (-1..1)
   const [mood, setMood] = useState('idle');
   const kb = useKeyboardOffset(open);
@@ -361,9 +397,15 @@ export default function GoliAgent({ scope = 'default' }) {
       {createPortal(
         <>
           {!open && (
-            <div className="rg-dock" style={{ bottom: 'calc(var(--bottom-nav-h, 0px) + 26px + env(safe-area-inset-bottom, 0px))' }}>
+            <div className={`rg-dock${pos && pos.x + BOT / 2 > window.innerWidth / 2 ? ' right' : ''}`}
+              style={pos
+                ? (pos.x + BOT / 2 > window.innerWidth / 2
+                  ? { bottom: pos.y, right: window.innerWidth - pos.x - BOT, left: 'auto' }
+                  : { bottom: pos.y, left: pos.x })
+                : { bottom: 'calc(var(--bottom-nav-h, 0px) + 26px + env(safe-area-inset-bottom, 0px))' }}>
               <button type="button" className={`goli-bot${still ? ' still' : ''}${busy ? ' thinking' : ''}`}
-                onClick={() => { setChirp(''); setOpen(true); }} aria-label="רובוגול - הסוכן החכם">
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => { drag.current = null; }}
+                onClick={tapOpen} aria-label="רובוגול - הסוכן החכם (אפשר לגרור)">
                 <span className={`goli-bot__act${act ? ` act-${act}` : ''}`}>
                   <span className="goli-bot__glow" aria-hidden="true" />
                   <span className="goli-bot__aura" aria-hidden="true" />
@@ -372,7 +414,7 @@ export default function GoliAgent({ scope = 'default' }) {
                 </span>
               </button>
               {chirp && (
-                <button type="button" className="rg-chirp" onClick={() => { setChirp(''); setOpen(true); }}>{chirp}</button>
+                <button type="button" className="rg-chirp" onClick={tapOpen}>{chirp}</button>
               )}
             </div>
           )}
@@ -572,11 +614,26 @@ function ActionCard({ a, blocked, onRun, onReject }) {
   );
 }
 
+const POS_KEY = 'robogol_pos';
+const BOT = 70;
+// בתוך המסך, ולא מתחת לסרגל התחתון
+const clampPos = (p) => {
+  if (!p) return p;
+  const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bottom-nav-h')) || 0;
+  return {
+    x: Math.round(Math.min(Math.max(p.x, 4), window.innerWidth - BOT - 4)),
+    y: Math.round(Math.min(Math.max(p.y, nav + 8), window.innerHeight - BOT - 60))
+  };
+};
+
 const CSS = `
 /* ── הרובוט המרחף ── */
-.rg-dock{position:fixed;left:12px;z-index:10400;display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+.rg-dock{position:fixed;left:12px;z-index:10400;display:flex;align-items:flex-end;gap:8px;pointer-events:none;direction:ltr}
+.rg-dock.right{direction:rtl}
+.rg-dock .rg-chirp{direction:rtl}
+.rg-dock.right .rg-chirp{transform-origin:right bottom;border-radius:16px 16px 4px 16px}
 .rg-dock>*{pointer-events:auto}
-.goli-bot{position:relative;width:70px;height:70px;border:none;padding:0;background:none;cursor:pointer;
+.goli-bot{position:relative;width:70px;height:70px;border:none;padding:0;background:none;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   animation:rgHover 3.2s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
 .goli-bot__act{position:absolute;inset:0;display:block}
 .goli-bot:active .rf{transform:scale(.92)}
