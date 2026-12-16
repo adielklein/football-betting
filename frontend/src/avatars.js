@@ -169,6 +169,7 @@ export const AVATARS = [
   { id: 't-udinese', name: 'אודינזה', cat: 'italy', c: 229 },
   { id: 't-mtelaviv', name: 'מכבי תל אביב', cat: 'israel', c: 566 },
   { id: 't-mhaifa', name: 'מכבי חיפה', cat: 'israel', c: 562 },
+  { id: 't-mhaifa-girl', name: 'אוהדת מכבי חיפה', cat: 'israel', c: 562 },
   { id: 't-hbeersheva', name: 'הפועל באר שבע', cat: 'israel', c: 579 },
   { id: 't-beitar', name: 'בית״ר ירושלים', cat: 'israel', c: 559 },
   { id: 't-htelaviv', name: 'הפועל תל אביב', cat: 'israel', c: 567 },
