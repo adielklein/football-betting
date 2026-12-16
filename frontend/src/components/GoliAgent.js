@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import GoliSprite from './GoliSprite';
 import { Sheet } from './player/LeagueSheets';
 import { API_URL } from '../config';
 import { toast } from '../services/toast';
@@ -17,14 +16,19 @@ import { reducedMotion } from '../services/motion';
 // אחרי פעולה שבוצעה נשלח האירוע 'goli-agent-done', והמסכים טוענים מחדש.
 
 export const AGENT_DONE = 'goli-agent-done';
+
+// הדמות: גולי AI - הכדור עצמו הוא הרובוט, מאותה משפחה של דמויות השחקנים
+// (public/avatars, כמו הקוף). לפי מצב: רגיל / חושב. כשיגיע גיליון הבעות
+// משלו - מחליפים כאן את הקבצים לכל מצב
+const BOT_IMG = { idle: '/avatars/robot.webp', thinking: '/avatars/robot.webp' };
 const NEW_WEEK = '{{newWeek}}';
 
 const WELCOME = {
   role: 'model',
-  text: 'היי! אני גולי-בוט 🤖 אפשר לבקש ממני לפתוח שבוע, לייבא משחקים, לפתוח להימורים, להזין תוצאות, לחשב ניקוד ולשלוח תזכורת. כל פעולה מחכה לאישור שלך.',
+  text: 'היי! אני גולי AI 🤖 אפשר לבקש ממני לפתוח שבוע, לייבא משחקים מ-365, לפתוח להימורים ולשלוח תזכורת למי שלא הימר. תוצאות וניקוד מתעדכנים לבד. כל פעולה מחכה לאישור שלך.',
   local: true
 };
-const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תזכורת למי שעוד לא הימר', 'לחשב ניקוד לשבוע האחרון'];
+const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תכין את הסופ"ש רק עם המשחקים הגדולים', 'תזכורת למי שעוד לא הימר'];
 
 // השיחה נשמרת בזיכרון של הדף, לפי מפתח (ליגה), כדי שרענון של המסך שמעליו
 // (אחרי פעולה) לא ימחק אותה
@@ -132,20 +136,17 @@ export default function GoliAgent({ scope = 'default' }) {
       <style>{CSS}</style>
       {!open && createPortal(
         <button type="button" className={`goli-bot${still ? ' still' : ''}${busy ? ' thinking' : ''}`} style={{ bottom: 'calc(var(--bottom-nav-h, 0px) + 26px + env(safe-area-inset-bottom, 0px))' }}
-          onClick={() => setOpen(true)} aria-label="גולי-בוט - הסוכן החכם">
+          onClick={() => setOpen(true)} aria-label="גולי AI - הסוכן החכם">
           <span className="goli-bot__glow" aria-hidden="true" />
-          <span className="goli-bot__ring" aria-hidden="true" />
-          <span className="goli-bot__antenna" aria-hidden="true"><i /></span>
-          <span className="goli-bot__body"><GoliSprite mood="idle" size={50} still talk={false} costume={false} /></span>
-          <span className="goli-bot__visor" aria-hidden="true" />
-          <span className="goli-bot__ear l" aria-hidden="true" /><span className="goli-bot__ear r" aria-hidden="true" />
+          <span className="goli-bot__aura" aria-hidden="true" />
+          <img className="goli-bot__img" src={busy ? BOT_IMG.thinking : BOT_IMG.idle} alt="" draggable="false" />
           <span className="goli-bot__chip" aria-hidden="true">AI</span>
         </button>,
         document.body
       )}
 
       {open && (
-        <Sheet title="🤖 גולי-בוט" sub={status.role === 'admin' ? 'הסוכן של המנהל הראשי · כל פעולה מחכה לאישור' : 'הסוכן של מנהל הליגה · כל פעולה מחכה לאישור'}
+        <Sheet title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><img src={BOT_IMG.idle} alt="" style={{ width: 30, height: 30 }} />גולי AI</span>} sub={status.role === 'admin' ? 'הסוכן של המנהל הראשי · כל פעולה מחכה לאישור' : 'הסוכן של מנהל הליגה · כל פעולה מחכה לאישור'}
           onClose={() => setOpen(false)} labelId="goli-agent-title">
           <div ref={listRef} style={{ maxHeight: '56vh', overflowY: 'auto', margin: '0.7rem -0.2rem 0', padding: '0 0.2rem' }}>
             {msgs.map((m, i) => (
@@ -159,7 +160,7 @@ export default function GoliAgent({ scope = 'default' }) {
                 )}
               </div>
             ))}
-            {busy && <div className="goli-bot__typing" style={{ ...bubbleBot, alignSelf: 'flex-end', marginRight: 0, marginLeft: 'auto', width: 'fit-content' }}>🤖 חושב<span>.</span><span>.</span><span>.</span></div>}
+            {busy && <div className="goli-bot__typing" style={{ ...bubbleBot, alignSelf: 'flex-end', marginRight: 0, marginLeft: 'auto', width: 'fit-content' }}>גולי AI חושב<span>.</span><span>.</span><span>.</span></div>}
           </div>
 
           {msgs.length === 1 && (
@@ -222,34 +223,29 @@ const sendBtn = { width: 46, border: 'none', borderRadius: 12, color: '#fff', fo
 
 // הרובוט: גולי בתוך תא זכוכית כהה עם טבעת סורק מסתובבת, אנטנה מהבהבת,
 // פס "מגן עיניים" זוהר, שבב AI, ומנוע ריחוף (זוהר מתחת שנושם עם התנועה)
+// גולי AI מרחף: ההילה הציאנית נושמת, מנוע הריחוף זוהר מתחתיו, ובזמן חשיבה
+// הכל עובר לסגול והוא מתנדנד קלות
 const CSS = `
-.goli-bot{position:fixed;left:14px;z-index:10400;width:66px;height:66px;border-radius:50%;border:none;padding:0;cursor:pointer;
-  background:radial-gradient(circle at 35% 30%,#1e3a5f,#0b1220 70%);box-shadow:0 0 0 2px rgba(34,211,238,.85),0 0 18px rgba(34,211,238,.55),0 10px 22px rgba(0,0,0,.35);
+.goli-bot{position:fixed;left:12px;z-index:10400;width:70px;height:70px;border:none;padding:0;background:none;cursor:pointer;
   animation:goliBotHover 3.2s ease-in-out infinite;-webkit-tap-highlight-color:transparent}
-.goli-bot:active{transform:scale(.94)}
-.goli-bot__body{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden}
-.goli-bot__ring{position:absolute;inset:-6px;border-radius:50%;border:2px dashed rgba(34,211,238,.75);animation:goliBotSpin 9s linear infinite}
-.goli-bot.thinking .goli-bot__ring{animation-duration:1.2s;border-color:#a78bfa}
-.goli-bot__visor{position:absolute;left:12px;right:12px;top:24px;height:9px;border-radius:6px;pointer-events:none;
-  background:linear-gradient(90deg,transparent,rgba(34,211,238,.55),transparent);mix-blend-mode:screen;animation:goliBotScan 2.6s ease-in-out infinite}
-.goli-bot__antenna{position:absolute;top:-17px;left:50%;width:2px;height:14px;margin-left:-1px;background:linear-gradient(#94a3b8,#475569);border-radius:2px}
-.goli-bot__antenna i{position:absolute;top:-6px;left:-3px;width:8px;height:8px;border-radius:50%;background:#22d3ee;box-shadow:0 0 8px #22d3ee,0 0 14px #22d3ee;animation:goliBotBlink 1.6s ease-in-out infinite}
-.goli-bot.thinking .goli-bot__antenna i{background:#a78bfa;box-shadow:0 0 8px #a78bfa,0 0 16px #a78bfa;animation-duration:.5s}
-.goli-bot__ear{position:absolute;top:22px;width:9px;height:22px;border-radius:5px;background:linear-gradient(90deg,#64748b,#cbd5e1 50%,#64748b);box-shadow:0 1px 3px rgba(0,0,0,.4)}
-.goli-bot__ear.l{left:-6px}.goli-bot__ear.r{right:-6px}
-.goli-bot__ear::after{content:'';position:absolute;left:2px;top:8px;width:5px;height:5px;border-radius:50%;background:#22d3ee;box-shadow:0 0 6px #22d3ee;animation:goliBotBlink 1.6s ease-in-out infinite .8s}
-.goli-bot.thinking .goli-bot__ear::after{background:#a78bfa;box-shadow:0 0 6px #a78bfa;animation-duration:.5s}
-.goli-bot__chip{position:absolute;bottom:-4px;right:-6px;font:900 10px/1 system-ui,sans-serif;letter-spacing:.5px;color:#0b1220;
+.goli-bot:active .goli-bot__img{transform:scale(.92)}
+.goli-bot__img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:transform .15s;
+  filter:drop-shadow(0 0 6px rgba(34,211,238,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.goli-bot__aura{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle,rgba(34,211,238,.35),transparent 70%);animation:goliBotAura 2.4s ease-in-out infinite}
+.goli-bot.thinking{animation:goliBotHover 3.2s ease-in-out infinite,goliBotWobble .6s ease-in-out infinite}
+.goli-bot.thinking .goli-bot__img{filter:drop-shadow(0 0 8px rgba(167,139,250,.95)) drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.goli-bot.thinking .goli-bot__aura{background:radial-gradient(circle,rgba(167,139,250,.45),transparent 70%);animation-duration:.7s}
+.goli-bot__chip{position:absolute;bottom:2px;right:-2px;font:900 10px/1 system-ui,sans-serif;letter-spacing:.5px;color:#0b1220;
   background:linear-gradient(135deg,#22d3ee,#a78bfa);padding:3px 5px;border-radius:7px;box-shadow:0 0 8px rgba(34,211,238,.7)}
-.goli-bot__glow{position:absolute;left:50%;bottom:-16px;width:40px;height:10px;margin-left:-20px;border-radius:50%;
+.goli-bot__glow{position:absolute;left:50%;bottom:-12px;width:40px;height:10px;margin-left:-20px;border-radius:50%;
   background:radial-gradient(ellipse,rgba(34,211,238,.75),transparent 70%);filter:blur(2px);animation:goliBotThrust 3.2s ease-in-out infinite}
+.goli-bot.thinking .goli-bot__glow{background:radial-gradient(ellipse,rgba(167,139,250,.8),transparent 70%)}
 .goli-bot.still,.goli-bot.still *{animation:none!important}
 .goli-bot__typing span{animation:goliBotDots 1.2s infinite;opacity:.2}
 .goli-bot__typing span:nth-child(2){animation-delay:.2s}.goli-bot__typing span:nth-child(3){animation-delay:.4s}
 @keyframes goliBotHover{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes goliBotWobble{0%,100%{rotate:-4deg}50%{rotate:4deg}}
 @keyframes goliBotThrust{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.65);opacity:.5}}
-@keyframes goliBotSpin{to{transform:rotate(360deg)}}
-@keyframes goliBotBlink{0%,100%{opacity:1}50%{opacity:.35}}
-@keyframes goliBotScan{0%,100%{transform:translateX(-6px);opacity:.4}50%{transform:translateX(6px);opacity:.95}}
+@keyframes goliBotAura{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.15);opacity:1}}
 @keyframes goliBotDots{50%{opacity:1}}
 `;

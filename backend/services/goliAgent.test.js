@@ -31,7 +31,7 @@ test('כינוי שלא בתמונת המצב (או מזהה גולמי של ל�
   const r = await toActions([
     { name: 'delete_week', args: { week: 'W9' } },
     { name: 'delete_week', args: { week: '64f0c0ffee0000000000abcd' } },
-    { name: 'set_result', args: { match: 'M7', home: 1, away: 0 } },
+    { name: 'delete_match', args: { match: 'M7' } },
     { name: 'import_matches', args: { week: 'W1', competitions: ['C2'], from: '2026-12-18', to: '2026-12-21' } }
   ], snap, { role: 'admin', fixtures });
   assert.equal(r.actions.length, 0);
@@ -57,11 +57,10 @@ test('"new" בלי שבוע חדש באותה תשובה - נפסל', async () =
   assert.equal(r.actions.length, 0);
 });
 
-test('תוצאה לא הגיונית - נפסלת; תקינה - הופכת לבקשה לנתיב התוצאות', async () => {
-  const bad = await toActions([{ name: 'set_result', args: { match: 'M1', home: -1, away: 2 } }], snap, { role: 'manager', fixtures });
-  assert.equal(bad.actions.length, 0);
-  const ok = await toActions([{ name: 'set_result', args: { match: 'M1', home: 2, away: 1 } }], snap, { role: 'manager', fixtures });
-  assert.deepEqual(ok.actions[0].steps[0], { method: 'PATCH', path: '/matches/m1/result', body: { team1Goals: 2, team2Goals: 1 } });
+test('אין כלים לתוצאות וניקוד - הם אוטומטיים', async () => {
+  for (const role of ['admin', 'manager']) assert.ok(!toolsFor(role).some((t) => ['set_result', 'calculate_scores'].includes(t.name)));
+  const r = await toActions([{ name: 'set_result', args: { match: 'M1', home: 2, away: 1 } }], snap, { role: 'admin', fixtures });
+  assert.equal(r.actions.length, 0);
 });
 
 test('מחיקות מסומנות כמסוכנות', async () => {

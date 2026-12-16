@@ -85,7 +85,8 @@ const aiSuggestions = async ({ facts, history, rules, corrections = [], userId }
     }, {
       // החלון מחכה לתשובה: המודל הקל עונה בשנייה-שתיים, והגדולים נתקעים
       // לפעמים עשרות שניות. אחרי 9 שניות מוותרים, ונשארות הצעות הכללים
-      prefer: ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite'],
+      prefer: ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+      race: 3,
       budgetMs: 9000
     });
     const parsed = JSON.parse(result.text || '{}');

@@ -116,8 +116,6 @@ const MANAGER_TOOLS = [
     week: WEEK, notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' }
   }, ['week']),
   fn('deactivate_week', 'סגירת שבוע פעיל (מחזיר לטיוטה)', { week: WEEK }, ['week']),
-  fn('set_result', 'הזנת תוצאה למשחק (90 דקות)', { match: S('כינוי המשחק M...'), home: N('שערי הקבוצה הראשונה'), away: N('שערי הקבוצה השנייה') }, ['match', 'home', 'away']),
-  fn('calculate_scores', 'חישוב ניקוד לשבוע (אחרי שהוזנו תוצאות)', { week: WEEK }, ['week']),
   fn('nudge_players', 'תזכורת בהתראה לשחקנים שעוד לא הימרו בשבוע', { week: WEEK }, ['week']),
   fn('delete_match', 'מחיקת משחק מהשבוע (גם ההימורים עליו נמחקים)', { match: S('כינוי המשחק M...') }, ['match']),
   fn('delete_week', 'מחיקת שבוע עם כל המשחקים וההימורים שלו', { week: WEEK }, ['week'])
@@ -127,7 +125,7 @@ const ADMIN_ONLY_TOOLS = [
 ];
 const toolsFor = (role) => (role === 'admin' ? [...MANAGER_TOOLS, ...ADMIN_ONLY_TOOLS] : MANAGER_TOOLS);
 
-const SYSTEM = (snap) => `אתה "גולי-בוט", הסוכן החכם של גמבול (משחק ניחושי כדורגל בין חברים) - גולי, הכדור של האפליקציה, בגרסת רובוט AI. אתה מדבר על עצמך בלשון זכר, בעברית, קצר ולעניין, עם קורטוב הומור.
+const SYSTEM = (snap) => `אתה "גולי AI", הסוכן החכם של גמבול (משחק ניחושי כדורגל בין חברים) - גולי, הכדור של האפליקציה, בגרסת רובוט AI. אתה מדבר על עצמך בלשון זכר, בעברית, קצר ולעניין, עם קורטוב הומור.
 אתה עוזר ל${snap.role === 'admin' ? 'מנהל הראשי של האפליקציה' : 'מנהל הליגה הפרטית'} "${snap.leagueName}" לנהל אותה: לענות על שאלות לפי תמונת המצב, ולהציע פעולות.
 
 כללים:
@@ -136,8 +134,7 @@ const SYSTEM = (snap) => `אתה "גולי-בוט", הסוכן החכם של ג�
 - אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז import_matches עם week "new" לחלון המתאים מהרשימה. אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
 - ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
-- תוצאות: הקבוצה הראשונה היא זו שמופיעה ראשונה בשורת המשחק.
-- אחרי הזנת כל התוצאות של שבוע, הצע גם calculate_scores.
+- תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365), אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.
 - מחיקות: רק כשביקשו במפורש.
 - אם המנהל מתקן הצעה שעוד לא אושרה - הצע אותה שוב במלואה עם התיקון.
 
@@ -211,15 +208,6 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
         const w = week(args.week);
         if (!w || w.isNew) throw new Error('bad week');
         out.push({ type: name, title: `סגירת "${w.name}" (חזרה לטיוטה)`, steps: [{ method: 'PATCH', path: `/weeks/${w.id}/deactivate`, body: {} }] });
-      } else if (name === 'set_result') {
-        const m = matchOf(args.match);
-        const h = Number(args.home), a = Number(args.away);
-        if (!m || !Number.isInteger(h) || !Number.isInteger(a) || h < 0 || a < 0 || h > 30 || a > 30) throw new Error('bad result');
-        out.push({ type: name, title: `תוצאה: ${m.team1} ${h}-${a} ${m.team2}`, steps: [{ method: 'PATCH', path: `/matches/${m._id}/result`, body: { team1Goals: h, team2Goals: a } }] });
-      } else if (name === 'calculate_scores') {
-        const w = week(args.week);
-        if (!w || w.isNew) throw new Error('bad week');
-        out.push({ type: name, title: `חישוב ניקוד ל"${w.name}"`, steps: [{ method: 'POST', path: `/scores/calculate/${w.id}`, body: {} }] });
       } else if (name === 'nudge_players') {
         const w = week(args.week);
         if (!w || w.isNew) throw new Error('bad week');

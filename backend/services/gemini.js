@@ -5,7 +5,10 @@
 // Free-tier models are often "overloaded" (503) or out of quota (429), and
 // each model has its own quota, so a busy model falls through to the next.
 // Aliases first: Google moves them to the newest model, so they don't retire.
-const DEFAULT_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
+// The chain is filled up to MAX_CHAIN from the newest Flash models the key can
+// use, so when the first ones are busy there are always more to fall back on.
+const DEFAULT_MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const MAX_CHAIN = 6;
 const FALL_THROUGH = new Set([0, 404, 429, 500, 503]);
 const BUDGET_MS = 55000;
 
@@ -58,15 +61,23 @@ function bestFlash(names) {
   return plain.sort((a, b) => (a.includes('lite') - b.includes('lite')) || ver(b) - ver(a));
 }
 
+// A model that answered 404 ("no longer available to new users" - listed, but
+// not for this key) is skipped for a day, so the chain doesn't keep paying for it.
+const DEAD_MS = 24 * 3600 * 1000;
+const dead = new Map();
+const isDead = (m) => dead.has(m) && Date.now() - dead.get(m) < DEAD_MS;
+const markDead = (m, err) => { if (err && err.status === 404) dead.set(m, Date.now()); };
+
 async function models() {
-  const wanted = configuredModels();
+  const wanted = configuredModels().filter((m) => !isDead(m));
   const names = await availableModels();
   if (!names) return wanted;
   const set = new Set(names);
   const chain = wanted.filter((m) => set.has(m));
-  const target = Math.max(2, Math.min(3, wanted.length));
+  const target = MAX_CHAIN;
   for (const m of bestFlash(names)) {
     if (chain.length >= target) break;
+    if (isDead(m)) continue;
     if (!chain.includes(m)) chain.push(m);
   }
   return chain.length ? chain : wanted;
@@ -117,11 +128,39 @@ function thinkingFor(model) {
 // Streams the answer: onText(delta) gets the visible text as it arrives, and
 // onFallback(model) is called when a busy model is skipped.
 // A quick feature can ask for its own models (tried first) and a shorter budget.
-async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS } = {}) {
+// race: N > 1 sends the request to the first N models at once and keeps the
+// first good answer (the others are cancelled); if all N fail, the rest of the
+// chain is tried one by one. Free-tier models are often slow or busy, and each
+// has its own quota, so racing trades a few extra requests for a fast answer.
+// Streaming text (onText) is not offered while racing.
+async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS, race = 1 } = {}) {
   const deadline = Date.now() + budgetMs;
   const tried = [];
   let lastErr;
-  const chain = [...new Set([...prefer, ...(await models())])];
+  let chain = [...new Set([...prefer.filter((m) => !isDead(m)), ...(await models())])];
+
+  if (race > 1 && chain.length > 1) {
+    const racers = chain.slice(0, race);
+    chain = chain.slice(race);
+    const stop = new AbortController();
+    const started = Date.now();
+    const runs = racers.map((model) => generateWith(model, body, Math.min(deadline - Date.now(), 40000), () => {}, stop.signal)
+      .then((result) => {
+        // An empty answer (no text, no calls) is not a win
+        if (!result.text && !result.calls.length) throw new GeminiError(0, 'empty answer');
+        return { ...result, model };
+      })
+      .catch((err) => { tried.push(model + ':' + (err.status || 0)); markDead(model, err); throw err; }));
+    try {
+      const win = await Promise.any(runs);
+      stop.abort();
+      return { ...win, tried, raced: racers, ms: Date.now() - started };
+    } catch (agg) {
+      const errs = (agg.errors || []).filter(Boolean);
+      lastErr = errs.find((e) => e.status && e.status !== 404) || errs[0] || lastErr;
+    }
+  }
+
   for (const model of chain) {
     const left = deadline - Date.now();
     if (left < Math.min(3000, budgetMs / 3)) break;
@@ -131,6 +170,7 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
       return { ...result, model, tried };
     } catch (err) {
       tried.push(model + ':' + err.status);
+      markDead(model, err);
       if (!lastErr || err.status !== 404) lastErr = err;
       // Once text reached the user, switching models would repeat it.
       if (err.streamed || !FALL_THROUGH.has(err.status)) break;
@@ -140,7 +180,7 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
   throw new GeminiError(lastErr ? lastErr.status : 0, lastErr ? lastErr.message : 'no model', tried);
 }
 
-async function generateWith(model, body, timeoutMs, onText) {
+async function generateWith(model, body, timeoutMs, onText, signal = null) {
   const thinking = thinkingFor(model);
   const payload = thinking
     ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: thinking } }
@@ -152,7 +192,7 @@ async function generateWith(model, body, timeoutMs, onText) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs)
     });
   } catch (err) {
     throw new GeminiError(0, err.name === 'TimeoutError' ? 'timeout' : err.message);
@@ -162,7 +202,7 @@ async function generateWith(model, body, timeoutMs, onText) {
     const message = (data.error && data.error.message) || 'HTTP ' + res.status;
     if (res.status === 400 && thinking && /think/i.test(message)) {
       noThinkingConfig.add(model);
-      return generateWith(model, body, timeoutMs, onText);
+      return generateWith(model, body, timeoutMs, onText, signal);
     }
     throw new GeminiError(res.status, message);
   }
@@ -207,6 +247,6 @@ async function generateWith(model, body, timeoutMs, onText) {
   return out;
 }
 
-const resetModelList = () => { listCache = { at: 0, names: null }; }; // tests
+const resetModelList = () => { listCache = { at: 0, names: null }; dead.clear(); }; // tests
 
 module.exports = { isEnabled, generate, checkModels, resetModelList, GeminiError };

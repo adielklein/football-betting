@@ -62,7 +62,13 @@ router.post('/chat', async (req, res) => {
       contents: turns,
       tools: [{ functionDeclarations: tools }],
       generationConfig: { temperature: 0.3, maxOutputTokens: 1500 }
-    }, { prefer: ['gemini-flash-lite-latest'], budgetMs: 40000 });
+    }, {
+      // שלושה מודלים במקביל, התשובה הראשונה התקינה מנצחת; אם שלושתם נכשלו -
+      // שאר המודלים בשרשרת, אחד אחרי השני (services/gemini.js)
+      prefer: ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'],
+      race: 3,
+      budgetMs: 40000
+    });
 
     const { actions, dropped } = await agent.toActions(result.calls || [], snap, { role: scope.role });
     if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
