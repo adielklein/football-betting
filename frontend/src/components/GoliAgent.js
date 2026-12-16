@@ -90,6 +90,33 @@ export default function GoliAgent({ scope = 'default' }) {
   const [mood, setMood] = useState('idle');
   const kb = useKeyboardOffset(open);
 
+  // העתקת תשובה של רובוגול (עם גיבוי לדפדפנים בלי clipboard API)
+  const [copied, setCopied] = useState(-1);
+  const copyText = async (text, i) => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;opacity:0';
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+      } catch { ok = false; }
+    }
+    if (ok) { setCopied(i); setTimeout(() => setCopied((c) => (c === i ? -1 : c)), 1600); }
+  };
+
+  // שיחה חדשה: חוזרים למצב הראשוני (הודעת הפתיחה, בלי הצעות ובלי זיכרון)
+  const resetChat = () => {
+    if (busy) return;
+    const pending = msgs.some((m) => m.actions?.some((a) => a.state === 'pending'));
+    if (pending && !window.confirm('יש הצעות שעוד לא אושרו. להתחיל שיחה חדשה בכל זאת?')) return;
+    saved.current = {};
+    mem.saved = saved.current;
+    setMsgs([WELCOME]);
+    setInput('');
+    setImage(null);
+    setMood('idle');
+  };
+
   useEffect(() => {
     let alive = true;
     fetch(`${API_URL}/agent/status`).then((r) => (r.ok ? r.json() : null)).then((s) => { if (alive) setStatus(s); }).catch(() => {});
@@ -255,6 +282,12 @@ export default function GoliAgent({ scope = 'default' }) {
                     <div id="rg-title" className="rg-name">רובוגול</div>
                     <div className="rg-status"><i className={busy ? 'busy' : ''} />{busy ? 'מעבד...' : `מחובר · ${roleLabel}`}</div>
                   </div>
+                  {msgs.length > 1 && (
+                    <button type="button" className="rg-x rg-new" onClick={resetChat} disabled={busy}
+                      aria-label="שיחה חדשה" title="שיחה חדשה - מתחילים מההתחלה">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" /></svg>
+                    </button>
+                  )}
                   <button type="button" className="rg-x" onClick={() => setOpen(false)} aria-label="סגירה">✕</button>
                 </div>
 
@@ -263,6 +296,13 @@ export default function GoliAgent({ scope = 'default' }) {
                     <div key={i} className={`rg-row ${m.role === 'user' ? 'me' : 'bot'}`}>
                       {m.thumb && <img className="rg-thumb" src={m.thumb} alt="צילום מסך שצורף" />}
                       <div className={`rg-msg ${m.role === 'user' ? 'me' : 'bot'}${i === lastIdx ? ' fresh' : ''}`}>{m.text}</div>
+                      {m.role === 'model' && i > 0 && m.text && (
+                        <button type="button" className={`rg-copy${copied === i ? ' done' : ''}`} onClick={() => copyText(m.text, i)} aria-label="העתקת התשובה">
+                          {copied === i ? '✓ הועתק' : (
+                            <><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" strokeWidth="2" /></svg> העתק</>
+                          )}
+                        </button>
+                      )}
                       {m.actions?.map((a) => (
                         <ActionCard key={a.key} a={a} blocked={blocked(a)} onRun={() => run(a)} onReject={() => setAction(a.key, { state: 'rejected' })} />
                       ))}
@@ -443,6 +483,7 @@ const CSS = `
 .rg-status{font-size:11.5px;color:#94b8cc;display:flex;align-items:center;gap:5px}
 .rg-status i{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399}
 .rg-status i.busy{background:#a78bfa;box-shadow:0 0 6px #a78bfa;animation:rgBlink .6s infinite}
+.rg-new{display:grid;place-items:center;padding:0}.rg-new:disabled{opacity:.4}
 .rg-x{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#cbe7f5;font-size:14px;cursor:pointer}
 .rg-list{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 12px 6px;overscroll-behavior:contain}
 .rg-row{display:flex;flex-direction:column;margin-bottom:10px}
@@ -450,6 +491,8 @@ const CSS = `
 .rg-msg{max-width:86%;padding:9px 13px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
 .rg-msg.bot{border-radius:18px 18px 18px 6px;background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.22);color:#e0f7ff}
 .rg-msg.me{border-radius:18px 18px 6px 18px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;box-shadow:0 6px 18px rgba(79,70,229,.35)}
+.rg-copy{display:inline-flex;align-items:center;gap:4px;margin:3px 4px 0;padding:3px 9px;border-radius:999px;border:1px solid rgba(34,211,238,.2);background:rgba(255,255,255,.04);color:#8fd3ea;font-size:11.5px;cursor:pointer}
+.rg-copy.done{color:#34d399;border-color:rgba(52,211,153,.4)}
 .rg-msg.fresh{animation:rgIn .28s ease both}
 .rg-thumb{max-width:140px;max-height:180px;border-radius:14px;margin-bottom:5px;border:1px solid rgba(255,255,255,.15)}
 .rg-typing{display:flex;gap:5px;padding:12px 14px}
