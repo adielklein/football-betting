@@ -6,10 +6,13 @@ import { toast } from '../../services/toast';
 import { API_URL as API_BASE } from '../../config';
 import { CtaButton, Field, Segmented, card, soft } from './adminUi';
 import Avatar from '../Avatar';
+import { AvatarPickerSheet } from '../player/AvatarPicker';
 import { Sheet, primaryBtn, inputStyle as sheetInput } from '../player/LeagueSheets';
 import { ViewAsSheet } from '../ViewAsSheet';
 
 function UsersManagement({ users, loadData, user }) {
+  // שינוי הגולי (הדמות) של שחקן - לחיצה על הדמות שלו ברשימה
+  const [avatarFor, setAvatarFor] = useState(null);
   const [newUser, setNewUser] = useState({
     name: '',
     username: '',
@@ -568,7 +571,11 @@ function UsersManagement({ users, loadData, user }) {
                   background: isCurrentUser ? 'var(--me-bg, #dbeafe)' : 'transparent',
                   borderRadius: isCurrentUser ? '12px' : 0
                 }}>
-                  <Avatar id={userItem.avatar} name={userItem.name} size={38} />
+                  <button type="button" onClick={() => setAvatarFor(userItem)} aria-label={`שינוי הגולי של ${userItem.name}`} title="שינוי הגולי"
+                    style={{ position: 'relative', border: 'none', background: 'none', padding: 0, cursor: 'pointer', flexShrink: 0, lineHeight: 0 }}>
+                    <Avatar id={userItem.avatar} name={userItem.name} size={38} />
+                    <span aria-hidden="true" style={{ position: 'absolute', bottom: -2, left: -2, width: 17, height: 17, borderRadius: '50%', background: 'var(--surface, #fff)', boxShadow: '0 1px 3px rgba(0,0,0,.25)', fontSize: 10, display: 'grid', placeItems: 'center' }}>✏️</span>
+                  </button>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: '800', fontSize: 'var(--fs-sm)', color: 'var(--text, #333)' }}>
@@ -659,6 +666,11 @@ function UsersManagement({ users, loadData, user }) {
         </Sheet>
       )}
       {viewFor && <ViewAsSheet target={viewFor} onClose={() => setViewFor(null)} />}
+      {avatarFor && (
+        <AvatarPickerSheet user={avatarFor} forOther title={`🎭 הגולי של ${avatarFor.name}`} sub="הדמות מופיעה אצלו בכותרת, ואצל כולם בטבלה"
+          onClose={() => setAvatarFor(null)}
+          onSaved={() => { setAvatarFor(null); loadData(); }} />
+      )}
     </div>
   );
 }

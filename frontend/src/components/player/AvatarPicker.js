@@ -28,7 +28,8 @@ const saveAvatar = async (user, id) => {
   window.dispatchEvent(new CustomEvent('avatar-changed', { detail: { userId, name: user?.name, avatar: id } }));
 };
 
-export function AvatarPickerSheet({ user, onClose, onSaved, z }) {
+// title / sub: כשמנהל בוחר דמות לשחקן אחר (מסך המשתמשים)
+export function AvatarPickerSheet({ user, onClose, onSaved, z, title = '🎭 הדמות שלי', sub = 'הדמות מופיעה בכותרת ובטבלה, ליד השם שלך', forOther = false }) {
   const userId = user?._id || user?.id;
   const [current, setCurrent] = useState(user?.avatar || '');
   const suggested = getAvatar(THEME_AVATAR[user?.theme]);
@@ -87,7 +88,7 @@ export function AvatarPickerSheet({ user, onClose, onSaved, z }) {
       await saveAvatar(user, id);
       setCurrent(id);
       onSaved && onSaved(id);
-      toast.success(id ? `${getAvatar(id)?.name || 'הדמות'} - זה את/ה עכשיו!` : 'הדמות הוסרה');
+      toast.success(forOther ? `הגולי של ${user?.name || 'השחקן'} עודכן` : id ? `${getAvatar(id)?.name || 'הדמות'} - זה את/ה עכשיו!` : 'הדמות הוסרה');
     } catch (e) { toast.error(e.message); }
     setSaving('');
   };
@@ -110,7 +111,7 @@ export function AvatarPickerSheet({ user, onClose, onSaved, z }) {
   };
 
   return (
-    <Sheet title="🎭 הדמות שלי" sub="הדמות מופיעה בכותרת ובטבלה, ליד השם שלך" onClose={onClose} labelId="avatar-picker-title" z={z}>
+    <Sheet title={title} sub={sub} onClose={onClose} labelId="avatar-picker-title" z={z}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: '0.7rem' }}>
         <Avatar id={current} name={user?.name} size={56} />
         <div style={{ flex: 1, minWidth: 0 }}>
