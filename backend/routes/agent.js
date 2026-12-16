@@ -10,6 +10,10 @@ const agent = require('../services/goliAgent');
 // מנהל זוטר - רק על הליגה שהוא מנהל (req.league, לפי החברות שלו).
 
 const MAX_TURNS = 12;
+// צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
+// אותו לפני השליחה, כך שתמונה רגילה הרבה מתחת לתקרה
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_B64 = 4 * 1024 * 1024;
 const PER_MINUTE = 6;
 const PER_DAY = 120;
 const usage = new Map();
@@ -50,10 +54,18 @@ router.post('/chat', async (req, res) => {
     if (limited) return res.status(429).json({ message: limited });
 
     const turns = (Array.isArray(req.body?.messages) ? req.body.messages : [])
-      .filter((m) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
+      .filter((m) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && (m.text.trim() || m === req.body.messages[req.body.messages.length - 1]))
       .slice(-MAX_TURNS)
-      .map((m) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
+      .map((m) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) || 'הנה צילום מסך' }] }));
     if (!turns.length || turns[turns.length - 1].role !== 'user') return res.status(400).json({ message: 'אין הודעה' });
+    const image = req.body?.image;
+    if (image) {
+      const data = typeof image.data === 'string' ? image.data.replace(/^data:[^,]*,/, '') : '';
+      if (!IMAGE_TYPES.includes(image.mime) || !data || data.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) {
+        return res.status(400).json({ message: 'התמונה לא נתמכת (JPG, PNG או WEBP, עד 3MB)' });
+      }
+      turns[turns.length - 1].parts.push({ inlineData: { mimeType: image.mime, data } });
+    }
 
     const snap = await agent.buildSnapshot(scope);
     const tools = agent.toolsFor(scope.role);

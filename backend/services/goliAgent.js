@@ -91,7 +91,7 @@ async function buildSnapshot({ leagueId, role }) {
   lines.push('תחרויות שאפשר לייבא מהן משחקים (מ-365):');
   lines.push(competitions.filter((c) => c.scores365CompetitionId).map((c) => `${Object.keys(refs.C).find((k) => refs.C[k] === c)}: ${c.name}`).join(' · ') || '- אין');
 
-  return { text: lines.join('\n'), refs, leagueName: league?.name || '', role };
+  return { text: lines.join('\n'), refs, leagueName: league?.name || '', role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
 }
 
 // ── כלים ─────────────────────────────────────────────────────────
@@ -112,6 +112,24 @@ const MANAGER_TOOLS = [
     teams: { type: 'ARRAY', items: S('שם קבוצה'), description: 'רק משחקים של הקבוצות האלה (לא חובה)' },
     max: N('לכל היותר כמה משחקים (לא חובה)')
   }, ['week', 'competitions', 'from', 'to']),
+  fn('import_listed_matches', 'ייבוא משחקים מרשימה שהמנהל נתן (טקסט או צילום מסך, למשל מוואטסאפ): כל משחק נמצא בלוח של 365 לפי שמות הקבוצות, בכל התחרויות.', {
+    week: WEEK,
+    matches: {
+      type: 'ARRAY', description: 'המשחקים מהרשימה, לפי הסדר',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          home: S('הקבוצה הראשונה כפי שנכתבה, בשם המלא בעברית אם אתה מזהה (למשל "מכבי תל אביב" ל"מכבי ת״א")'),
+          away: S('הקבוצה השנייה, כנ"ל'),
+          homeEn: S('השם הרשמי באנגלית של הקבוצה הראשונה, אם אתה מזהה'),
+          awayEn: S('השם הרשמי באנגלית של הקבוצה השנייה, אם אתה מזהה'),
+          date: S('תאריך YYYY-MM-DD אם נכתב ברשימה')
+        },
+        required: ['home', 'away']
+      }
+    },
+    from: S('לחפש מתאריך YYYY-MM-DD (ברירת מחדל: החלון הקרוב)'), to: S('עד תאריך YYYY-MM-DD')
+  }, ['week', 'matches']),
   fn('activate_week', 'פתיחת שבוע להימורים (כל משחק ננעל בשעת הפתיחה שלו) ושליחת הודעת פתיחה לשחקנים.', {
     week: WEEK, notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' }
   }, ['week']),
@@ -133,6 +151,7 @@ const SYSTEM = (snap) => `אתה "גולי AI", הסוכן החכם של גמב�
 - השתמש רק בכינויים מתמונת המצב (W1, M3, C2). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
 - אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז import_matches עם week "new" לחלון המתאים מהרשימה. אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
+- רשימת משחקים (בטקסט או בתמונה, למשל צילום מוואטסאפ): קרא את כל המשחקים מהרשימה והשתמש ב-import_listed_matches (לא ב-import_matches). אם צריך גם לפתוח שבוע - קודם create_week ואז week "new". אם לא נכתבו תאריכים - אל תמציא; השרת מחפש בחלון הקרוב. אם התמונה לא קריאה או שאין בה משחקים - אמור זאת.
 - ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
 - תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365), אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.
 - מחיקות: רק כשביקשו במפורש.
@@ -197,7 +216,35 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
           type: name,
           title: `ייבוא ${list.length} משחקים ל"${w.name}"`,
           detail: list.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
-          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(({ team1En, team2En, ...m }) => m) } }]
+          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(toBulk) } }]
+        });
+      } else if (name === 'import_listed_matches') {
+        const w = week(args.week);
+        const rows = (Array.isArray(args.matches) ? args.matches : []).slice(0, 40).map((m) => ({
+          home: cleanText(m?.home, 40), away: cleanText(m?.away, 40),
+          homeEn: cleanText(m?.homeEn, 40), awayEn: cleanText(m?.awayEn, 40),
+          date: isYmd(m?.date) ? m.date : null
+        })).filter((r) => r.home && r.away);
+        if (!w || !rows.length) throw new Error('bad list');
+        // טווח החיפוש: התאריכים שברשימה, אחרת מה שהמודל ביקש, אחרת החלון הקרוב
+        const dates = rows.map((r) => r.date).filter(Boolean).sort();
+        let from, to;
+        if (dates.length) [from, to] = [dates[0], dates[dates.length - 1]];
+        else if (isYmd(args.from) && isYmd(args.to)) [from, to] = args.from <= args.to ? [args.from, args.to] : [args.to, args.from];
+        else ({ from, to } = (snap.windows || [])[0] || {});
+        if (!from || !to) throw new Error('no range');
+        const comps = Object.values(snap.refs.C).filter((c) => c.scores365CompetitionId);
+        const { found, missing } = require('./teamMatch').matchRows(rows, await fixtures(comps, from, to));
+        const missingText = missing.map((r) => `${r.home} - ${r.away}`).join(', ');
+        if (!found.length) {
+          out.push({ type: 'note', title: `לא מצאתי ב-365 את המשחקים מהרשימה (${from} עד ${to})`, detail: missingText, steps: [] });
+          continue;
+        }
+        out.push({
+          type: name,
+          title: `ייבוא ${found.length} משחקים מהרשימה ל"${w.name}"`,
+          detail: found.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n') + (missing.length ? `\n⚠️ לא נמצאו ב-365: ${missingText}` : ''),
+          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: found.map(toBulk) } }]
         });
       } else if (name === 'activate_week') {
         const w = week(args.week);
@@ -233,30 +280,40 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures } = {})
 }
 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא)
+// משחק מהלוח -> גוף של /matches/bulk (בלי שדות העזר: אנגלית ותאריך מלא)
+const toBulk = ({ team1En, team2En, ymd, ...m }) => m;
+
+// משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא),
+// עם שמות באנגלית ותאריך מלא (ymd) לחיפוש. כמה תחרויות במקביל
 async function defaultFixtures(comps, from, to) {
   const { fetchUpcomingFixtures } = require('./scores365Api');
   const fmt = (iso) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-    return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}` };
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+    return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}`, ymd: `${p.year}-${p.month}-${p.day}` };
   };
   const all = [];
-  for (const c of comps) {
-    let list = [];
-    try { list = await fetchUpcomingFixtures({ scores365CompetitionId: c.scores365CompetitionId, fromDate: from, toDate: to }); } catch (e) { list = []; }
-    for (const f of list) {
-      if (!f.kickoffIso || new Date(f.kickoffIso).getTime() <= Date.now()) continue;
-      all.push({
-        ...fmt(f.kickoffIso), kickoffIso: f.kickoffIso,
-        team1: f.team1He || f.team1En,
-        team2: f.team2He || f.team2En,
-        team1En: f.team1En, team2En: f.team2En,
-        externalId: f.apiId, externalProvider: '365scores', round: f.round || null, leagueId: String(c._id),
-        team1LogoUrl: f.team1LogoUrl || null, team2LogoUrl: f.team2LogoUrl || null,
-        team1ExternalId: f.team1ExternalId || null, team2ExternalId: f.team2ExternalId || null,
-        team1Color: f.team1Color || null, team2Color: f.team2Color || null
-      });
+  const queue = [...comps];
+  const worker = async () => {
+    while (queue.length) {
+      const c = queue.shift();
+      let list = [];
+      try { list = await fetchUpcomingFixtures({ scores365CompetitionId: c.scores365CompetitionId, fromDate: from, toDate: to }); } catch (e) { list = []; }
+      for (const f of list) {
+        if (!f.kickoffIso || new Date(f.kickoffIso).getTime() <= Date.now()) continue;
+        all.push({
+          ...fmt(f.kickoffIso), kickoffIso: f.kickoffIso,
+          team1: f.team1He || f.team1En,
+          team2: f.team2He || f.team2En,
+          team1En: f.team1En, team2En: f.team2En,
+          externalId: f.apiId, externalProvider: '365scores', round: f.round || null, leagueId: String(c._id),
+          team1LogoUrl: f.team1LogoUrl || null, team2LogoUrl: f.team2LogoUrl || null,
+          team1ExternalId: f.team1ExternalId || null, team2ExternalId: f.team2ExternalId || null,
+          team1Color: f.team1Color || null, team2Color: f.team2Color || null
+        });
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, comps.length) }, worker));
   all.sort((a, b) => String(a.kickoffIso).localeCompare(String(b.kickoffIso)));
   return all.map(({ kickoffIso, ...m }) => m);
 }

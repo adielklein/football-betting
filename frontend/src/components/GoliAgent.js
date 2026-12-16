@@ -25,14 +25,36 @@ const NEW_WEEK = '{{newWeek}}';
 
 const WELCOME = {
   role: 'model',
-  text: 'היי! אני גולי AI 🤖 אפשר לבקש ממני לפתוח שבוע, לייבא משחקים מ-365, לפתוח להימורים ולשלוח תזכורת למי שלא הימר. תוצאות וניקוד מתעדכנים לבד. כל פעולה מחכה לאישור שלך.',
+  text: 'היי! אני גולי AI 🤖 אפשר לבקש ממני לפתוח שבוע, לייבא משחקים מ-365, לפתוח להימורים ולשלוח תזכורת למי שלא הימר. אפשר גם לצרף 📷 צילום מסך של רשימת משחקים (למשל מוואטסאפ) ואכין ממנה שבוע. תוצאות וניקוד מתעדכנים לבד. כל פעולה מחכה לאישור שלך.',
   local: true
 };
 const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תכין את הסופ"ש רק עם המשחקים הגדולים', 'תזכורת למי שעוד לא הימר'];
+// אפשר גם לצרף צילום מסך של רשימת משחקים (📷) - הוא ימצא אותם ב-365
 
 // השיחה נשמרת בזיכרון של הדף, לפי מפתח (ליגה), כדי שרענון של המסך שמעליו
 // (אחרי פעולה) לא ימחק אותה
 const memory = new Map();
+
+// מקטין צילום מסך לצד ארוך של 1600px, JPEG - קריא למודל וקטן לשליחה
+const shrinkImage = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    resolve({ mime: 'image/jpeg', data: dataUrl.split(',')[1], url: dataUrl });
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+  img.src = url;
+});
 
 const STATE_LABEL = { done: '✅ בוצע', error: '⚠️ נכשל', rejected: '✖ נדחה', running: '⏳ מבצע...' };
 
@@ -55,6 +77,8 @@ export default function GoliAgent({ scope = 'default' }) {
   const [busy, setBusy] = useState(false);
   const saved = useRef(mem.saved); // מזהים שנוצרו בהצעות קודמות (השבוע החדש)
   const listRef = useRef(null);
+  const [image, setImage] = useState(null); // { mime, data, url } - צילום מסך לצרף
+  const fileRef = useRef(null);
   const still = reducedMotion();
 
   useEffect(() => {
@@ -69,18 +93,30 @@ export default function GoliAgent({ scope = 'default' }) {
 
   if (!status?.allowed || !status.enabled) return null;
 
+  // צילום מסך (למשל רשימת משחקים מוואטסאפ): מוקטן לפני השליחה
+  const pickImage = async (file) => {
+    if (!file) return;
+    try { setImage(await shrinkImage(file)); } catch (e) { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
+  };
+
   const send = async (text) => {
-    const t = String(text || '').trim();
+    const pic = image;
+    const t = String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : '');
     if (!t || busy) return;
-    const next = [...msgs, { role: 'user', text: t }];
+    // התמונה נשלחת רק עם ההודעה הזו (בהיסטוריה נשאר רק הטקסט)
+    const next = [...msgs, { role: 'user', text: t, ...(pic ? { thumb: pic.url } : {}) }];
     setMsgs(next);
     setInput('');
+    setImage(null);
     setBusy(true);
     try {
       const r = await fetch(`${API_URL}/agent/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.filter((m) => !m.local).map((m) => ({ role: m.role, text: withOutcome(m) })) })
+        body: JSON.stringify({
+          messages: next.filter((m) => !m.local).map((m) => ({ role: m.role, text: withOutcome(m) })),
+          ...(pic ? { image: { mime: pic.mime, data: pic.data } } : {})
+        })
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message || 'משהו השתבש');
@@ -151,6 +187,7 @@ export default function GoliAgent({ scope = 'default' }) {
           <div ref={listRef} style={{ maxHeight: '56vh', overflowY: 'auto', margin: '0.7rem -0.2rem 0', padding: '0 0.2rem' }}>
             {msgs.map((m, i) => (
               <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: m.role === 'user' ? 'flex-start' : 'flex-end', marginBottom: 8 }}>
+                {m.thumb && <img src={m.thumb} alt="צילום מסך שצורף" style={{ maxWidth: 140, maxHeight: 180, borderRadius: 12, marginBottom: 4, boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }} />}
                 <div style={m.role === 'user' ? bubbleUser : bubbleBot}>{m.text}</div>
                 {m.actions?.map((a) => (
                   <ActionCard key={a.key} a={a} blocked={blocked(a)} onRun={() => run(a)} onReject={() => setAction(a.key, { state: 'rejected' })} />
@@ -169,10 +206,20 @@ export default function GoliAgent({ scope = 'default' }) {
             </div>
           )}
 
+          {image && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: '0.5rem' }}>
+              <img src={image.url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8 }} />
+              <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #666)', flex: 1 }}>צילום מסך מצורף - אפשר לשלוח כמו שהוא או לכתוב מה לעשות</span>
+              <button type="button" onClick={() => setImage(null)} style={noBtn} aria-label="הסרת התמונה">✕</button>
+            </div>
+          )}
           <form onSubmit={(e) => { e.preventDefault(); send(input); }} style={{ display: 'flex', gap: 6, marginTop: '0.6rem' }}>
+            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} style={{ ...sendBtn, transform: 'none', background: 'var(--surface-2, #f1f5f9)', color: 'var(--text, #222)', border: '1.5px solid var(--border, #e5e7eb)' }}
+              aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
             <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="מה לעשות?" maxLength={600} disabled={busy}
               style={{ flex: 1, padding: '0.7rem 0.8rem', borderRadius: 12, border: '1.5px solid var(--border, #e5e7eb)', fontSize: 16, fontFamily: 'inherit', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #222)' }} />
-            <button type="submit" disabled={busy || !input.trim()} style={{ ...sendBtn, opacity: busy || !input.trim() ? 0.5 : 1 }} aria-label="שליחה">➤</button>
+            <button type="submit" disabled={busy || (!input.trim() && !image)} style={{ ...sendBtn, opacity: busy || (!input.trim() && !image) ? 0.5 : 1 }} aria-label="שליחה">➤</button>
           </form>
         </Sheet>
       )}
