@@ -92,6 +92,9 @@ export default function GoliAgent({ scope = 'default' }) {
 
   // העתקת תשובה של רובוגול (עם גיבוי לדפדפנים בלי clipboard API)
   const [copied, setCopied] = useState(-1);
+  // מוגדל: הפאנל נמתח כמעט עד למעלה (נשמר לשיחה הבאה)
+  const [big, setBigState] = useState(!!mem.big);
+  const toggleBig = () => setBigState((v) => { mem.big = !v; return !v; });
   const copyText = async (text, i) => {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch {
@@ -275,13 +278,19 @@ export default function GoliAgent({ scope = 'default' }) {
             <>
               <div className="rg-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
               <div className="rg-panel" role="dialog" aria-modal="true" aria-labelledby="rg-title" dir="rtl"
-                style={{ bottom: kb ? `${kb + 8}px` : 'calc(var(--bottom-nav-h, 0px) + 14px + env(safe-area-inset-bottom, 0px))', maxHeight: kb ? `min(50dvh, calc(100dvh - ${kb + 24}px))` : undefined }}>
+                style={{ bottom: kb ? `${kb + 8}px` : 'calc(var(--bottom-nav-h, 0px) + 14px + env(safe-area-inset-bottom, 0px))', ...(big
+                  ? { top: 'calc(env(safe-area-inset-top, 0px) + 12px)', maxHeight: 'none' }
+                  : { maxHeight: kb ? `min(50dvh, calc(100dvh - ${kb + 24}px))` : undefined }) }}>
                 <div className="rg-head">
                   <div className="rg-ava"><RoboFace size={44} mood={mood} look={busy ? 0 : look} still={still} /></div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div id="rg-title" className="rg-name">רובוגול</div>
                     <div className="rg-status"><i className={busy ? 'busy' : ''} />{busy ? 'מעבד...' : `מחובר · ${roleLabel}`}</div>
                   </div>
+                  <button type="button" className="rg-x rg-new" onClick={toggleBig}
+                    aria-label={big ? 'הקטנת החלון' : 'הגדלת החלון'} aria-pressed={big} title={big ? 'הקטנה' : 'הגדלה עד למעלה'}>
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={big ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} /></svg>
+                  </button>
                   {msgs.length > 1 && (
                     <button type="button" className="rg-x rg-new" onClick={resetChat} disabled={busy}
                       aria-label="שיחה חדשה" title="שיחה חדשה - מתחילים מההתחלה">
