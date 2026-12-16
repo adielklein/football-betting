@@ -92,3 +92,15 @@ test('import_fixtures: רק כינויים מהרשימה של 365, בלי כפ�
   const bad = await toActions([{ name: 'import_fixtures', args: { week: 'W1', fixtures: ['F7'] } }], s2, { role: 'admin', fixtures });
   assert.deepEqual(bad.dropped, ['import_fixtures']);
 });
+
+test('כרטיס על שבוע מראה איזה שבוע זה בדיוק', async () => {
+  const s2 = { ...snap, info: { w1: { status: 'טיוטה - עוד לא נפתח להימורים', created: 'ד׳, 16.12, 16:20', matches: 10, sample: ['רומא-יובנטוס', 'מילאן-קומו', 'ליברפול-טוטנהאם'], bets: 0, sameName: 2 } } };
+  const r = await toActions([{ name: 'delete_week', args: { week: 'W1' } }], s2, { role: 'admin', fixtures });
+  const d = r.actions[0].detail;
+  assert.match(d, /נוצר ד׳, 16.12, 16:20/);
+  assert.match(d, /10 משחקים: רומא-יובנטוס/);
+  assert.match(d, /אף אחד עוד לא הימר/);
+  assert.match(d, /יש 2 שבועות בשם/);
+  const m = await toActions([{ name: 'delete_match', args: { match: 'M1' } }], { ...snap, refs: { ...snap.refs, M: { M1: { _id: 'm1', weekId: 'w1', team1: 'מכבי', team2: 'הפועל', date: '19.12', time: '20:00' } } } }, { role: 'admin', fixtures });
+  assert.match(m.actions[0].detail, /מהשבוע "סופ"ש 2" · 19.12 20:00/);
+});
