@@ -104,3 +104,16 @@ test('כרטיס על שבוע מראה איזה שבוע זה בדיוק', asyn
   const m = await toActions([{ name: 'delete_match', args: { match: 'M1' } }], { ...snap, refs: { ...snap.refs, M: { M1: { _id: 'm1', weekId: 'w1', team1: 'מכבי', team2: 'הפועל', date: '19.12', time: '20:00' } } } }, { role: 'admin', fixtures });
   assert.match(m.actions[0].detail, /מהשבוע "סופ"ש 2" · 19.12 20:00/);
 });
+
+test('פתיחת שבוע עם נוסח הודעה: רק למנהל הראשי, ומוצג בכרטיס', async () => {
+  const call = [{ name: 'activate_week', args: { week: 'W1', title: 'גולי מתעורר 😴', body: 'מי שלא מהמר - שוטף כלים' } }];
+  const a = await toActions(call, snap, { role: 'admin', fixtures });
+  assert.match(a.actions[0].detail, /גולי מתעורר/);
+  assert.equal(a.actions[0].steps[0].body.notificationTitle, 'גולי מתעורר 😴');
+  assert.equal(a.actions[0].steps[0].body.notificationBody, 'מי שלא מהמר - שוטף כלים');
+  const m = await toActions(call, snap, { role: 'manager', fixtures });
+  assert.equal(m.actions[0].steps[0].body.notificationTitle, undefined);
+  assert.match(m.actions[0].detail, /הודעת הפתיחה הרגילה/);
+  assert.ok(toolsFor('admin').find((t) => t.name === 'activate_week').parameters.properties.title);
+  assert.ok(!toolsFor('manager').find((t) => t.name === 'activate_week').parameters.properties.title);
+});
