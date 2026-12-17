@@ -757,12 +757,15 @@ router.get('/sent', requireLeagueManager(fromCurrentLeague()), async (req, res) 
     const names = new Map((await User.find({ _id: { $in: [...ids] } }, 'name').lean()).map((u) => [String(u._id), u.name]));
     res.json(rows.map((r) => {
       const clicked = new Set(r.clicks.map((c) => String(c.userId)));
+      // מי ששלח את ההודעה מקבל אותה גם בעצמו (הוא גם שחקן), אבל הוא לא
+      // אמור ללחוץ על ההודעה של עצמו - הוא לא נספר באחוזים
+      const reached = r.reached.filter((x) => !r.sentBy || String(x) !== String(r.sentBy));
       return {
         _id: r._id, kind: r.kind, title: r.title, body: r.body, createdAt: r.createdAt, sentByName: r.sentByName,
         allLeagues: !r.privateLeagueId, devices: r.devices,
-        reached: r.reached.length,
-        clicked: r.reached.filter((x) => clicked.has(String(x))).map((x) => names.get(String(x)) || '?'),
-        notClicked: r.reached.filter((x) => !clicked.has(String(x))).map((x) => names.get(String(x)) || '?')
+        reached: reached.length,
+        clicked: reached.filter((x) => clicked.has(String(x))).map((x) => names.get(String(x)) || '?'),
+        notClicked: reached.filter((x) => !clicked.has(String(x))).map((x) => names.get(String(x)) || '?')
       };
     }));
   } catch (error) {
