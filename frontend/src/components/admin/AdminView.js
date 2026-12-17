@@ -38,7 +38,7 @@ const adminTour = () => [
   { id: 'a-today', tab: 'today', target: ['admin-today', 'admin-tab-today'], title: '📋 היום', body: <>מה צריך לעשות עכשיו: כרטיס השבוע עם המספרים, ומתחתיו משימות. <b>כתום</b> - לטפל, <b>אדום</b> - דחוף, <b>ירוק</b> - הכל טוב. לכל משימה יש כפתור שפותר אותה.</> },
   { id: 'a-week', tab: 'week', target: ['admin-tab-week'], title: '📅 שבוע', body: <>פותחים שבוע חדש, מוסיפים משחקים, מפעילים, ומזינים תוצאות. בורר השבוע למעלה מחליף את השבוע שמנוהל.</> },
   { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס), הימורים של כולם בשבוע שנבחר, ולמנהל הראשי גם פעילות השחקנים ומי צפה בסיכומים.</> },
-  { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '🏟️ ליגות', body: <>כל הליגות במקום אחד: פתיחת ליגה, מינוי מנהלים, הזמנות, תשלום והגדרות של כל ליגה.</> },
+  { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '🏟️ ליגות', body: <><b>הליגות</b>: פתיחה, מינוי מנהלים, הזמנות, תשלום והגדרות של כל ליגה. <b>הגדרות כלליות</b>: מי רשאי לפתוח ליגה ומה קורה בליגה שנמחקה.</> },
   { id: 'a-system', tab: 'system', target: ['admin-tab-system'], title: '⚙️ מערכת', body: <>שליחת התראות, ולמנהל הראשי גם לוגים, יומן פעולות וסטטיסטיקה.</> },
   { id: 'a-menu', tab: 'today', target: 'settings', title: 'התפריט למעלה', body: <>התראות, תצוגה, מעבר לחשבון השחקן ויציאה. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'סיימתי' }
 ];
@@ -378,7 +378,11 @@ function AdminView({ user, onLogout }) {
             </SubTabs>
           )}
           {activeTab === 'leagues' && isPrimaryAdmin && (
-            <ErrorBoundary name="admin:private-leagues"><PrivateLeaguesAdmin /></ErrorBoundary>
+            <ErrorBoundary name="admin:private-leagues">
+              <SubTabs parent="leagues" tabs={[{ key: 'list', label: 'הליגות', icon: '🏟️' }, { key: 'settings', label: 'הגדרות כלליות', icon: '⚙️' }]}>
+                {(sub) => <PrivateLeaguesAdmin section={sub} />}
+              </SubTabs>
+            </ErrorBoundary>
           )}
           {activeTab === 'system' && (
             <SubTabs parent="system" tabs={systemTabs}>

@@ -192,7 +192,9 @@ function LeagueRow({ lg, users, reload }) {
   );
 }
 
-export default function PrivateLeaguesAdmin({ onBack }) {
+// section: 'list' - הליגות עצמן (פתיחה, מנהלים, עריכה של כל ליגה);
+// 'settings' - הגדרות שחלות על כל הליגות (מי רשאי לפתוח, מחיקה)
+export default function PrivateLeaguesAdmin({ section = 'list' }) {
   const [leagues, setLeagues] = useState(null);
   const [users, setUsers] = useState([]);
   const [name, setName] = useState('');
@@ -207,12 +209,16 @@ export default function PrivateLeaguesAdmin({ onBack }) {
   };
   const live = (leagues || []).filter((l) => !l.deletedAt);
   const gone = (leagues || []).filter((l) => l.deletedAt);
+  if (section === 'settings') {
+    return (
+      <div>
+        <CreationSettings users={users} />
+        <DeletionSettings />
+      </div>
+    );
+  }
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '0.6rem' }}>
-        {onBack && <button type="button" style={{ ...btn, fontSize: 'var(--fs-sm)' }} onClick={onBack}>→ חזרה</button>}
-        <h2 style={{ margin: 0 }}>🏟️ ניהול הליגות</h2>
-      </div>
       <div style={card}>
         <strong style={{ fontSize: 'var(--fs-md)' }}>➕ ליגה חדשה</strong>
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)', margin: '2px 0 6px' }}>אחרי הפתיחה ממנים לה מנהל, והוא מזמין את החברים בקישור</div>
@@ -225,9 +231,6 @@ export default function PrivateLeaguesAdmin({ onBack }) {
       {live.map((lg) => <LeagueRow key={lg._id} lg={lg} users={users} reload={load} />)}
       {gone.length > 0 && <h3 style={{ margin: '1rem 0 0.5rem', fontSize: 'var(--fs-md)' }}>🗑️ ליגות שנמחקו</h3>}
       {gone.map((lg) => <LeagueRow key={lg._id} lg={lg} users={users} reload={load} />)}
-      <h3 style={{ margin: '1.2rem 0 0.5rem', fontSize: 'var(--fs-md)' }}>⚙️ הגדרות</h3>
-      <CreationSettings users={users} />
-      <DeletionSettings />
     </div>
   );
 }
