@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { calculateBetPoints } = require('./scoring');
-const { normalize, merge, weekYm, effective, nextMonth } = require('./leagueRules');
+const { normalize, merge, effective, markBoosts, keyOf } = require('./leagueRules');
 
 const s = (a, b) => ({ team1Goals: a, team2Goals: b });
 const ODDS = { homeWin: 1.5, draw: 3.9, awayWin: 6.2 };
@@ -36,40 +36,32 @@ test('בוסט כבוי בליגה - ההימור המסומן לא מוכפל',
   assert.strictEqual(calculateBetPoints(s(1, 0), s(1, 0), null, { rules: { boost: null, bigExact: { minGoals: 5, points: 4 } }, boost: true }), 3);
 });
 
-test('normalize: ברירות מחדל וגבולות', () => {
-  assert.deepStrictEqual(normalize({}), { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, from: null });
-  const n = normalize({ boost: { enabled: true, multiplier: 9 }, bigExact: { enabled: true, minGoals: 0, points: 50 }, from: '2027-13' });
+test('normalize: ברירות מחדל (כבוי) וגבולות', () => {
+  assert.deepStrictEqual(normalize({}), { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } });
+  const n = normalize({ boost: { enabled: true, multiplier: 9 }, bigExact: { enabled: true, minGoals: 0, points: 50 } });
   assert.strictEqual(n.boost.multiplier, 3);
   assert.strictEqual(n.bigExact.minGoals, 2);
   assert.strictEqual(n.bigExact.points, 10);
-  assert.strictEqual(n.from, null);
 });
 
 test('merge: מעדכן רק מה שנשלח', () => {
-  const saved = { boost: { enabled: true, multiplier: 3 }, bigExact: { enabled: false, minGoals: 6, points: 4 }, from: '2027-01' };
+  const saved = { boost: { enabled: true, multiplier: 3 }, bigExact: { enabled: false, minGoals: 6, points: 4 } };
   const m = merge(saved, { bigExact: { enabled: true } });
   assert.strictEqual(m.boost.multiplier, 3);
   assert.strictEqual(m.bigExact.enabled, true);
   assert.strictEqual(m.bigExact.minGoals, 6);
-  assert.strictEqual(m.from, '2027-01');
 });
 
-test('weekYm: השנה לפי העונה', () => {
-  assert.strictEqual(weekYm({ month: 12, season: '2026-27' }), '2026-12');
-  assert.strictEqual(weekYm({ month: 1, season: '2026-27' }), '2027-01');
-  assert.strictEqual(weekYm({ month: 8, season: '2026-27' }), '2026-08');
+test('effective: כלל שהודלק חל מיד; הכל כבוי = null', () => {
+  assert.deepStrictEqual(effective({ boost: { enabled: true, multiplier: 2 }, bigExact: { enabled: true, minGoals: 5, points: 4 } }), BOTH);
+  assert.deepStrictEqual(effective({ boost: { enabled: true } }), { boost: { multiplier: 2 }, bigExact: null });
+  assert.strictEqual(effective({}), null);
+  assert.strictEqual(effective(null), null);
 });
 
-test('effective: רק מהחודש שנבחר והלאה', () => {
-  const rules = { boost: { enabled: true, multiplier: 2 }, bigExact: { enabled: true, minGoals: 5, points: 4 }, from: '2027-01' };
-  assert.strictEqual(effective(rules, { month: 12, season: '2026-27' }), null);
-  assert.deepStrictEqual(effective(rules, { month: 1, season: '2026-27' }), BOTH);
-  assert.deepStrictEqual(effective(rules, { month: 3, season: '2026-27' }), BOTH);
-  assert.strictEqual(effective({ ...rules, boost: { enabled: false }, bigExact: { enabled: false } }, { month: 3, season: '2026-27' }), null);
-  assert.deepStrictEqual(effective({ ...rules, from: null }, { month: 12, season: '2026-27' }), BOTH);
-});
-
-test('nextMonth', () => {
-  assert.strictEqual(nextMonth(new Date(2026, 11, 17)), '2027-01');
-  assert.strictEqual(nextMonth(new Date(2027, 0, 31)), '2027-02');
+test('markBoosts: מסמן רק את ההימור של המשחק שנבחר', () => {
+  const bets = [{ userId: 'u1', matchId: 'm1' }, { userId: 'u1', matchId: 'm2' }, { userId: { _id: 'u2' }, matchId: { _id: 'm1' } }];
+  const out = markBoosts(bets, new Set(['u1:m2', 'u2:m1']));
+  assert.deepStrictEqual(out.map((b) => !!b.boost), [false, true, true]);
+  assert.strictEqual(keyOf(bets[2]), 'u2:m1');
 });

@@ -1,6 +1,6 @@
 import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
-import { BoostTag, useWeekRules } from './Boost';
+import { BoostTag, BigExactTag, bigExactHit, useWeekRules } from './Boost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
 import TeamShirt, { resultState } from '../TeamShirt';
@@ -393,7 +393,8 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        {myBet && myBet.boost && <BoostTag />}
+                        {myBet && myBet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
+                        {myBet && bigExactHit(weekRules, myBet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} />}
                         {myBet && match.result && match.result.team1Goals !== undefined && (
                           <span
                             id={myExact ? `exact-badge-${match._id}` : undefined}
@@ -571,7 +572,8 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                                 <Score home={bet.prediction.team1Goals} away={bet.prediction.team2Goals} />
                               </span>
                             ) : null}
-                            {bet && bet.prediction && !bet.hidden && bet.boost && <BoostTag />}
+                            {bet && bet.prediction && !bet.hidden && bet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
+                            {bet && !bet.hidden && bigExactHit(weekRules, bet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} short />}
                             {!(bet && (bet.hidden || bet.prediction)) && (
                               <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>אין הימור</span>
                             )}

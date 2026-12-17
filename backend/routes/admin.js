@@ -37,8 +37,9 @@ const loadWeekData = async (weeks) => {
     months.length ? MonthExclusion.find({ $or: months }).lean() : []
   ]);
   // כללי ליגה מיוחדים (בוסט וכו') - כדי שבדיקת הניקוד תחשב כמו החישוב עצמו
-  const { rulesOfWeek } = require('../services/leagueRules');
+  const { rulesOfWeek, boostKeys, markBoosts } = require('../services/leagueRules');
   const rulesList = await Promise.all(weeks.map((w) => rulesOfWeek(w)));
+  const boosted = markBoosts(bets, await boostKeys(weekIds));
 
   return weeks.map((week) => {
     const wid = String(week._id);
@@ -48,7 +49,7 @@ const loadWeekData = async (weeks) => {
       rules: rulesList[weeks.indexOf(week)],
       week,
       matches: weekMatches,
-      bets: bets.filter((b) => matchIds.has(String(b.matchId))),
+      bets: boosted.filter((b) => matchIds.has(String(b.matchId))),
       scores: scores.filter((s) => String(s.weekId) === wid),
       exclusions: exclusions.filter((e) => e.month === week.month && e.season === week.season
         && (!week.privateLeagueId || String(e.privateLeagueId) === String(week.privateLeagueId)))

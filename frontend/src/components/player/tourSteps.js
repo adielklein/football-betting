@@ -12,7 +12,7 @@ import { TourAvatarPick } from './AvatarPicker';
 const B = ({ children }) => <strong style={{ color: 'var(--text, #23272f)' }}>{children}</strong>;
 
 // שלבים שצריכים שבוע פעיל עם משחקים על המסך
-const BETTING = new Set(['week', 'countdown', 'score', 'points', 'stats']);
+const BETTING = new Set(['week', 'countdown', 'score', 'points', 'rules', 'stats']);
 
 // הימורים: פתוחים, חי עכשיו, הסתיימו - במסך אחד (פעם היו שתי לשוניות)
 const SECTIONS_STEP = {
@@ -40,7 +40,7 @@ const TIMELINE_STEP = {
   body: <>ב<B>📈 ציר זמן</B> לחיצה על שבוע פותחת אותו: מה הימרת, <B>מה כולם הימרו</B> ולוח התוצאות של השבוע.</>
 };
 
-export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange } = {}) => {
+export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange, rules = null } = {}) => {
   // בלי שבוע ידוע - ברירת המחדל לשבוע חדש: כל משחק נסגר בנפרד
   const perMatch = week ? lockModeOf(week) === 'match' : true;
 
@@ -182,8 +182,34 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange 
     const i = steps.findIndex((x) => BETTING.has(x.id));
     return [...steps.slice(0, i), howTo, ...steps.filter((x, k) => k > i && !BETTING.has(x.id))];
   }
+  // כללים מיוחדים דלוקים - מסבירים אותם מיד אחרי "ככה צוברים נקודות"
+  if (rules) steps.splice(steps.findIndex((x) => x.id === 'points') + 1, 0, rulesStep(rules));
   return steps;
 };
+
+// כללי ליגה מיוחדים (בוסט, בול במשחק שערים) - רק כשהם דלוקים בשבוע הזה
+const rulesStep = (rules) => ({
+  id: 'rules',
+  tab: 'betting',
+  target: ['rules-strip', 'match-card'],
+  title: '🎲 כללים מיוחדים בליגה',
+  body: (
+    <>
+      {rules.boost && <>🚀 <B>משחק בוסט:</B> לוחצים על <B>🚀 בוסט</B> במשחק אחד בשבוע, והנקודות בו <B>×{rules.boost.multiplier}</B>. אפשר לבחור מראש ולהעביר עד שמשחק הבוסט מתחיל.<br /></>}
+      {rules.bigExact && <>🎯 <B>בול במשחק שערים:</B> בול במשחק עם {rules.bigExact.minGoals} שערים ומעלה שווה <B>{rules.bigExact.points} נקודות</B> במקום 3.<br /></>}
+      <B>ⓘ חוקים</B> בפס הזה מזכיר הכל.
+    </>
+  )
+});
+
+// סיור קצר כשהודלקו כללים מיוחדים בליגה (גם למי שכבר עשה את הסיור המלא).
+// המפתח תלוי בכללים, כדי שכלל שנוסף אחר כך יוצג שוב
+export const rulesTourKey = (rules) => (rules ? `rules_tour_v1:${rules.boost ? 'b' : ''}${rules.bigExact ? 'e' : ''}` : null);
+export const buildRulesSteps = (rules) => [
+  { id: 'rules-intro', tab: 'betting', title: 'יש כללים חדשים בליגה! 🎲', body: <>מנהל הליגה הדליק כללים מיוחדים שיכולים להקפיץ לך את הניקוד. חצי דקה ואתה בפנים.</>, cta: 'יאללה' },
+  rulesStep(rules),
+  { id: 'rules-done', tab: 'betting', title: 'בהצלחה! 🍀', body: <>את כל הסיור אפשר לראות שוב ב-<B>הגדרות ← חשבון</B>.</>, cta: 'סגור' }
+];
 
 // "מה חדש" - למי שכבר עשה את הסיור: רק מה שזז ממקומו
 export const WHATS_NEW_ID = 'whatsnew_2026_12';

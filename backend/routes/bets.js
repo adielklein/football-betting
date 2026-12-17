@@ -42,8 +42,8 @@ router.get('/user/:userId/week/:weekId', async (req, res) => {
       userId: req.params.userId, 
       weekId: req.params.weekId 
     }).populate('matchId');
-    
-    res.json(await redactForViewer(req, bets, req.params.weekId));
+    const { boostKeys, markBoosts } = require('../services/leagueRules');
+    res.json(await redactForViewer(req, markBoosts(bets, await boostKeys(req.params.weekId)), req.params.weekId));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -56,8 +56,8 @@ router.get('/week/:weekId', async (req, res) => {
     const bets = await Bet.find({ weekId: req.params.weekId })
       .populate('userId', 'name email role')
       .populate('matchId');
-    
-    res.json(await redactForViewer(req, bets, req.params.weekId));
+    const { boostKeys, markBoosts } = require('../services/leagueRules');
+    res.json(await redactForViewer(req, markBoosts(bets, await boostKeys(req.params.weekId)), req.params.weekId));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -218,11 +218,23 @@ router.get('/rules/:weekId', async (req, res) => {
   }
 });
 
-// 🚀 בחירת משחק הבוסט של השבוע (כלל ליגה): משחק אחד, שהשחקן כבר הימר עליו.
-// אפשר להחליף עד שמשחק הבוסט הנוכחי מתחיל, ורק למשחק שעוד פתוח.
-// matchId: null - ביטול הבוסט. מנהל עוקף את הנעילה, כמו בהימורים
+// 🚀 משחק הבוסט שלי בשבוע (null = עוד לא נבחר)
+router.get('/boost/:weekId', requireUser, async (req, res) => {
+  try {
+    const Boost = require('../models/Boost');
+    const b = await Boost.findOne({ userId: req.authUser._id, weekId: req.params.weekId }, 'matchId').lean();
+    res.json({ matchId: b ? String(b.matchId) : null });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// 🚀 בחירת משחק הבוסט של השבוע (כלל ליגה): משחק אחד, גם כזה שעוד לא הימרו
+// עליו (למי שמתכנן מראש). אפשר להחליף עד שמשחק הבוסט הנוכחי מתחיל, ורק
+// למשחק שעוד פתוח. matchId: null - ביטול. מנהל עוקף את הנעילה, כמו בהימורים
 router.post('/boost', requireUser, async (req, res) => {
   try {
+    const Boost = require('../models/Boost');
     const me = req.authUser;
     const isAdmin = me.role === 'admin';
     const userId = String(req.body.userId || me._id);
@@ -235,26 +247,23 @@ router.post('/boost', requireUser, async (req, res) => {
     if (!rules?.boost) return res.status(400).json({ message: 'אין משחק בוסט בשבוע הזה' });
 
     const matchId = req.body.matchId ? String(req.body.matchId) : null;
-    const current = await Bet.findOne({ userId, weekId: week._id, boost: true }).lean();
+    const current = await Boost.findOne({ userId, weekId: week._id }).lean();
     if (current && String(current.matchId) === matchId) return res.json({ matchId });
 
     if (!isAdmin && current) {
       const cm = await Match.findById(current.matchId).lean();
       if (cm && await closedReason(week, cm)) return res.status(400).json({ message: 'משחק הבוסט כבר התחיל - אי אפשר להעביר את הבוסט' });
     }
-    let target = null;
+    let m = null;
     if (matchId) {
-      const m = await Match.findById(matchId).lean();
+      m = await Match.findById(matchId).lean();
       if (!m || String(m.weekId) !== String(week._id)) return res.status(404).json({ message: 'Match not found' });
       if (!isAdmin && await closedReason(week, m)) return res.status(400).json({ message: 'המשחק כבר התחיל - אי אפשר לשים עליו בוסט' });
-      target = await Bet.findOne({ userId, matchId });
-      if (!target) return res.status(400).json({ message: 'קודם מהמרים על המשחק, ואז שמים עליו בוסט' });
+      await Boost.findOneAndUpdate({ userId, weekId: week._id }, { $set: { matchId: m._id, updatedAt: new Date() } }, { upsert: true });
+    } else {
+      await Boost.deleteOne({ userId, weekId: week._id });
     }
-
-    await Bet.updateMany({ userId, weekId: week._id, boost: true }, { $set: { boost: false } });
-    if (target) await Bet.updateOne({ _id: target._id }, { $set: { boost: true } });
     if (String(userId) === String(me._id)) {
-      const m = target ? await Match.findById(matchId, 'team1 team2').lean() : null;
       logActivity({ user: me, action: 'boost', details: m ? `🚀 ${m.team1} - ${m.team2}` : '🚀 הבוסט בוטל', matchId: matchId || undefined, weekId: week._id });
     }
     res.json({ matchId });

@@ -20,11 +20,10 @@ const privateLeagueSchema = new mongoose.Schema({
   // לפי התוצאה בסוף ההארכה (פנדלים לא נספרים)
   scoringMode: { type: String, enum: ['90', 'full'], default: '90' },
   // כללים מיוחדים (services/leagueRules.js): משחק בוסט, ובול במשחק שערים.
-  // from = 'YYYY-MM' - החודש שממנו הם חלים (null = מיד)
+  // כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם
   rules: {
     boost: { enabled: { type: Boolean, default: false }, multiplier: { type: Number, default: 2 } },
-    bigExact: { enabled: { type: Boolean, default: false }, minGoals: { type: Number, default: 5 }, points: { type: Number, default: 4 } },
-    from: { type: String, default: null }
+    bigExact: { enabled: { type: Boolean, default: false }, minGoals: { type: Number, default: 5 }, points: { type: Number, default: 4 } }
   },
   // הצטרפות בקישור הזמנה. קוד חדש מבטל את הקודם
   inviteCode: { type: String, default: null },

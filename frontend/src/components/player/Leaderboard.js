@@ -9,6 +9,7 @@ import { placesFor, anyScored } from '../../services/ranking';
 import { API_URL as API_BASE } from '../../config';
 import { readResume, saveResume } from '../../services/resumeState';
 import { Medal } from '../Motifs';
+import { BoostTag } from './Boost';
 
 // השורה שלי: צבע ערכת הנושא, עם הדגשה עדינה מעליו
 const ME_ROW_BG = 'linear-gradient(100deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%, rgba(0,0,0,0.12)), var(--theme-tile, #3b5bdb)';
@@ -218,6 +219,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
       if (!betsResponse.ok) { setSelectedWeekScores([]); return; }
 
       const betsData = await betsResponse.json();
+      // כמה כל שחקן הרוויח מהבוסט (כלל ליגה): הנקודות פחות מה שהיה מקבל בלי הכפל
+      const mult = await fetch(`${API_URL}/bets/rules/${selectedWeekId}`).then((r) => (r.ok ? r.json() : null)).then((d) => d?.rules?.boost?.multiplier || 0).catch(() => 0);
       const weekScores = {};
 
       betsData.forEach(bet => {
@@ -226,6 +229,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
         if (excludedIds.includes(userId)) return;
         if (!weekScores[userId]) { weekScores[userId] = { name: bet.userId.name, score: 0, isBot: bet.userId.role === 'bot' }; }
         weekScores[userId].score += bet.points || 0;
+        if (mult && bet.boost && bet.points > 0) weekScores[userId].boostGain = Math.round(((weekScores[userId].boostGain || 0) + bet.points - bet.points / mult) * 10) / 10;
       });
 
       setSelectedWeekScores(Object.values(weekScores).sort((a, b) => b.score - a.score));
@@ -368,6 +372,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
             {isMe && (
               <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)', marginRight: '3px', fontWeight: '600' }}> (אני)</span>
             )}
+            {player.boostGain > 0 && <BoostTag gain={player.boostGain} />}
           </span>
         </div>
         <span style={{

@@ -31,7 +31,8 @@ import { PayStrip } from './Payments';
 import { SwitchAccountButton } from '../LinkedAccounts';
 import { getLeague, setLeague, getPendingJoin } from '../../services/leagueStore';
 import { WrappedCard, WrappedAuto } from './WrappedEntry';
-import { buildTourSteps, buildWhatsNewSteps, WHATS_NEW_ID } from './tourSteps';
+import { buildTourSteps, buildWhatsNewSteps, buildRulesSteps, rulesTourKey, WHATS_NEW_ID } from './tourSteps';
+import { useWeekRules } from './Boost';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 import { WARM_REFRESH } from '../../services/warmStart';
 import { readResume, saveResume } from '../../services/resumeState';
@@ -79,8 +80,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
   const [bets, setBets] = useState({});
-  // משחק הבוסט שלי בשבוע (כלל ליגה מיוחד, components/player/Boost.js)
-  const [boostMatchId, setBoostMatchId] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   // יש משחקים שהתחילו (חי / הסתיימו) - מדווח מתוך לשונית ההימורים
   const [hasStarted, setHasStarted] = useState(false);
@@ -219,8 +218,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       setMatches(Array.isArray(matchesData) ? matchesData : []);
 
       const betsObj = {};
-      const boosted = Array.isArray(betsData) ? betsData.find((b) => b && b.boost && b.matchId) : null;
-      setBoostMatchId(boosted ? boosted.matchId._id || boosted.matchId : null);
       if (Array.isArray(betsData)) {
         betsData.forEach(bet => {
           if (bet && bet.matchId && bet.matchId._id) {
@@ -358,20 +355,29 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const userId = user?._id || user?.id;
   const [tourOpen, setTourOpen] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
+  // כללי ליגה מיוחדים בשבוע הזה: סיור קצר עליהם, פעם אחת לכל צירוף כללים
+  const weekRules = useWeekRules(selectedWeek?.active ? selectedWeek._id : null);
+  const [rulesTour, setRulesTour] = useState(false);
+  const rulesKey = userId && rulesTourKey(weekRules) ? `${rulesTourKey(weekRules)}:${userId}` : null;
+  const rulesSeen = () => { if (isViewingAs() || !rulesKey) return true; try { return localStorage.getItem(rulesKey) === '1'; } catch (e) { return true; } };
   useEffect(() => {
     // פעם ראשונה: אחרי שהנתונים נטענו, כדי שיהיה מה להאיר
     if (!loading && userId && !tourSeen(userId)) setTourOpen(true);
     else if (!loading && userId && !newSeen(userId)) { setWhatsNew(true); setTourOpen(true); }
-  }, [loading, userId]);
+    else if (!loading && userId && rulesKey && !rulesSeen()) { setRulesTour(true); setTourOpen(true); }
+  }, [loading, userId, rulesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const start = () => { setWhatsNew(false); setTourOpen(true); };
+    const start = () => { setWhatsNew(false); setRulesTour(false); setTourOpen(true); };
     window.addEventListener('start-walkthrough', start);
     return () => window.removeEventListener('start-walkthrough', start);
   }, []);
   const closeTour = () => {
     setTourOpen(false);
-    if (userId) { if (whatsNew) markNewSeen(userId); else markTourSeen(userId); }
+    if (userId) { if (rulesTour) { /* רק הכללים */ } else if (whatsNew) markNewSeen(userId); else markTourSeen(userId); }
+    // מי שראה סיור (מלא או של הכללים) כשהכללים דלוקים - כבר שמע עליהם
+    if (rulesKey) { try { localStorage.setItem(rulesKey, '1'); } catch (e) { /* אחסון חסום */ } }
     setWhatsNew(false);
+    setRulesTour(false);
   };
 
   const tabAnimation = tabDelta === 0
@@ -475,7 +481,6 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               selectedWeek={selectedWeek}
               matches={matches}
               bets={bets}
-              boostMatchId={boostMatchId}
               user={user}
               onBetUpdate={handleBetUpdate}
               onBetSaved={handleBetSaved}
@@ -536,7 +541,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
 
       {tourOpen && (
         <Walkthrough
-          steps={whatsNew ? buildWhatsNewSteps({ week: selectedWeek }) : buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0, user, onProfileChange })}
+          steps={rulesTour && weekRules ? buildRulesSteps(weekRules) : whatsNew ? buildWhatsNewSteps({ week: selectedWeek }) : buildTourSteps({ week: selectedWeek, hasMatches: matches.length > 0, user, onProfileChange, rules: weekRules })}
           onTab={(key) => { if (key !== activeTab) goTab(key); }}
           onClose={closeTour}
         />

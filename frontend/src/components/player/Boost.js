@@ -26,13 +26,13 @@ export function RulesStrip({ rules, boostMatch, boostLocked }) {
   if (!rules) return null;
   const lines = rulesLines(rules);
   return (
-    <div style={{ background: 'var(--surface, #fff)', border: `1.5px solid ${rules.boost ? '#ffd2a8' : 'var(--border, #e5e7eb)'}`, borderRadius: 14, padding: '0.5rem 0.7rem', margin: '0.5rem 0', fontSize: 'var(--fs-sm)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+    <div data-tour="rules-strip" style={{ background: 'var(--surface, #fff)', border: `1.5px solid ${rules.boost ? '#ffd2a8' : 'var(--border, #e5e7eb)'}`, borderRadius: 14, padding: '0.5rem 0.7rem', margin: '0.5rem 0', fontSize: 'var(--fs-sm)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ flex: 1 }}>
           {rules.boost ? (
             boostMatch
               ? <>🚀 <b>הבוסט שלך:</b> {boostMatch.team1} - {boostMatch.team2} (×{rules.boost.multiplier}){boostLocked ? ' · 🔒 המשחק התחיל' : ''}</>
-              : <>🚀 <b>עוד לא בחרת משחק בוסט</b> - לוחצים על 🚀 במשחק שהימרת עליו</>
+              : <>🚀 <b>עוד לא בחרת משחק בוסט</b> - לוחצים על 🚀 באחד המשחקים</>
           ) : <>🎲 <b>יש כללים מיוחדים בליגה</b></>}
         </span>
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} style={{ border: 'none', background: 'none', color: '#a04c00', fontWeight: 800, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>ⓘ חוקים</button>
@@ -41,19 +41,19 @@ export function RulesStrip({ rules, boostMatch, boostLocked }) {
         <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--border, #eef0f3)', fontSize: 'var(--fs-xs)', lineHeight: 1.7 }}>
           ✅ בול = 3 נק׳ · כיוון = 1 נק׳ (או לפי היחס)
           {lines.map((l) => <div key={l}>{l}</div>)}
-          {rules.boost && <div style={{ color: 'var(--text-3, #5f6670)' }}>את הבוסט אפשר להעביר עד שמשחק הבוסט מתחיל, ורק למשחק שעוד לא התחיל</div>}
+          {rules.boost && <div style={{ color: 'var(--text-3, #5f6670)' }}>אפשר לבחור מראש, גם לפני שהימרת. את הבוסט אפשר להעביר עד שמשחק הבוסט מתחיל, ורק למשחק שעוד לא התחיל</div>}
         </div>
       )}
     </div>
   );
 }
 
-// הכפתור במשחק. on - זה משחק הבוסט; ready - כבר יש הימור שמור על המשחק
-export function BoostPill({ on, ready, multiplier, onClick, busy }) {
+// הכפתור במשחק. on - זה משחק הבוסט. אפשר גם על משחק שעוד לא הימרו עליו
+export function BoostPill({ on, multiplier, onClick, busy }) {
   return (
     <button type="button" onClick={onClick} disabled={busy} aria-pressed={on} aria-label={on ? 'ביטול הבוסט על המשחק' : 'בוסט על המשחק'} style={{
       border: `1.5px solid ${on ? BOOST : 'var(--border, #e2e5ea)'}`, background: on ? BOOST : 'var(--surface, #fff)',
-      color: on ? '#fff' : ready ? '#a04c00' : 'var(--text-4, #9aa1ab)', borderRadius: 999, padding: '1px 8px',
+      color: on ? '#fff' : '#a04c00', borderRadius: 999, padding: '1px 8px',
       fontSize: 'var(--fs-xs)', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', opacity: busy ? 0.6 : 1
     }}>
       🚀 {on ? `×${multiplier}` : 'בוסט'}
@@ -61,11 +61,28 @@ export function BoostPill({ on, ready, multiplier, onClick, busy }) {
   );
 }
 
-// תגית קטנה ליד הימור שהיה עליו בוסט (תוצאות, כל ההימורים)
-export function BoostTag({ multiplier }) {
+const tag = (bg, fg) => ({ display: 'inline-block', background: bg, color: fg, borderRadius: 6, padding: '0 5px', fontSize: 'var(--fs-xs)', fontWeight: 800, marginInlineStart: 4, whiteSpace: 'nowrap', textShadow: 'none' });
+
+// תגית ליד הימור שהיה עליו בוסט (×2), או ליד שחקן בטבלה השבועית (+4 מהבוסט)
+export function BoostTag({ multiplier, gain }) {
   return (
-    <span title="משחק בוסט" style={{ display: 'inline-block', background: '#fff1e3', color: '#a04c00', borderRadius: 6, padding: '0 5px', fontSize: 'var(--fs-xs)', fontWeight: 800, marginInlineStart: 4 }}>
-      🚀{multiplier ? ` ×${multiplier}` : ''}
+    <span title={gain ? 'נקודות שהבוסט הוסיף' : 'משחק בוסט'} style={tag('#fff1e3', '#a04c00')}>
+      🚀{gain ? ` +${gain}` : multiplier ? ` ×${multiplier}` : ''}
+    </span>
+  );
+}
+
+// 🎯 בול במשחק שערים (כלל ליגה) - כשהכלל באמת נתן את הנקודות הנוספות
+export const bigExactHit = (rules, prediction, result, odds) => {
+  if (!rules?.bigExact || !prediction || !result || result.team1Goals == null) return false;
+  if (odds && (odds.homeWin || odds.draw || odds.awayWin)) return false;
+  const exact = Number(prediction.team1Goals) === Number(result.team1Goals) && Number(prediction.team2Goals) === Number(result.team2Goals);
+  return exact && Number(result.team1Goals) + Number(result.team2Goals) >= rules.bigExact.minGoals;
+};
+export function BigExactTag({ rules, short }) {
+  return (
+    <span title={`בול במשחק עם ${rules.bigExact.minGoals}+ שערים = ${rules.bigExact.points} נק׳`} style={tag('#f1eafb', '#6b3fa0')}>
+      🎯{short ? '' : ` בול ${rules.bigExact.minGoals}+ שערים`}
     </span>
   );
 }

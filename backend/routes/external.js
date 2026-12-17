@@ -969,7 +969,7 @@ router.get('/live-table/:weekId', async (req, res) => {
     const [matches, players, bets, exclusions] = await Promise.all([
       Match.find({ weekId }, 'team1 team2 result odds externalId fullDate liveSnapshot').lean(),
       User.find(playersQ, 'name').lean(),
-      Bet.find({ weekId }, 'userId matchId prediction boost').lean(),
+      Bet.find({ weekId }, 'userId matchId prediction').lean(),
       MonthExclusion.find({ month: week.month, season: week.season, ...(week.privateLeagueId ? { privateLeagueId: week.privateLeagueId } : {}) }, 'userId').lean()
     ]);
 
@@ -979,7 +979,8 @@ router.get('/live-table/:weekId', async (req, res) => {
 
     const { modeOfWeek, applyRegulation } = require('../services/scoringMode');
     const live = applyRegulation(await liveScores.getLiveForWeek(weekId, matches), matches, await modeOfWeek(weekId));
-    const table = buildLiveTable(inPlay, matches, bets, live, await require('../services/leagueRules').rulesOfWeek(week));
+    const LR = require('../services/leagueRules');
+    const table = buildLiveTable(inPlay, matches, LR.markBoosts(bets, await LR.boostKeys(weekId)), live, await LR.rulesOfWeek(week));
 
     res.json({
       weekId,

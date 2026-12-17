@@ -9,7 +9,7 @@ const { sendNotificationToUsers } = require('../services/pushNotifications');
 const { logAdminAction } = require('../services/auditService');
 const { requireAdmin } = require('../middleware/requireAdmin');
 const { calculateBetPoints } = require('../services/scoring');
-const { rulesOfWeek } = require('../services/leagueRules');
+const { rulesOfWeek, boostKeys, keyOf, markBoosts } = require('../services/leagueRules');
 const { describeEvent, eventKey, selectMatchEndRecipients } = require('../services/matchEvents');
 const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
@@ -44,6 +44,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
     const bets = await Bet.find({ matchId: { $in: allWeekMatches.map((m) => m._id) } });
     // כללי ליגה מיוחדים שבתוקף בשבוע הזה (בוסט, בול במשחק שערים)
     const rules = week ? await rulesOfWeek(week) : null;
+    const boosts = rules?.boost ? await boostKeys(weekId) : new Set();
 
     // מי מקבל ניקוד בשבוע הזה: חברי הליגה הפרטית של השבוע, McCannkey אם
     // הליגה מפעילה אותו, וכל מי שהימר בו (גם מי שהוצא מאז מהליגה - ההיסטוריה
@@ -79,7 +80,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
 
       // משחק בלי תוצאה מאפס את הנקודות, כמו קודם
       const points = hasResult(match)
-        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost })
+        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: boosts.has(keyOf(bet)) })
         : 0;
 
       if (bet.points !== points) {
@@ -294,7 +295,7 @@ router.get('/audit', requireAdmin, async (req, res) => {
     ]);
 
     const rulesByWeek = new Map(await Promise.all(weeks.map(async (w) => [String(w._id), await rulesOfWeek(w)])));
-    const report = buildScoreAudit({ weeks, matches, bets, scores, users, exclusions, rulesByWeek });
+    const report = buildScoreAudit({ weeks, matches, bets: markBoosts(bets, await boostKeys(weekIds)), scores, users, exclusions, rulesByWeek });
     console.log(
       `🧮 [audit] ${month}/${season}: ${report.summary.betsChecked} הימורים, ` +
       `${report.summary.errors} שגיאות, ${report.summary.warnings} אזהרות`

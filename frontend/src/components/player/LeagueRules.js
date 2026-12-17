@@ -1,22 +1,7 @@
 import React from 'react';
 
 // כללי ליגה מיוחדים (backend/services/leagueRules.js): משחק בוסט, ובול במשחק
-// שערים. נשמרים בליגה עם חודש התחלה, כדי שאפשר יהיה להדליק עכשיו ושייכנסו
-// לתוקף רק בחודש הבא.
-
-const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-export const monthLabel = (v) => {
-  const [y, m] = String(v || '').split('-').map(Number);
-  return y && m ? `1 ב${MONTHS[m - 1]} ${y}` : 'מיד';
-};
-const monthOptions = (current) => {
-  const now = new Date();
-  const list = Array.from({ length: 7 }, (_, i) => ym(new Date(now.getFullYear(), now.getMonth() + i, 1)));
-  if (current && !list.includes(current)) list.unshift(current);
-  return list;
-};
-const nextMonth = () => { const n = new Date(); return ym(new Date(n.getFullYear(), n.getMonth() + 1, 1)); };
+// שערים. כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם.
 
 const muted = { fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' };
 const sub = { margin: '2px 0 6px', padding: '0.5rem 0.6rem', background: 'var(--surface-2, #f8f9fc)', borderRadius: 10, fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
@@ -47,10 +32,9 @@ function Stepper({ value, min, max, onChange, label }) {
 
 // הכרטיס בהגדרות הליגה. patch(body, toast) - כמו בשאר ההגדרות
 export function RulesCard({ rules, patch, cardStyle }) {
-  const r = rules || { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, from: null };
+  const r = rules || { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
   const anyOn = r.boost.enabled || r.bigExact.enabled;
-  // הדלקה ראשונה: בתוקף מהחודש הבא, אלא אם כבר נבחר חודש
-  const turnOn = (key, on, msg) => patch({ rules: { [key]: { enabled: on }, ...(on && !anyOn && !r.from ? { from: nextMonth() } : {}) } }, msg);
+  const turnOn = (key, on, msg) => patch({ rules: { [key]: { enabled: on } } }, msg);
   return (
     <div style={cardStyle} data-tour="manage-rules">
       <b style={{ fontSize: 'var(--fs-md)' }}>🎲 כללים מיוחדים</b>
@@ -83,19 +67,9 @@ export function RulesCard({ rules, patch, cardStyle }) {
       )}
 
       {anyOn && (
-        <>
-          <div style={{ borderTop: '1px solid var(--border, #eef0f3)', margin: '4px 0' }} />
-          <div style={{ ...sub, background: 'none', padding: '0.4rem 0 0' }}>
-            📅 בתוקף החל מ־
-            <select value={r.from || ''} onChange={(e) => patch({ rules: { from: e.target.value || null } }, 'נשמר')} style={selectStyle} aria-label="בתוקף החל מ">
-              <option value="">מיד (גם החודש)</option>
-              {monthOptions(r.from).map((v) => <option key={v} value={v}>{monthLabel(v)}</option>)}
-            </select>
-          </div>
-          <div style={{ fontSize: 'var(--fs-xs)', borderRadius: 10, padding: '0.5rem 0.6rem', marginTop: 8, background: 'var(--info-bg, #eaf1fd)', color: 'var(--info-fg, #1560ad)' }}>
-            ℹ️ {r.from ? `שבועות מלפני ${monthLabel(r.from).replace(/^1 ב/, '')} נשארים לפי החוקים הרגילים.` : 'חל על כל השבועות, גם על אלה של החודש הזה.'} שבוע שהניקוד שלו כבר חושב לא משתנה.
-          </div>
-        </>
+        <div style={{ fontSize: 'var(--fs-xs)', borderRadius: 10, padding: '0.5rem 0.6rem', marginTop: 8, background: 'var(--info-bg, #eaf1fd)', color: 'var(--info-fg, #1560ad)' }}>
+          ℹ️ חל מרגע ההדלקה. שבוע שהניקוד שלו כבר חושב לא משתנה.
+        </div>
       )}
     </div>
   );

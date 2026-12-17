@@ -1,10 +1,7 @@
 // כללי ליגה מיוחדים (PrivateLeague.rules): משחק בוסט ובול במשחק שערים.
-// הכללים חלים משבוע של חודש from (YYYY-MM) והלאה, כדי שאפשר יהיה להדליק
-// אותם היום ושייכנסו לתוקף רק בחודש הבא. החודש של שבוע הוא week.month
-// (אותו חודש של הטבלה החודשית), והשנה נגזרת מהעונה: "2026-27" - יולי עד
-// דצמבר ב-2026, ינואר עד יוני ב-2027.
+// כבויים כברירת מחדל; כלל שהודלק חל מיד, על כל שבוע שהניקוד שלו מחושב מעכשיו.
 
-const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, from: null };
+const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
 
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -18,35 +15,19 @@ const normalize = (r = {}) => ({
     enabled: !!r.bigExact?.enabled,
     minGoals: clampInt(r.bigExact?.minGoals, 2, 12, DEFAULTS.bigExact.minGoals),
     points: clampInt(r.bigExact?.points, 4, 10, DEFAULTS.bigExact.points)
-  },
-  from: /^\d{4}-(0[1-9]|1[0-2])$/.test(String(r.from || '')) ? String(r.from) : null
+  }
 });
 
 // מה שהלקוח שלח לעדכון - רק השדות שהגיעו, מעל מה ששמור
 const merge = (saved, patch = {}) => normalize({
   boost: { ...normalize(saved).boost, ...(patch.boost || {}) },
-  bigExact: { ...normalize(saved).bigExact, ...(patch.bigExact || {}) },
-  from: patch.from !== undefined ? patch.from : normalize(saved).from
+  bigExact: { ...normalize(saved).bigExact, ...(patch.bigExact || {}) }
 });
 
-// "2026-12" של שבוע
-const weekYm = (week) => {
-  const m = Number(week?.month);
-  if (!m) return null;
-  const y0 = Number(String(week.season || '').slice(0, 4));
-  if (!y0) return null;
-  const y = m >= 7 ? y0 : y0 + 1;
-  return `${y}-${String(m).padStart(2, '0')}`;
-};
-
-// הכללים שבתוקף בשבוע הזה, בצורה ש-calculateBetPoints מקבל. null = אין
-const effective = (rules, week) => {
+// הכללים שבתוקף, בצורה ש-calculateBetPoints מקבל. null = אין
+const effective = (rules) => {
   const r = normalize(rules || {});
   if (!r.boost.enabled && !r.bigExact.enabled) return null;
-  if (r.from) {
-    const ym = weekYm(week);
-    if (!ym || ym < r.from) return null;
-  }
   return {
     boost: r.boost.enabled ? { multiplier: r.boost.multiplier } : null,
     bigExact: r.bigExact.enabled ? { minGoals: r.bigExact.minGoals, points: r.bigExact.points } : null
@@ -62,18 +43,24 @@ const rulesOfWeek = async (weekOrId) => {
   const id = String(weekOrId._id || weekOrId);
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < 2 * 60e3) return hit.rules;
-  const w = weekOrId.month && weekOrId.privateLeagueId !== undefined ? weekOrId : await Week.findById(id, 'month season privateLeagueId').lean();
+  const w = weekOrId.privateLeagueId !== undefined ? weekOrId : await Week.findById(id, 'privateLeagueId').lean();
   const lg = w?.privateLeagueId ? await PrivateLeague.findById(w.privateLeagueId, 'rules').lean() : null;
-  const rules = lg ? effective(lg.rules, w) : null;
+  const rules = lg ? effective(lg.rules) : null;
   cache.set(id, { rules, at: Date.now() });
   return rules;
 };
 const forget = () => cache.clear();
 
-// החודש הבא, לברירת המחדל של "בתוקף החל מ"
-const nextMonth = (now = new Date()) => {
-  const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+// משחקי הבוסט של שבועות: Set של "userId:matchId"
+const boostKeys = async (weekIds) => {
+  const ids = (Array.isArray(weekIds) ? weekIds : [weekIds]).filter(Boolean);
+  if (!ids.length) return new Set();
+  const Boost = require('../models/Boost');
+  const list = await Boost.find({ weekId: { $in: ids } }, 'userId matchId').lean();
+  return new Set(list.map((b) => `${b.userId}:${b.matchId}`));
 };
+const keyOf = (bet) => `${bet.userId?._id || bet.userId}:${bet.matchId?._id || bet.matchId}`;
+// מסמן boost: true על הימורים (אובייקטים רגילים) לפי הבוסטים של השבועות
+const markBoosts = (bets, keys) => bets.map((b) => (keys.has(keyOf(b)) ? { ...(typeof b.toObject === 'function' ? b.toObject() : b), boost: true } : b));
 
-module.exports = { DEFAULTS, normalize, merge, weekYm, effective, rulesOfWeek, forget, nextMonth };
+module.exports = { DEFAULTS, normalize, merge, effective, rulesOfWeek, forget, boostKeys, keyOf, markBoosts };

@@ -110,7 +110,7 @@ const describeSaveError = (serverMessage) => {
 // לפני שסוגרים את האפליקציה.
 const AUTOSAVE_DELAY = 900;
 
-function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onBetsImported, active = true, startedSlot = null, hasStarted = false, boostMatchId = null }) {
+function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onBetsImported, active = true, startedSlot = null, hasStarted = false }) {
   const [openSection, toggleOpenSection] = useSectionOpen('open');
   const [insightsFor, setInsightsFor] = useState(null);
   const [localBets, setLocalBets] = useState({});
@@ -142,13 +142,18 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
 
   // כללי ליגה מיוחדים שבתוקף בשבוע (בוסט, בול במשחק שערים), ומשחק הבוסט שלי
   const rules = useWeekRules(selectedWeek?._id);
-  const [boostId, setBoostId] = useState(boostMatchId);
+  const [boostId, setBoostId] = useState(null);
   const [boostBusy, setBoostBusy] = useState(false);
-  useEffect(() => { setBoostId(boostMatchId || null); }, [boostMatchId]);
+  useEffect(() => {
+    setBoostId(null);
+    if (!selectedWeek?._id || !rules?.boost) return undefined;
+    let off = false;
+    fetch(`${API_URL}/bets/boost/${selectedWeek._id}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (!off) setBoostId(d?.matchId || null); }).catch(() => {});
+    return () => { off = true; };
+  }, [selectedWeek?._id, !!rules?.boost]); // eslint-disable-line react-hooks/exhaustive-deps
   const boostMatch = boostId ? matches.find((m) => m._id === boostId) : null;
   const boostLocked = !!(boostMatch && matchClosed(boostMatch));
   const chooseBoost = async (match) => {
-    if (bets[match._id]?.team1Goals === undefined) { toast.info('קודם מהמרים על המשחק, ואז שמים עליו בוסט'); return; }
     const next = boostId === match._id ? null : match._id;
     setBoostBusy(true);
     try {
@@ -156,7 +161,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { toast.error(d.message || 'הבוסט לא נשמר'); return; }
       setBoostId(next);
-      toast.success(next ? `🚀 הבוסט על ${match.team1} - ${match.team2}` : 'הבוסט בוטל');
+      toast.success(next ? `🚀 הבוסט על ${match.team1} - ${match.team2}${bets[match._id]?.team1Goals === undefined ? ' - עכשיו רק להמר עליו' : ''}` : 'הבוסט בוטל');
     } catch (e) { toast.error('הבוסט לא נשמר - בדקו את החיבור'); } finally { setBoostBusy(false); }
   };
 
@@ -678,7 +683,7 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                     {getLeagueName(match)}
                   </span>
                   {rules?.boost && !closed && !boostLocked && (
-                    <BoostPill on={boosted} ready={isSaved} multiplier={rules.boost.multiplier} busy={boostBusy} onClick={() => chooseBoost(match)} />
+                    <BoostPill on={boosted} multiplier={rules.boost.multiplier} busy={boostBusy} onClick={() => chooseBoost(match)} />
                   )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>

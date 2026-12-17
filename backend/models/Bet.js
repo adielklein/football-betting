@@ -9,8 +9,6 @@ const betSchema = new mongoose.Schema({
     team2Goals: { type: Number, required: true, min: 0, max: 20 }
   },
   points: { type: Number, default: 0 },
-  // משחק הבוסט של השחקן בשבוע (כלל ליגה, services/leagueRules.js) - אחד לשבוע
-  boost: { type: Boolean, default: false },
   // תגובות אימוג'י של שחקנים אחרים (services/betReactions.js). notified = כבר
   // נשלחה לבעל ההימור התראה על התגובה של המשתמש הזה, כדי שהחלפה לא תציף
   reactions: [{
