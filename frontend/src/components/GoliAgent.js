@@ -87,6 +87,9 @@ export default function GoliAgent({ scope = 'default' }) {
   const setMsgs = (fn) => setMsgsState((cur) => { const next = typeof fn === 'function' ? fn(cur) : fn; mem.msgs = next; return next; });
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null); // אינדקס ההודעה שבעריכה
+  const abortRef = useRef(null);
+  const inputRef = useRef(null);
   const saved = useRef(mem.saved); // מזהים שנוצרו בהצעות קודמות (השבוע החדש)
   const listRef = useRef(null);
   const [image, setImage] = useState(null); // { mime, data, url } - צילום מסך לצרף
@@ -170,6 +173,7 @@ export default function GoliAgent({ scope = 'default' }) {
   // שיחה חדשה: חוזרים למצב הראשוני (הודעת הפתיחה, בלי הצעות ובלי זיכרון)
   const resetChat = () => {
     if (busy) return;
+    setEditing(null);
     const pending = msgs.some((m) => m.actions?.some((a) => a.state === 'pending'));
     if (pending && !window.confirm('יש הצעות שעוד לא אושרו. להתחיל שיחה חדשה בכל זאת?')) return;
     saved.current = {};
@@ -241,18 +245,37 @@ export default function GoliAgent({ scope = 'default' }) {
     try { setImage(await shrinkImage(file)); } catch (e) { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
   };
 
+  // עריכת הודעה: ההודעה וכל מה שאחריה מוחלפים בגרסה החדשה
+  const startEdit = (i) => {
+    const m = msgs[i];
+    if (!m || m.role !== 'user' || busy) return;
+    setEditing(i);
+    setInput(String(m.text || '').replace(/^🎤\s*/, ''));
+    setImage(m.pic || null);
+    setTimeout(() => inputRef.current?.focus(), 30);
+  };
+  const cancelEdit = () => { setEditing(null); setInput(''); setImage(null); };
+
+  // עצירה: הבקשה מבוטלת, ההודעה יורדת מהשיחה וחוזרת לתיבה לשינוי
+  const stop = () => abortRef.current?.abort();
+
   const send = async (text, voice) => {
     const pic = image;
     const t = voice ? '🎤 הודעה קולית' : (String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : ''));
     if (!t || busy) return;
+    const base = editing != null && editing < msgs.length ? msgs.slice(0, editing) : msgs;
+    setEditing(null);
     // התמונה / ההקלטה נשלחות רק עם ההודעה הזו (בהיסטוריה נשאר רק הטקסט)
-    const next = [...msgs, { role: 'user', text: t, ...(pic ? { thumb: pic.url } : {}), ...(voice ? { voice: true } : {}) }];
+    const next = [...base, { role: 'user', text: t, ...(pic ? { thumb: pic.url, pic } : {}), ...(voice ? { voice: true } : {}) }];
     setMsgs(next);
     setInput('');
     setImage(null);
     setBusy(true);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     try {
       const r = await fetch(`${API_URL}/agent/chat`, {
+        signal: ctrl.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -270,8 +293,15 @@ export default function GoliAgent({ scope = 'default' }) {
         { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })) }
       ]);
     } catch (e) {
-      setMsgs((cur) => [...cur, { role: 'model', text: `🔌 ${e.message}`, local: true }]);
+      if (ctrl.signal.aborted) {
+        setMsgs(base);
+        if (voice) toast.info?.('ההקלטה נעצרה - אפשר להקליט או לכתוב מחדש');
+        else { setInput(t); setImage(pic); setTimeout(() => inputRef.current?.focus(), 30); }
+      } else {
+        setMsgs((cur) => [...cur, { role: 'model', text: `🔌 ${e.message}`, local: true }]);
+      }
     } finally {
+      if (abortRef.current === ctrl) abortRef.current = null;
       setBusy(false);
     }
   };
@@ -297,6 +327,7 @@ export default function GoliAgent({ scope = 'default' }) {
     } catch { setHist([]); }
   };
   const loadChat = async (id) => {
+    setEditing(null);
     try {
       const r = await fetch(`${API_URL}/agent/chats/${id}`);
       const j = await r.json();
@@ -480,6 +511,11 @@ export default function GoliAgent({ scope = 'default' }) {
                     <div key={i} className={`rg-row ${m.role === 'user' ? 'me' : 'bot'}`}>
                       {m.thumb && <img className="rg-thumb" src={m.thumb} alt="צילום מסך שצורף" />}
                       <div className={`rg-msg ${m.role === 'user' ? 'me' : 'bot'}${i === lastIdx ? ' fresh' : ''}`}>{m.text}</div>
+                      {m.role === 'user' && !busy && (
+                        <button type="button" className={`rg-copy rg-edit${editing === i ? ' done' : ''}`} onClick={() => startEdit(i)} aria-label="עריכת ההודעה">
+                          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg> עריכה
+                        </button>
+                      )}
                       {m.role === 'model' && i > 0 && m.text && (
                         <button type="button" className={`rg-copy${copied === i ? ' done' : ''}`} onClick={() => copyText(m.text, i)} aria-label="העתקת התשובה">
                           {copied === i ? '✓ הועתק' : (
@@ -520,25 +556,36 @@ export default function GoliAgent({ scope = 'default' }) {
                       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
                     </button>
                   </div>
-                ) : (
+                ) : (<>
+                {editing != null && !busy && (
+                  <div className="rg-editbar">
+                    <span>✏️ עורך הודעה - מה שאחריה יוחלף בתשובה חדשה</span>
+                    <button type="button" onClick={cancelEdit}>ביטול</button>
+                  </div>
+                )}
                 <form className="rg-input" onSubmit={(e) => { e.preventDefault(); send(input); }}>
                   <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
                   <button type="button" className="rg-round ghost" onClick={() => fileRef.current?.click()} disabled={busy}
                     aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
-                  <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="מה עושים?" maxLength={600} disabled={busy} />
+                  <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder={editing != null ? 'ההודעה המתוקנת' : 'מה עושים?'} maxLength={600} disabled={busy} />
+                  {busy && (
+                    <button type="button" className="rg-round stop" onClick={stop} aria-label="עצירה" title="עצירה - ההודעה תחזור לתיבה לשינוי">
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+                    </button>
+                  )}
                   {/* מיקרופון כשאין טקסט - גם עם צילום מסך מצורף (התמונה נשלחת עם ההקלטה) */}
-                  {!input.trim() && (
+                  {!busy && !input.trim() && (
                     <button type="button" className={`rg-round ${image ? 'ghost' : 'send'} mic`} onClick={startRec} disabled={busy} aria-label="הודעה קולית" title="הודעה קולית">
                       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></g></svg>
                     </button>
                   )}
-                  {(input.trim() || image) && (
+                  {!busy && (input.trim() || image) && (
                     <button type="submit" className="rg-round send" disabled={!canSend} aria-label="שליחה">
                       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z" transform="matrix(-1 0 0 1 24 0)" /></svg>
                     </button>
                   )}
                 </form>
-                )}
+                </>)}
               </div>
             </>
           )}
@@ -724,6 +771,9 @@ const CSS = `
 .rg-card__av{display:flex;justify-content:center;margin:6px 0 2px}
 .rg-card__img{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin:6px 0 4px;border:1px solid rgba(255,255,255,.12)}
 .rg-copy{display:inline-flex;align-items:center;gap:4px;margin:3px 4px 0;padding:3px 9px;border-radius:999px;border:1px solid rgba(34,211,238,.2);background:rgba(255,255,255,.04);color:#8fd3ea;font-size:11.5px;cursor:pointer}
+.rg-editbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;border-top:1px solid rgba(34,211,238,.18);background:rgba(34,211,238,.07);color:#8fd3ea;font-size:12px;font-weight:700}
+.rg-editbar button{border:none;background:none;color:#fda4af;font:inherit;cursor:pointer;padding:2px 4px}
+.rg-round.stop{background:rgba(244,63,94,.18);color:#fda4af;border:1px solid rgba(244,63,94,.45)}
 .rg-copy.done{color:#34d399;border-color:rgba(52,211,153,.4)}
 .rg-msg.fresh{animation:rgIn .28s ease both}
 .rg-thumb{max-width:140px;max-height:180px;border-radius:14px;margin-bottom:5px;border:1px solid rgba(255,255,255,.15)}

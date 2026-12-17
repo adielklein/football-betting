@@ -129,6 +129,9 @@ router.get('/status', async (req, res) => {
 });
 
 router.post('/chat', async (req, res) => {
+  // הלקוח ניתק לפני התשובה (כפתור העצירה)
+  let clientGone = false;
+  res.on('close', () => { if (!res.writableEnded) clientGone = true; });
   try {
     const scope = await scopeOf(req);
     if (!scope) return res.status(403).json({ message: 'רובוגול זמין רק למנהלים' });
@@ -224,6 +227,8 @@ router.post('/chat', async (req, res) => {
     // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
+    // המנהל עצר את הבקשה (כדי לשנות את ההודעה) - היא לא נשמרת בשיחה
+    if (clientGone) { console.log('🤖 [agent] נעצר על ידי המנהל'); return; }
     const chatId = await saveTurn(req, scope, snap, {
       user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },
       model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction) }
