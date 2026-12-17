@@ -193,3 +193,27 @@ test('שני משתמשים באותו שם פרטי: שואלים, אלא אם 
   r = await run('U2', 'תחליף לרועי את הערכה לארסנל\nכהן');
   assert.strictEqual(r.actions.length, 1);
 });
+
+test('העתקת שבוע מהליגה הראשית: בדיוק אותם משחקים, בלי מה שכבר התחיל', async () => {
+  const future = new Date(Date.now() + 3 * 864e5), past = new Date(Date.now() - 3600e3);
+  const X = { X1: { _id: 'mw', name: 'סופ"ש 3', leagueName: 'הליגה הראשית', matches: [
+    { team1: 'רומא', team2: 'יובנטוס', date: '19.12', time: '21:45', fullDate: future, leagueId: { _id: 'L1', name: 'סרייה א' }, externalId: '4732584', externalProvider: '365scores', odds: { homeWin: 2.1, draw: 3.2, awayWin: 3.4 } },
+    { team1: 'מילאן', team2: 'קומו', date: '19.12', time: '19:00', fullDate: future, leagueId: 'L1', externalId: '4732585', externalProvider: '365scores' },
+    { team1: 'הפועל ת"א', team2: 'הפועל חיפה', date: '16.12', time: '15:00', fullDate: past, leagueId: 'L2', externalId: '4739257' }
+  ] } };
+  const s2 = { ...snap, refs: { ...snap.refs, X } };
+  const r = await toActions([
+    { name: 'create_week', args: { name: 'סופ"ש 3' } },
+    { name: 'copy_main_week', args: { week: 'new', from: 'X1' } }
+  ], s2, { role: 'manager', fixtures });
+  const c = r.actions[1];
+  assert.strictEqual(c.type, 'copy_main_week');
+  assert.strictEqual(c.steps[0].body.weekId, NEW_WEEK);
+  assert.deepStrictEqual(c.steps[0].body.matches.map((m) => m.externalId), ['4732584', '4732585']);
+  assert.deepStrictEqual(c.steps[0].body.matches[0], { team1: 'רומא', team2: 'יובנטוס', date: '19.12', time: '21:45', leagueId: 'L1', externalId: '4732584', externalProvider: '365scores', odds: { homeWin: 2.1, draw: 3.2, awayWin: 3.4 } });
+  assert.match(c.detail, /לא הועתקו \(כבר התחילו\): הפועל ת"א - הפועל חיפה/);
+
+  // כינוי שלא קיים (למשל בליגה הראשית עצמה, שאין לה X) - נפסל
+  const bad = await toActions([{ name: 'copy_main_week', args: { week: 'W1', from: 'X9' } }], s2, { role: 'manager', fixtures });
+  assert.deepStrictEqual(bad.dropped, ['copy_main_week']);
+});

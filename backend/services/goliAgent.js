@@ -98,7 +98,7 @@ async function buildSnapshot({ leagueId, role }) {
     Bet.aggregate([{ $match: { weekId: { $in: allIds } } }, { $group: { _id: '$weekId', users: { $addToSet: '$userId' } } }])
   ]);
 
-  const refs = { W: {}, M: {}, C: {}, F: {}, U: {} };
+  const refs = { W: {}, M: {}, C: {}, F: {}, U: {}, X: {} };
   const weekRef = new Map();
   weeks.forEach((w, i) => { refs.W['W' + (i + 1)] = w; weekRef.set(String(w._id), 'W' + (i + 1)); });
   competitions.forEach((c, i) => { refs.C['C' + (i + 1)] = c; });
@@ -158,6 +158,28 @@ async function buildSnapshot({ leagueId, role }) {
       lines.push(`    - ${mr}: ${m.team1} נגד ${m.team2} · ${m.leagueId?.name || ''} · ${m.fullDate ? fmtWhen(m.fullDate) : `${m.date} ${m.time}`}${m.postponed ? ' · נדחה' : ''}${res}`);
     }
   }
+  // השבועות האחרונים של הליגה הראשית - כדי שליגה אחרת תוכל לקבל בדיוק את
+  // אותם משחקים (copy_main_week) במקום שהמודל יבחר משחקים "דומים" בעצמו
+  const mainId = await require('./leagueMigration').mainLeagueId().catch(() => null);
+  if (mainId && String(mainId) !== String(leagueId)) {
+    const [mainLeague, mainWeeks] = await Promise.all([
+      PrivateLeague.findById(mainId, 'name').lean(),
+      Week.find({ privateLeagueId: mainId }, 'name month season createdAt').sort({ createdAt: -1 }).limit(3).lean()
+    ]);
+    const mainMatches = mainWeeks.length
+      ? await Match.find({ weekId: { $in: mainWeeks.map((w) => w._id) } }, 'weekId leagueId team1 team2 date time fullDate postponed externalId externalProvider round team1LogoUrl team2LogoUrl team1ExternalId team2ExternalId team1Color team2Color odds').populate('leagueId', 'name').sort({ fullDate: 1 }).lean()
+      : [];
+    lines.push('');
+    lines.push(`שבועות בליגה הראשית "${mainLeague?.name || 'הליגה הראשית'}" (מהחדש לישן) - להעתקת אותם משחקים בדיוק עם copy_main_week:`);
+    if (!mainWeeks.length) lines.push('- אין');
+    for (const w of mainWeeks) {
+      const xr = 'X' + (Object.keys(refs.X).length + 1);
+      const ms = mainMatches.filter((m) => String(m.weekId) === String(w._id));
+      refs.X[xr] = { ...w, leagueName: mainLeague?.name || 'הליגה הראשית', matches: ms };
+      lines.push(`- ${xr}: "${w.name}" (${MONTHS[w.month] || ''} ${w.season || ''}) · ${ms.length} משחקים: ${ms.map((m) => `${m.team1} - ${m.team2} (${m.fullDate ? fmtWhen(m.fullDate) : `${m.date} ${m.time}`})`).join(', ') || 'אין'}`);
+    }
+  }
+
   lines.push('');
   lines.push('תחרויות שאפשר לייבא מהן משחקים (מ-365):');
   lines.push(competitions.filter((c) => c.scores365CompetitionId).map((c) => `${Object.keys(refs.C).find((k) => refs.C[k] === c)}: ${c.name}`).join(' · ') || '- אין');
@@ -242,6 +264,9 @@ const MANAGER_TOOLS = [
     },
     from: S('לחפש מתאריך YYYY-MM-DD (ברירת מחדל: החלון הקרוב)'), to: S('עד תאריך YYYY-MM-DD')
   }, ['week', 'matches']),
+  fn('copy_main_week', 'העתקת המשחקים של שבוע מהליגה הראשית (X...) - בדיוק אותם משחקים, כולל יחסים. משחקים שכבר התחילו מדולגים, ומשחקים שכבר בשבוע לא נוספים שוב.', {
+    week: WEEK, from: S('כינוי השבוע בליגה הראשית X...')
+  }, ['week', 'from']),
   fn('activate_week', 'פתיחת שבוע להימורים (כל משחק ננעל בשעת הפתיחה שלו) ושליחת הודעת פתיחה לשחקנים.', {
     week: WEEK, notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' }
   }, ['week']),
@@ -284,10 +309,11 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 
 כללים:
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
-- השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
-- הכינויים (W1, M3, C2, F7, U4) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
+- השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4, X1). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
+- הכינויים (W1, M3, C2, F7, U4, X1) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
 - ${snap.role === 'admin' ? 'משתמשים: אתה יכול להציע שינוי ערכת נושא (set_user_theme), גולי (set_user_avatar), שם תצוגה (rename_user) ונעילת שם (lock_user_name), לפי רשימת המשתמשים. זהה את המשתמש לפי השם (גם בכתיב חלקי או שגוי מההקלטה); אם יש כמה מתאימים או אף אחד - שאל. "ערכה של X" / "קבוצה" / "צבעים" = ערכת נושא; "דמות" / "גולי" = set_user_avatar. בחר שם מהרשימות הקיימות בלבד. סיסמאות, תפקידים, מחיקת משתמשים וליגות אחרות - לא בידיים שלך, אפשר במסכי הניהול.' : 'אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.'}
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז ייבוא משחקים עם week "new". אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
+- "המשחקים של סופ"ש X" / "כמו בליגה הראשית" / "אותם משחקים כמו אצל המנהל הראשי": אם יש שבוע כזה ברשימת "שבועות בליגה הראשית" - copy_main_week מהשבוע הזה (ואם צריך, קודם create_week עם אותו שם ואז week "new"). אל תבחר משחקים בעצמך במקרה כזה. אם השבוע המבוקש לא ברשימה - אמור זאת ושאל.
 - לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
 - לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה.
 - "המשחקים הגדולים": קודם משחקים בין שתי קבוצות גדולות ודרבים, ואחריהם משחקים של קבוצה גדולה. גדולות באירופה: ריאל מדריד, ברצלונה, אתלטיקו, באיירן, דורטמונד, לייפציג, לברקוזן, ליברפול, מנצ'סטר סיטי, מנצ'סטר יונייטד, ארסנל, צ'לסי, טוטנהאם, אינטר, מילאן, יובנטוס, נאפולי, רומא, PSG. בליגת העל: מכבי תל אביב, מכבי חיפה, הפועל באר שבע, בית"ר ירושלים, הפועל תל אביב. עדיף לגוון בין הליגות.
@@ -457,6 +483,25 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
           detail: found.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n') + (missing.length ? `\n⚠️ לא נמצאו ב-365: ${missingText}` : ''),
           steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: found.map(toBulk) } }]
         });
+      } else if (name === 'copy_main_week') {
+        const w = week(args.week);
+        const src = snap.refs.X?.[args.from];
+        if (!w || !src) throw new Error('bad copy');
+        const now = Date.now();
+        const started = src.matches.filter((m) => m.fullDate && new Date(m.fullDate).getTime() <= now);
+        const list = src.matches.filter((m) => !started.includes(m));
+        if (!list.length) {
+          out.push({ type: 'note', title: `אין מה להעתיק מ"${src.name}" - ${src.matches.length ? 'כל המשחקים שלו כבר התחילו' : 'אין בו משחקים'}`, steps: [] });
+          continue;
+        }
+        out.push({
+          type: name,
+          title: `העתקת ${list.length} המשחקים של "${src.name}" (${src.leagueName}) ל"${w.name}"`,
+          detail: list.map((m) => `${m.date} ${m.time} · ${m.team1} - ${m.team2}`).join('\n') +
+            (started.length ? `\n⏭️ לא הועתקו (כבר התחילו): ${started.map((m) => `${m.team1} - ${m.team2}`).join(', ')}` : '') +
+            (w.isNew ? '' : '\nמשחקים שכבר נמצאים בשבוע לא יתווספו שוב'),
+          steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(copyOf) } }]
+        });
       } else if (name === 'activate_week') {
         const w = week(args.week);
         if (!w) throw new Error('bad week');
@@ -535,6 +580,13 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא)
 // משחק מהלוח -> גוף של /matches/bulk (בלי שדות העזר: אנגלית ותאריך מלא)
 const toBulk = ({ team1En, team2En, ymd, ...m }) => m;
+// משחק מהליגה הראשית -> גוף של /matches/bulk (אותו משחק, אותם יחסים)
+const copyOf = (m) => {
+  const o = { team1: m.team1, team2: m.team2, date: m.date, time: m.time, leagueId: String(m.leagueId?._id || m.leagueId) };
+  for (const k of ['externalId', 'externalProvider', 'round', 'team1LogoUrl', 'team2LogoUrl', 'team1ExternalId', 'team2ExternalId', 'team1Color', 'team2Color']) if (m[k]) o[k] = m[k];
+  if (m.odds && (m.odds.homeWin || m.odds.draw || m.odds.awayWin)) o.odds = { homeWin: m.odds.homeWin, draw: m.odds.draw, awayWin: m.odds.awayWin };
+  return o;
+};
 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא),
 // עם שמות באנגלית ותאריך מלא (ymd) לחיפוש. כמה תחרויות במקביל
