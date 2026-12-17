@@ -156,7 +156,7 @@ function LeagueRow({ lg, users, reload }) {
       ) : (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-            <button type="button" style={action()} onClick={() => setEditing(true)}>✏️ עריכה</button>
+            <button type="button" style={action()} onClick={() => setEditing(true)}>⚙️ הגדרות</button>
             <button type="button" style={action(panel === 'appoint')} onClick={() => toggle('appoint')} aria-expanded={panel === 'appoint'}>👤 מינוי מנהל / צירוף</button>
             <button type="button" style={action(panel === 'pay')} onClick={() => toggle('pay')} aria-expanded={panel === 'pay'}>💳 תשלום</button>
             {!lg.isMain && <button type="button" style={action(panel === 'invite')} onClick={() => toggle('invite')} aria-expanded={panel === 'invite'}>🔗 הזמנה</button>}
@@ -182,7 +182,7 @@ function LeagueRow({ lg, users, reload }) {
           {panel === 'invite' && <InviteShare league={lg} />}
           {panel === 'pay' && <div style={{ marginTop: 8 }}><PaymentsPanel league={lg} /></div>}
           {editing && (
-            <Sheet title={`✏️ ${lg.name}`} sub="שם, תמונה, הזמנה ו-McCannkey" onClose={() => { setEditing(false); reload(); }}>
+            <Sheet title={`⚙️ ${lg.name}`} sub="שם, תמונה, הזמנה ו-McCannkey" onClose={() => { setEditing(false); reload(); }}>
               <div style={{ marginTop: '0.6rem' }}><LeagueTab league={lg} hideDelete /></div>
             </Sheet>
           )}
