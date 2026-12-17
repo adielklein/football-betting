@@ -33,7 +33,7 @@ const startSent = async ({ kind, title, body, privateLeagueId = null, weekId, se
     const SentPush = require('../models/SentPush');
     let sentByName = '';
     if (sentBy) sentByName = (await require('../models/User').findById(sentBy, 'name').lean())?.name || '';
-    const doc = await SentPush.create({ kind, title, body, privateLeagueId: privateLeagueId || null, weekId, sentBy, sentByName });
+    const doc = await SentPush.create({ kind, title, body, privateLeagueId: privateLeagueId || null, weekId, sentBy, sentByName, receipts: true });
     return String(doc._id);
   } catch (e) {
     console.warn('⚠️ [track] רישום הודעה נכשל:', e.message);

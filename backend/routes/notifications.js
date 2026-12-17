@@ -721,6 +721,32 @@ router.post('/nudge/:weekId', weekManager, async (req, res) => {
   }
 });
 
+// ההתראה הגיעה למכשיר: ה-service worker מדווח עם כתובת הדחיפה של עצמו.
+// הכתובת היא מזהה סודי של המכשיר (רק השרת והמכשיר מכירים אותה), ולכן היא
+// מספיקה כהוכחה בלי פרטי כניסה. nid - אם זו הודעה במעקב ("הודעות שנשלחו")
+router.post('/received', async (req, res) => {
+  try {
+    const r = await require('../services/pushDelivery').recordDelivery(req.body || {});
+    res.json({ ok: r });
+  } catch (error) {
+    res.json({ ok: false });
+  }
+});
+
+// אחרי "בדיקה": האם המכשיר אישר שההתראה הגיעה (מנהל ראשי בלבד)
+router.get('/delivery/:userId', async (req, res) => {
+  try {
+    if (req.authUser?.role !== 'admin') return res.status(403).json({ message: 'רק למנהל' });
+    const since = new Date(Number(req.query.since) || 0);
+    const u = await User.findById(req.params.userId, 'name pushSettings').lean();
+    if (!u) return res.status(404).json({ message: 'לא נמצא' });
+    const at = u.pushSettings?.lastDeliveredAt || null;
+    res.json({ delivered: !!at && new Date(at) >= since, at, devices: getUserSubscriptions(u).length, lostAt: u.pushSettings?.lostAt || null });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // לחיצה על התראה במעקב (ה-service worker שולח, בלי פרטי כניסה - החתימה מספיקה)
 router.post('/click', async (req, res) => {
   try {
@@ -764,6 +790,7 @@ router.get('/sent', requireLeagueManager(fromCurrentLeague()), async (req, res) 
         _id: r._id, kind: r.kind, title: r.title, body: r.body, createdAt: r.createdAt, sentByName: r.sentByName,
         allLeagues: !r.privateLeagueId, devices: r.devices,
         reached: reached.length,
+        delivered: r.receipts ? (r.delivered || []).length : null,
         clicked: reached.filter((x) => clicked.has(String(x))).map((x) => names.get(String(x)) || '?'),
         notClicked: reached.filter((x) => !clicked.has(String(x))).map((x) => names.get(String(x)) || '?')
       };

@@ -59,7 +59,7 @@ export function SentPushList() {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <b style={{ display: 'block', fontSize: 'var(--fs-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</b>
                 <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #6b7280)' }}>
-                  {when(r.createdAt)} · הגיעה ל-{r.reached}{r.allLeagues ? ' · כל הליגות' : ''}{r.sentByName ? ` · ${r.sentByName}` : ''}
+                  {when(r.createdAt)} · נשלחה ל-{r.reached}{r.delivered != null && r.reached > 0 ? ` · 📲 אושרה במכשיר אצל ${r.delivered}` : ''}{r.allLeagues ? ' · כל הליגות' : ''}{r.sentByName ? ` · ${r.sentByName}` : ''}
                 </span>
                 <span style={{ display: 'block', height: 7, borderRadius: 99, background: 'var(--surface-3, #eef0f3)', overflow: 'hidden', marginTop: 5 }}>
                   <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: 'linear-gradient(90deg, #22c55e, #16a34a)' }} />

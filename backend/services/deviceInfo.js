@@ -152,7 +152,8 @@ const describeSubscription = (sub) => {
     pending: !model && !platform,
     label: identity === service ? service : `${identity} · ${service}`,
     addedAt: sub?.addedAt || null,
-    lastSeenAt: sub?.lastSeenAt || null
+    lastSeenAt: sub?.lastSeenAt || null,
+    lastDeliveredAt: sub?.lastDeliveredAt || null
   };
 };
 

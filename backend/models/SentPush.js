@@ -15,6 +15,10 @@ const sentPushSchema = new mongoose.Schema({
   // מי שההודעה הגיעה לפחות למכשיר אחד שלו
   reached: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   devices: { type: Number, default: 0 },
+  // מי שהמכשיר שלו אישר שההתראה הגיעה אליו בפועל (לא רק ששירות הדחיפה קיבל)
+  delivered: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  // נשלחה אחרי שהוספנו את אישורי ההגעה - רק בהן delivered אומר משהו
+  receipts: { type: Boolean, default: false },
   clicks: [{ userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now }, _id: false }],
   createdAt: { type: Date, default: Date.now }
 });

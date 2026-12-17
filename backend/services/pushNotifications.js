@@ -3,7 +3,7 @@ const { IS_STAGING } = require('./environment');
 const fetch = require('node-fetch');
 const User = require('../models/User');
 const { styleFor, iconFor, BADGE } = require('./notificationStyle');
-const { trackedFor } = require('./pushTracking');
+const { trackedFor, publicApi } = require('./pushTracking');
 
 console.log('🔔 [PUSH SERVICE] ========================================');
 console.log('🔔 [PUSH SERVICE] Initializing Push Notifications Service...');
@@ -83,9 +83,16 @@ async function removeDeadSubscriptions(user, deadEndpoints) {
   // בלי מכשירים פעילים ההגדרה צריכה לשקף את המציאות, כדי שהמשתמש יראה
   // שההתראות כבויות ויוכל להירשם מחדש
   if (remaining === 0) user.pushSettings.enabled = false;
+  // המכשיר האחרון התנתק: נרשם מתי, והמנהל מקבל התראה (פעם ב-12 שעות לשחקן)
+  const lostAll = before > 0 && remaining === 0;
+  if (lostAll) {
+    user.pushSettings.lostAt = new Date();
+    user.pushSettings.lostCount = (user.pushSettings.lostCount || 0) + 1;
+  }
 
   await user.save();
   console.log(`🗑️ [PUSH] ${user.name}: removed ${before - remaining} dead subscription(s), ${remaining} left`);
+  if (lostAll) require('./pushLost').alertAdmins(user).catch((e) => console.warn('⚠️ [PUSH] התראה על מכשיר שהתנתק:', e.message));
   return before - remaining;
 }
 
@@ -147,8 +154,17 @@ const APPLE_PUSH_HOST = 'web.push.apple.com';
 // payload של כ-4KB, וכפתורים ומערכי רטט שלעולם לא יוצגו תופסים ממנה מקום
 const APPLE_UNSUPPORTED = ['image', 'badge', 'vibrate', 'actions'];
 
+// recvUrl: לאן ה-service worker מדווח שההתראה הגיעה למכשיר
+// (/notifications/received). בלי כתובת ציבורית (פיתוח מקומי) - אין דיווח
+const withReceipt = (payload) => {
+  const api = publicApi();
+  if (!api || !payload || typeof payload !== 'object') return payload;
+  return { ...payload, data: { ...(payload.data || {}), recvUrl: `${api}/notifications/received` } };
+};
+
 const payloadFor = (subscription, payload) => {
   const endpoint = subscription?.endpoint || '';
+  payload = withReceipt(payload);
   if (!endpoint.includes(APPLE_PUSH_HOST)) return payload;
 
   const rest = { ...payload };

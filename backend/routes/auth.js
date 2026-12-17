@@ -6,6 +6,7 @@ const { requireAdmin, requireSelfOrAdmin, requireUser } = require('../middleware
 const { normalizeUsername } = require('../utils/username');
 const authToken = require('../services/authToken');
 const loginLimiter = require('../services/loginLimiter');
+const { describeSubscription } = require('../services/deviceInfo');
 
 // הכתובת האמיתית של המבקש. ב-Render הבקשה עוברת דרך פרוקסי
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
@@ -199,7 +200,13 @@ router.get('/users', async (req, res) => {
         deviceCount: subs.length,
         // כמה מהמכשירים הם של אפל. מסך שליחת ההתראות משתמש בזה כדי
         // להזהיר שהתמונה לא תוצג להם - WebKit לא מממש את image.
-        appleDevices: subs.filter((x) => String(x?.endpoint || '').includes('web.push.apple.com')).length
+        appleDevices: subs.filter((x) => String(x?.endpoint || '').includes('web.push.apple.com')).length,
+        // לרשימת "משתמשים" במסך ההתראות: איזה מכשיר, מתי נראה, מתי הגיעה
+        // אליו התראה, ומתי המכשיר האחרון התנתק (בלי כתובות הדחיפה עצמן)
+        devices: subs.map(describeSubscription),
+        lostAt: ps?.lostAt || null,
+        lostCount: ps?.lostCount || 0,
+        lastDeliveredAt: ps?.lastDeliveredAt || null
       };
     };
 

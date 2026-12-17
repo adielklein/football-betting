@@ -126,7 +126,13 @@ const userSchema = new mongoose.Schema({
     // שעות לפני, ו"כל השחקנים הימרו" (services/managerAlert)
     managerAlerts: { type: Boolean, default: true },
     managerAlertHours: { type: Number, default: 3 },
-    managerAllBetAlert: { type: Boolean, default: false }
+    managerAllBetAlert: { type: Boolean, default: false },
+    // המכשיר האחרון התנתק (שירות הדחיפה ענה 404/410) - מתי ובפעם כמה.
+    // למסך הניהול ולהתראה למנהל (services/pushLost.js)
+    lostAt: { type: Date, default: null },
+    lostCount: { type: Number, default: 0 },
+    // התראה אחרונה שהמכשיר אישר שקיבל (ה-service worker מדווח)
+    lastDeliveredAt: { type: Date, default: null }
   },
   createdAt: {
     type: Date,

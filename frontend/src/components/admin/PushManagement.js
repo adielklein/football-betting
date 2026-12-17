@@ -199,7 +199,11 @@ function PushManagement() {
     } catch (error) { toast.error('שגיאה בשליחת ההתראה'); } finally { setLoading(false); }
   };
 
+  // בדיקה: שולחים, ואז מחכים שהמכשיר עצמו יאשר שההתראה הגיעה אליו
+  // (ה-service worker מדווח). שירות הדחיפה שקיבל אותה עוד לא אומר שהגיעה
   const sendTestToUser = async (userId) => {
+    const name = users.find((u) => u._id === userId)?.name || 'השחקן';
+    const since = Date.now() - 2000;
     try {
       const response = await fetch(`${API_URL}/notifications/test`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -207,7 +211,19 @@ function PushManagement() {
       });
       if (!response.ok) throw new Error('Failed');
       const result = await response.json();
-      toast.success(`התראת בדיקה נשלחה! ${result.sent || 1} מכשירים`);
+      if (!result.sent) {
+        toast.error(result.purged ? `📵 המכשיר של ${name} התנתק. שיפתח את האפליקציה כדי להתחבר מחדש` : `ההתראה לא נשלחה לאף מכשיר של ${name}`);
+        loadUsers();
+        return;
+      }
+      toast.info(`נשלחה ל-${result.sent} מכשירים, מחכה לאישור מהטלפון...`);
+      for (let i = 0; i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const d = await fetch(`${API_URL}/notifications/delivery/${userId}?since=${since}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (d?.delivered) { toast.success(`📲 ההתראה הגיעה לטלפון של ${name}`); loadUsers(); return; }
+      }
+      toast.warning(`⚠️ הטלפון של ${name} לא אישר שההתראה הגיעה. אולי הוא כבוי או בלי רשת, או שהתראות חסומות או חיסכון בסוללה`);
+      loadUsers();
     } catch (error) { toast.error('שגיאה בשליחת בדיקה'); }
   };
 
@@ -828,6 +844,7 @@ function PushManagement() {
                       <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)' }}>
                         @{u.username} • {u.pushSettings?.deviceCount || 0} מכשירים • {u.pushSettings?.hoursBeforeLock || 2}שע לפני נעילה
                       </div>
+                      <DeviceLines ps={u.pushSettings} />
                     </div>
                     <button onClick={() => sendTestToUser(u._id)} style={{
                       padding: '0.25rem 0.5rem',
@@ -859,20 +876,23 @@ function PushManagement() {
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '0.4rem 0.5rem', borderRadius: '8px',
                     background: i % 2 === 0 ? 'var(--surface-2, #fafafa)' : 'var(--surface, #fff)',
-                    opacity: 0.6,
+                    opacity: u.pushSettings?.lostAt ? 1 : 0.6,
                     animation: `slideUp 0.2s ease ${i * 0.03}s both`
                   }}>
                     <div>
                       <div style={{ fontWeight: '600', fontSize: 'var(--fs-sm)' }}>{u.name}</div>
-                      <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)' }}>@{u.username}</div>
+                      <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)' }}>
+                        @{u.username}
+                        {u.pushSettings?.lostAt && <> • המכשיר התנתק {whenShort(u.pushSettings.lostAt)}{u.pushSettings.lostCount > 1 ? ` (פעם ${u.pushSettings.lostCount})` : ''}</>}
+                      </div>
                     </div>
                     <span style={{
                       padding: '2px 8px', borderRadius: '20px',
                       fontSize: 'var(--fs-xs)', fontWeight: '700',
                       backgroundColor: 'var(--bad-bg, #fee2e2)', color: 'var(--bad-fg, #dc2626)',
-                      border: '1px solid #fca5a5'
+                      border: '1px solid #fca5a5', flexShrink: 0
                     }}>
-                      לא מנוי
+                      {u.pushSettings?.lostAt ? '📵 נותק' : 'לא מנוי'}
                     </span>
                   </div>
                 ))}
@@ -902,3 +922,40 @@ function PushManagement() {
 }
 
 export default PushManagement;
+
+// "היום 20:23" / "אתמול 09:10" / "12.12"
+function whenShort(at) {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '';
+  const hm = d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 86400000);
+  if (diff === 0) return `היום ${hm}`;
+  if (diff === 1) return `אתמול ${hm}`;
+  return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+}
+
+// המכשירים של משתמש: איזה, מתי נראה, מתי התראה הגיעה אליו בפועל, ואם
+// המכשיר שלו התנתק לאחרונה (בשבועיים האחרונים)
+function DeviceLines({ ps }) {
+  const devices = ps?.devices || [];
+  const recentLoss = ps?.lostAt && Date.now() - new Date(ps.lostAt).getTime() < 14 * 86400000;
+  if (!devices.length && !recentLoss) return null;
+  const line = { fontSize: 'var(--fs-xs)', color: 'var(--text-3, #888)', lineHeight: 1.5 };
+  return (
+    <div style={{ marginTop: 2 }}>
+      {devices.map((d, i) => (
+        <div key={i} style={line}>
+          📱 {d.label}
+          {d.lastSeenAt ? ` · נפתח ${whenShort(d.lastSeenAt)}` : ' · עוד לא נפתח מאז שנרשם'}
+          {d.lastDeliveredAt && <span style={{ color: 'var(--good-fg, #16a34a)' }}>{` · 📲 התראה הגיעה ${whenShort(d.lastDeliveredAt)}`}</span>}
+        </div>
+      ))}
+      {recentLoss && (
+        <div style={{ ...line, color: 'var(--warn-fg, #b45309)' }}>
+          ⚠️ מכשיר התנתק {whenShort(ps.lostAt)}{ps.lostCount > 1 ? ` · כבר ${ps.lostCount} פעמים` : ''}
+        </div>
+      )}
+    </div>
+  );
+}

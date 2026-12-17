@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.7'; // פתיחה מהירה מהמטמון
+const CACHE_VERSION = 'v1.3.8'; // אישור הגעה של התראות
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -222,7 +222,19 @@ self.addEventListener('push', (event) => {
   console.log('🔔 [SW] Showing notification:', data.title);
   console.log('🔔 [SW] Options:', notificationOptions);
 
-  event.waitUntil(
+  // "הגיע למכשיר": מדווחים לשרת שההתראה התקבלה כאן, עם כתובת הדחיפה של
+  // המכשיר הזה (השרת מזהה לפיה את המשתמש). לא מעכב את ההצגה, ושגיאה נבלעת
+  const d = data.data || {};
+  const receipt = d.recvUrl
+    ? self.registration.pushManager.getSubscription()
+      .then((sub) => sub && fetch(d.recvUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: sub.endpoint, nid: d.nid || null })
+      }))
+      .catch(() => {})
+    : Promise.resolve();
+
+  event.waitUntil(Promise.all([receipt,
     self.registration.showNotification(data.title, notificationOptions)
       .then(() => {
         console.log('✅ [SW] Notification shown successfully');
@@ -240,7 +252,7 @@ self.addEventListener('push', (event) => {
         });
       })
       .catch(error => console.error('❌ [SW] Plain notification failed too:', error))
-  );
+  ]));
   
   console.log('🔔 [SW] ========================================');
 });
