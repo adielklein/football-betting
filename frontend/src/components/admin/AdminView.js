@@ -6,7 +6,6 @@ import { StadiumBackdrop } from '../StadiumDecor';
 import WeeksManagement from './WeeksManagement';
 import UsersManagement from './UsersManagement';
 import BetsManagement from './BetsManagement';
-import LeaguesManagement from './LeaguesManagement';
 import PushManagement from './PushManagement';
 import AdminStats from './AdminStats';
 import AuditLog from './AuditLog';
@@ -39,7 +38,7 @@ const adminTour = () => [
   { id: 'a-today', tab: 'today', target: ['admin-today', 'admin-tab-today'], title: '📋 היום', body: <>מה צריך לעשות עכשיו: כרטיס השבוע עם המספרים, ומתחתיו משימות. <b>כתום</b> - לטפל, <b>אדום</b> - דחוף, <b>ירוק</b> - הכל טוב. לכל משימה יש כפתור שפותר אותה.</> },
   { id: 'a-week', tab: 'week', target: ['admin-tab-week'], title: '📅 שבוע', body: <>פותחים שבוע חדש, מוסיפים משחקים, מפעילים, ומזינים תוצאות. בורר השבוע למעלה מחליף את השבוע שמנוהל.</> },
   { id: 'a-players', tab: 'players', target: ['admin-tab-players'], title: '👥 שחקנים', body: <>משתמשים (הוספה, עריכה, איפוס), הימורים של כולם בשבוע שנבחר, ולמנהל הראשי גם פעילות השחקנים ומי צפה בסיכומים.</> },
-  { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '⚽ ליגות כדורגל', body: <>מאגר ליגות הכדורגל והגביעים שמהם בוחרים משחקים.</> },
+  { id: 'a-leagues', tab: 'leagues', target: ['admin-tab-leagues'], title: '🏟️ ליגות', body: <>כל הליגות במקום אחד: פתיחת ליגה, מינוי מנהלים, הזמנות, תשלום והגדרות של כל ליגה.</> },
   { id: 'a-system', tab: 'system', target: ['admin-tab-system'], title: '⚙️ מערכת', body: <>שליחת התראות, ולמנהל הראשי גם לוגים, יומן פעולות וסטטיסטיקה.</> },
   { id: 'a-menu', tab: 'today', target: 'settings', title: 'התפריט למעלה', body: <>התראות, תצוגה, מעבר לחשבון השחקן ויציאה. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'סיימתי' }
 ];
@@ -95,9 +94,8 @@ function AdminView({ user, onLogout }) {
   // ליגות פרטיות: כשמחליפים ליגה בראש המסך - כל המסכים נטענים מחדש עליה
   // (המפתח מרכיב אותם מחדש), בלי לטעון את האפליקציה כולה
   const [leagueKey, setLeagueKey] = useState(0);
-  const [leaguesManager, setLeaguesManager] = useState(false);
   useEffect(() => {
-    const onChange = () => { setLeaguesManager(false); setLeagueKey((k) => k + 1); loadData(); };
+    const onChange = () => { setLeagueKey((k) => k + 1); loadData(); };
     window.addEventListener(ADMIN_LEAGUE_EVENT, onChange);
     // גולי-בוט ביצע פעולה (פתח שבוע, ייבא משחקים...) - טוענים מחדש
     const onAgent = () => loadData({ silent: true });
@@ -270,7 +268,7 @@ function AdminView({ user, onLogout }) {
     { key: 'today', label: 'היום', icon: '📋' },
     { key: 'week', label: 'שבוע', icon: '📅' },
     { key: 'players', label: 'שחקנים', icon: '👥' },
-    { key: 'leagues', label: 'ליגות כדורגל', icon: '⚽' },
+    ...(isPrimaryAdmin ? [{ key: 'leagues', label: 'ליגות', icon: '🏟️' }] : []),
     { key: 'system', label: 'מערכת', icon: '⚙️' }
   ];
 
@@ -297,20 +295,13 @@ function AdminView({ user, onLogout }) {
       {/* דשא (מצב יום) וזרקורים, כמו במסך השחקן */}
       <StadiumBackdrop />
       <AdminHeader user={user} onLogout={onLogout} onTour={() => setTour(true)} />
-      {tour && <Walkthrough steps={adminTour()} onTab={(t) => { setLeaguesManager(false); setActiveTab(t); }} onClose={closeTour} />}
+      {tour && <Walkthrough steps={adminTour()} onTab={(t) => setActiveTab(t)} onClose={closeTour} />}
 
       <div className="container">
         {/* על איזו ליגה פרטית כל המסכים כאן עובדים - תמיד בראש המסך */}
-        {isPrimaryAdmin && <AdminLeagueBar onManage={() => setLeaguesManager(true)} />}
+        {isPrimaryAdmin && <AdminLeagueBar onManage={() => setActiveTab('leagues')} />}
 
-        {/* ניהול הליגות הפרטיות - מסך מלא, עם חזרה */}
-        {leaguesManager && (
-          <ErrorBoundary name="admin:private-leagues">
-            <PrivateLeaguesAdmin onBack={() => setLeaguesManager(false)} />
-          </ErrorBoundary>
-        )}
-
-        <div key={leagueKey} style={{ display: leaguesManager ? 'none' : 'block' }}>
+        <div key={leagueKey}>
         {/* הלשוניות - כמו במסך מנהל הליגה: הלשונית הפעילה בצבעי הקבוצה */}
         <div role="tablist" style={{
           display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: '4px', marginBottom: '0.75rem', padding: '4px',
@@ -386,7 +377,9 @@ function AdminView({ user, onLogout }) {
                   : <UsersManagement {...sharedProps} />)}
             </SubTabs>
           )}
-          {activeTab === 'leagues' && <LeaguesManagement />}
+          {activeTab === 'leagues' && isPrimaryAdmin && (
+            <ErrorBoundary name="admin:private-leagues"><PrivateLeaguesAdmin /></ErrorBoundary>
+          )}
           {activeTab === 'system' && (
             <SubTabs parent="system" tabs={systemTabs}>
               {(sub) => (
