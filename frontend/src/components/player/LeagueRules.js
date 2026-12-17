@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 // כללי ליגה מיוחדים (backend/services/leagueRules.js): משחק בוסט, ובול במשחק
 // שערים. כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם.
@@ -31,10 +31,26 @@ function Stepper({ value, min, max, onChange, label }) {
 }
 
 // הכרטיס בהגדרות הליגה. patch(body, toast) - כמו בשאר ההגדרות
+const EMPTY = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
+
 export function RulesCard({ rules, patch, cardStyle }) {
-  const r = rules || { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
+  // המסך מתעדכן מיד, והשמירה רצה ברקע: בשרת איטי כל לחיצה על +/− חיכתה
+  // לתשובה. ב-+/− שומרים פעם אחת, חצי שנייה אחרי הלחיצה האחרונה
+  const [r, setR] = useState(rules || EMPTY);
+  const timer = useRef(null);
+  const pending = useRef({});
+  useEffect(() => { if (!timer.current) setR(rules || EMPTY); }, [rules]);
+  useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); patch({ rules: pending.current }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const apply = (key, change) => setR((cur) => ({ ...cur, [key]: { ...cur[key], ...change } }));
+  const save = (key, change, msg) => { apply(key, change); patch({ rules: { [key]: change } }, msg); };
+  const saveLater = (key, change) => {
+    apply(key, change);
+    pending.current = { ...pending.current, [key]: { ...(pending.current[key] || {}), ...change } };
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { const body = pending.current; pending.current = {}; timer.current = null; patch({ rules: body }); }, 600);
+  };
   const anyOn = r.boost.enabled || r.bigExact.enabled;
-  const turnOn = (key, on, msg) => patch({ rules: { [key]: { enabled: on } } }, msg);
+  const turnOn = (key, on, msg) => save(key, { enabled: on }, msg);
   return (
     <div style={cardStyle} data-tour="manage-rules">
       <b style={{ fontSize: 'var(--fs-md)' }}>🎲 כללים מיוחדים</b>
@@ -45,7 +61,7 @@ export function RulesCard({ rules, patch, cardStyle }) {
       {r.boost.enabled && (
         <div style={sub}>
           מכפיל:
-          <select value={r.boost.multiplier} onChange={(e) => patch({ rules: { boost: { multiplier: Number(e.target.value) } } }, 'המכפיל נשמר')} style={selectStyle} aria-label="מכפיל הבוסט">
+          <select value={r.boost.multiplier} onChange={(e) => save('boost', { multiplier: Number(e.target.value) }, 'המכפיל נשמר')} style={selectStyle} aria-label="מכפיל הבוסט">
             <option value={2}>×2</option>
             <option value={3}>×3</option>
           </select>
@@ -58,9 +74,9 @@ export function RulesCard({ rules, patch, cardStyle }) {
       {r.bigExact.enabled && (
         <div style={sub}>
           כשיש
-          <Stepper value={r.bigExact.minGoals} min={2} max={12} label="שערים" onChange={(v) => patch({ rules: { bigExact: { minGoals: v } } })} />
+          <Stepper value={r.bigExact.minGoals} min={2} max={12} label="שערים" onChange={(v) => saveLater('bigExact', { minGoals: v })} />
           שערים ומעלה, בול שווה
-          <Stepper value={r.bigExact.points} min={4} max={10} label="נקודות" onChange={(v) => patch({ rules: { bigExact: { points: v } } })} />
+          <Stepper value={r.bigExact.points} min={4} max={10} label="נקודות" onChange={(v) => saveLater('bigExact', { points: v })} />
           נק׳
           <div style={{ ...muted, width: '100%' }}>בליגה עם יחסים הכלל הזה לא חל - שם הבול כבר תלוי ביחס</div>
         </div>
