@@ -11,6 +11,7 @@ const actionSchema = new mongoose.Schema({
   image: String,     // תמונה שצורפה להודעה (כתובת)
   danger: Boolean,
   hasSteps: Boolean,
+  askImage: Boolean, // פוש בלי תמונה - הצעה להוסיף
   state: String,     // pending | done | error | rejected | note
   error: String
 }, { _id: false });
@@ -21,6 +22,7 @@ const messageSchema = new mongoose.Schema({
   voice: Boolean,    // הודעה קולית (text = מה ששמע)
   image: Boolean,    // צורף צילום מסך
   actions: [actionSchema],
+  charts: [mongoose.Schema.Types.Mixed], // גרפים/טבלאות שרובוגול הציג
   model: String,
   at: { type: Date, default: Date.now }
 }, { _id: false });

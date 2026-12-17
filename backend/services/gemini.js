@@ -209,7 +209,9 @@ async function generateWith(model, body, timeoutMs, onText, signal = null) {
   }
 
   // Server-sent events: each "data:" line is a partial GenerateContentResponse.
-  const out = { text: '', calls: [], finishReason: null, blocked: null, usage: null };
+  // parts: חלקי קריאות הכלים כמו שהגיעו (עם thoughtSignature), כדי שאפשר יהיה
+  // להחזיר למודל את התור שלו ואת תוצאות הכלים בסבב נוסף
+  const out = { text: '', calls: [], parts: [], finishReason: null, blocked: null, usage: null };
   const decoder = new TextDecoder();
   let buffer = '';
   const handle = (line) => {
@@ -223,7 +225,7 @@ async function generateWith(model, body, timeoutMs, onText, signal = null) {
         out.text += p.text;
         onText(p.text);
       }
-      if (p.functionCall) out.calls.push({ name: p.functionCall.name, args: p.functionCall.args || {} });
+      if (p.functionCall) { out.calls.push({ name: p.functionCall.name, args: p.functionCall.args || {} }); out.parts.push(p); }
     }
     if (cand && cand.finishReason) out.finishReason = cand.finishReason;
     if (chunk.promptFeedback && chunk.promptFeedback.blockReason) out.blocked = chunk.promptFeedback.blockReason;

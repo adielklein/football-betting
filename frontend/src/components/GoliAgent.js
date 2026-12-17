@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import AgentCharts from './AgentCharts';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
 import { toast } from '../services/toast';
@@ -72,9 +73,10 @@ const fmtAgo = (d) => {
 
 // סיכום מה קרה להצעות, כדי שבתור הבא הסוכן ידע מה אושר ומה לא
 const withOutcome = (m) => {
-  if (!m.actions?.length) return m.text;
+  const shown = m.charts?.length ? `\n[הוצג בחלון התצוגה: ${m.charts.map((c) => c.title).join('; ')}]` : '';
+  if (!m.actions?.length) return m.text + shown;
   const lines = m.actions.filter((a) => a.steps?.length || a.hasSteps).map((a) => `${a.title} - ${a.state === 'done' ? 'אושר ובוצע' : a.state === 'rejected' ? 'נדחה' : a.state === 'error' ? `נכשל (${a.error || ''})` : a.state === 'expired' ? 'לא אושר' : 'ממתין לאישור'}`);
-  return lines.length ? `${m.text}\n[הצעות: ${lines.join('; ')}]` : m.text;
+  return (lines.length ? `${m.text}\n[הצעות: ${lines.join('; ')}]` : m.text) + shown;
 };
 
 export default function GoliAgent({ scope = 'default' }) {
@@ -155,6 +157,21 @@ export default function GoliAgent({ scope = 'default' }) {
 
   // העתקת תשובה של רובוגול (עם גיבוי לדפדפנים בלי clipboard API)
   const [copied, setCopied] = useState(-1);
+  const [viz, setViz] = useState(null); // מזהה הגרף שפתוח בחלון התצוגה
+  const allCharts = msgs.flatMap((m) => m.charts || []);
+  const vizIdx = viz == null ? -1 : Math.max(0, allCharts.findIndex((c) => c.id === viz));
+  // "🖼️ להוסיף תמונה" בכרטיס פוש: בוחרים תמונה, והיא נשלחת עם בקשה לצרף אותה
+  const addImgRef = useRef(null);
+  const addImgFor = useRef(null);
+  const addImage = async (file) => {
+    const a = addImgFor.current;
+    if (!file || !a) return;
+    try {
+      const pic = await shrinkImage(file);
+      setAction(a.key, { state: 'rejected' });
+      send(`תוסיף את התמונה הזאת להודעה (${a.title}) ותציע אותה שוב`, undefined, pic);
+    } catch { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
+  };
   // מוגדל: הפאנל נמתח כמעט עד למעלה (נשמר לשיחה הבאה)
   const [big, setBigState] = useState(!!mem.big);
   const toggleBig = () => setBigState((v) => { mem.big = !v; return !v; });
@@ -259,8 +276,8 @@ export default function GoliAgent({ scope = 'default' }) {
   // עצירה: הבקשה מבוטלת, ההודעה יורדת מהשיחה וחוזרת לתיבה לשינוי
   const stop = () => abortRef.current?.abort();
 
-  const send = async (text, voice) => {
-    const pic = image;
+  const send = async (text, voice, picked) => {
+    const pic = picked || image;
     const t = voice ? '🎤 הודעה קולית' : (String(text || '').trim() || (pic ? 'תכין שבוע עם המשחקים מהתמונה' : ''));
     if (!t || busy) return;
     const base = editing != null && editing < msgs.length ? msgs.slice(0, editing) : msgs;
@@ -290,8 +307,10 @@ export default function GoliAgent({ scope = 'default' }) {
       if (j.chatId) setChatId(j.chatId);
       setMsgs((cur) => [
         ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
-        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })) }
+        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })), ...(j.charts?.length ? { charts: j.charts } : {}) }
       ]);
+      // גרף חדש - נפתח מיד בחלון התצוגה
+      if (j.charts?.length) setViz(j.charts[0].id);
     } catch (e) {
       if (ctrl.signal.aborted) {
         setMsgs(base);
@@ -335,7 +354,8 @@ export default function GoliAgent({ scope = 'default' }) {
       // הצעות שלא אושרו בשיחה ישנה לא מבצעים (אולי כבר לא רלוונטיות)
       const loaded = (j.messages || []).map((m) => ({
         role: m.role, text: m.text, ...(m.voice ? { voice: true } : {}),
-        ...(m.actions?.length ? { actions: m.actions.map((a) => ({ ...a, state: a.state === 'pending' ? 'expired' : a.state })) } : {})
+        ...(m.actions?.length ? { actions: m.actions.map((a) => ({ ...a, state: a.state === 'pending' ? 'expired' : a.state })) } : {}),
+        ...(m.charts?.length ? { charts: m.charts } : {})
       }));
       saved.current = {}; mem.saved = saved.current;
       setChatId(String(j.id));
@@ -473,6 +493,12 @@ export default function GoliAgent({ scope = 'default' }) {
                     aria-label={big ? 'הקטנת החלון' : 'הגדלת החלון'} aria-pressed={big} title={big ? 'הקטנה' : 'הגדלה עד למעלה'}>
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" d={big ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} /></svg>
                   </button>
+                  {allCharts.length > 0 && (
+                    <button type="button" className="rg-x rg-new" onClick={() => setViz(allCharts[allCharts.length - 1].id)}
+                      aria-label="חלון התצוגה - גרפים וטבלאות" title="חלון התצוגה - הגרפים מהשיחה">
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 20h16" /><path d="M7 16v-5M12 16V6M17 16v-8" /></g></svg>
+                    </button>
+                  )}
                   <button type="button" className={`rg-x rg-new${hist ? ' on' : ''}`} onClick={openHistory} disabled={busy}
                     aria-label="שיחות אחרונות" aria-pressed={!!hist} title="שיחות אחרונות - להמשיך מאיפה שעצרנו">
                     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></g></svg>
@@ -523,8 +549,15 @@ export default function GoliAgent({ scope = 'default' }) {
                           )}
                         </button>
                       )}
+                      {m.charts?.map((c) => (
+                        <button key={c.id} type="button" className="rg-chart" onClick={() => setViz(c.id)}>
+                          <span aria-hidden="true">{c.kind === 'table' ? '🔢' : c.kind === 'pie' ? '🍩' : c.kind === 'line' ? '📈' : '📊'}</span>
+                          <b>{c.title}</b><i>פתיחה ↗</i>
+                        </button>
+                      ))}
                       {m.actions?.map((a) => (
-                        <ActionCard key={a.key} a={a} blocked={blocked(a)} onRun={() => run(a)} onReject={() => setAction(a.key, { state: 'rejected' })} />
+                        <ActionCard key={a.key} a={a} blocked={blocked(a)} onRun={() => run(a)} onReject={() => setAction(a.key, { state: 'rejected' })}
+                          onAddImage={a.askImage && !busy ? () => { addImgFor.current = a; addImgRef.current?.click(); } : null} />
                       ))}
                       {m.actions?.filter((a) => a.state === 'pending' && !a.danger).length > 1 && (
                         <button type="button" className="rg-btn ok wide" onClick={() => runAll(m.actions)}>⚡ אשר הכל</button>
@@ -565,6 +598,7 @@ export default function GoliAgent({ scope = 'default' }) {
                 )}
                 <form className="rg-input" onSubmit={(e) => { e.preventDefault(); send(input); }}>
                   <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
+                  <input ref={addImgRef} type="file" accept="image/*" hidden onChange={(e) => { addImage(e.target.files?.[0]); e.target.value = ''; }} />
                   <button type="button" className="rg-round ghost" onClick={() => fileRef.current?.click()} disabled={busy}
                     aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
                   <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder={editing != null ? 'ההודעה המתוקנת' : 'מה עושים?'} maxLength={600} disabled={busy} />
@@ -588,6 +622,9 @@ export default function GoliAgent({ scope = 'default' }) {
                 </>)}
               </div>
             </>
+          )}
+          {open && vizIdx >= 0 && allCharts.length > 0 && (
+            <AgentCharts charts={allCharts} index={vizIdx} onIndex={(i) => setViz(allCharts[i]?.id ?? null)} onClose={() => setViz(null)} />
           )}
         </>,
         document.body
@@ -642,7 +679,7 @@ function useKeyboardOffset(active) {
   return off > 60 ? off : 0;
 }
 
-function ActionCard({ a, blocked, onRun, onReject }) {
+function ActionCard({ a, blocked, onRun, onReject, onAddImage }) {
   const [more, setMore] = useState(false);
   const lines = (a.detail || '').split('\n');
   const long = lines.length > 4;
@@ -663,6 +700,7 @@ function ActionCard({ a, blocked, onRun, onReject }) {
         <div className="rg-card__btns">
           <button type="button" className={`rg-btn ${a.danger ? 'danger' : 'ok'}`} onClick={onRun} disabled={blocked}>{a.danger ? 'מחק' : 'אשר'}</button>
           <button type="button" className="rg-btn ghost" onClick={onReject}>דחה</button>
+          {onAddImage && <button type="button" className="rg-btn ghost" onClick={onAddImage}>🖼️ להוסיף תמונה</button>}
           {blocked && <span className="rg-hint">קודם לאשר את פתיחת השבוע</span>}
         </div>
       )}
@@ -799,6 +837,10 @@ const CSS = `
 .rg-btn.ok{color:#04121f;background:linear-gradient(135deg,#22d3ee,#818cf8);box-shadow:0 0 14px rgba(34,211,238,.45)}
 .rg-btn.danger{color:#fff;background:linear-gradient(135deg,#f43f5e,#be123c);box-shadow:0 0 14px rgba(244,63,94,.4)}
 .rg-btn.ghost{color:#cbe7f5;background:transparent;border:1px solid rgba(255,255,255,.18)}
+.rg-chart{display:flex;align-items:center;gap:8px;width:90%;margin-top:7px;padding:10px 12px;border-radius:14px;cursor:pointer;font-family:inherit;text-align:right;
+  background:linear-gradient(135deg,rgba(34,211,238,.12),rgba(129,140,248,.12));border:1px solid rgba(34,211,238,.4);color:#e0f7ff}
+.rg-chart span{font-size:20px}.rg-chart b{flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rg-chart i{font-style:normal;font-size:12px;font-weight:700;color:#67e8f9;white-space:nowrap}
 .rg-btn.wide{width:90%;margin-top:8px;padding:9px}
 .rg-quick{display:flex;gap:7px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
 .rg-quick::-webkit-scrollbar{display:none}

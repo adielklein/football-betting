@@ -11,6 +11,10 @@ const AgentChat = require('../models/AgentChat');
 // מנהל זוטר - רק על הליגה שהוא מנהל (req.league, לפי החברות שלו).
 
 const MAX_TURNS = 12;
+// סבבי קריאת נתונים לתשובה אחת, ועד כמה זמן מותר להם
+const MAX_ROUNDS = 6;
+const READ_BUDGET_MS = 100000;
+const agentData = require('../services/agentData');
 // צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
 // אותו לפני השליחה, כך שתמונה רגילה הרבה מתחת לתקרה
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -53,7 +57,7 @@ const scopeOf = async (req) => {
 // של אותו משתמש באותה ליגה; אחרת נפתחת שיחה חדשה.
 const MAX_SAVED = 300;
 const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
-const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, image: a.image, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
+const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, image: a.image, askImage: !!a.askImage, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
 const mine = (req, scope) => ({ userId: req.authUser._id, privateLeagueId: scope.leagueId });
 
 async function saveTurn(req, scope, snap, { user, model }) {
@@ -192,6 +196,44 @@ router.post('/chat', async (req, res) => {
       budgetMs: 50000
     });
 
+    // כלי קריאה (query_data, server_logs - רק למנהל הראשי): רצים כאן מיד,
+    // והתוצאות חוזרות למודל בסבב נוסף, עד שהוא עונה או מציע. ההצעות והגרפים
+    // מכל הסבבים נאספים יחד
+    const allCalls = [];
+    const reads = [];
+    let convo = turns;
+    for (let round = 0; round < MAX_ROUNDS && (result.calls || []).some((c) => agent.READ_TOOLS.has(c.name)); round++) {
+      if (clientGone || Date.now() - started > READ_BUDGET_MS) break;
+      const answers = [];
+      for (const c of result.calls) {
+        if (agent.READ_TOOLS.has(c.name) && scope.role === 'admin') {
+          let data;
+          try { data = c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {}); } catch (e) { data = { error: e.message }; }
+          reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count });
+          answers.push({ functionResponse: { name: c.name, response: { result: data } } });
+        } else {
+          allCalls.push(c);
+          answers.push({ functionResponse: { name: c.name, response: { result: c.name === 'show_chart' ? 'הגרף מוצג למנהל' : 'הוצג למנהל ככרטיס לאישור' } } });
+        }
+      }
+      convo = [...convo, { role: 'model', parts: result.parts && result.parts.length ? [...(result.text ? [{ text: result.text }] : []), ...result.parts] : result.calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) }, { role: 'user', parts: answers }];
+      const prevModel = result.model;
+      const prevText = result.text;
+      result = await gemini.generate({
+        systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
+        contents: convo,
+        tools: [{ functionDeclarations: tools }],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 6000 }
+      }, { prefer: [prevModel, 'gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000 }).catch((e) => {
+        // הסבב נכשל - לא מפילים את כל הבקשה; מה שכבר נאסף (הצעות, גרפים) נשאר
+        console.warn('🤖 [agent] סבב אחרי קריאת נתונים נכשל:', e.message);
+        return { text: prevText || 'בדקתי את הנתונים אבל לא הספקתי לסכם - אפשר לשאול שוב?', calls: [], model: prevModel };
+      });
+    }
+    if (reads.length) console.log(`🤖 [agent] קריאות נתונים: ${reads.map((r) => `${r.tool}${r.args?.collection ? `:${r.args.collection}` : ''}${r.error ? ' ✗' : ` (${r.rows ?? 0})`}`).join(', ')}`);
+    // מה שנשאר בסבב האחרון (בלי כלי קריאה) מצטרף להצעות של הסבבים הקודמים
+    result = { ...result, calls: [...allCalls, ...(result.calls || []).filter((c) => !agent.READ_TOOLS.has(c.name))] };
+
     // המודל כתב "הנה ההצעה" אבל לא קרא לאף כלי - שואלים שוב, הפעם חייב לקרוא
     if (!(result.calls || []).length && PROMISED.test(result.text || '')) {
       console.warn(`🤖 [agent] ${result.model} הבטיח הצעה בלי כלי - מנסה שוב`);
@@ -218,7 +260,7 @@ router.post('/chat', async (req, res) => {
     }
     // מה שהמנהל אמר בשלוש ההודעות האחרונות - לזיהוי משתמש כשיש שניים באותו שם
     const said = [...req.body.messages.filter((m) => m && m.role === 'user').slice(-3).map((m) => String(m.text || '')), heard || ''].join('\n');
-    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said });
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, me: String(req.authUser._id) });
     console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
     const stamp = Date.now().toString(36);
@@ -226,14 +268,14 @@ router.post('/chat', async (req, res) => {
     if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
     // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
-    if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
+    if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, פתחתי לך את זה בחלון התצוגה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     // המנהל עצר את הבקשה (כדי לשנות את ההודעה) - היא לא נשמרת בשיחה
     if (clientGone) { console.log('🤖 [agent] נעצר על ידי המנהל'); return; }
     const chatId = await saveTurn(req, scope, snap, {
       user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },
-      model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction) }
+      model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction), charts: made.charts || [] }
     }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
-    res.json({ reply, heard, actions, chatId, model: result.model, role: scope.role, league: snap.leagueName });
+    res.json({ reply, heard, actions, charts: made.charts || [], chatId, model: result.model, role: scope.role, league: snap.leagueName });
   } catch (error) {
     console.error('❌ [agent]', error.status || '', error.message);
     const busy = [429, 503, 0].includes(error.status) || /timeout/i.test(error.message || '');

@@ -217,3 +217,88 @@ test('העתקת שבוע מהליגה הראשית: בדיוק אותם משח�
   const bad = await toActions([{ name: 'copy_main_week', args: { week: 'W1', from: 'X9' } }], s2, { role: 'manager', fixtures });
   assert.deepStrictEqual(bad.dropped, ['copy_main_week']);
 });
+
+// ── כלים חדשים: הימור לשחקן, משתמש חדש, החרגה, פושים, הגדרות ליגה, גרפים ──
+const snap2 = {
+  leagueId: 'L1', leagueName: 'הליגה', memberIds: ['u1', 'u2'],
+  refs: {
+    W: { W1: { _id: 'w1', name: 'סופ"ש 2', month: 12, season: '2026-27' } },
+    M: {
+      M1: { _id: 'm1', weekId: 'w1', team1: 'מכבי', team2: 'הפועל' },
+      M2: { _id: 'm2', weekId: 'w1', team1: 'ארסנל', team2: 'צ\'לסי', result: { team1Goals: 2, team2Goals: 0 } }
+    },
+    C: {}, F: {}, X: {},
+    U: { U1: { _id: 'u1', name: 'דנה', username: 'dana', role: 'player' }, U2: { _id: 'u2', name: 'רועי', username: 'roy', role: 'player' } }
+  }
+};
+
+test('set_bet: הימור לשחקן, ואם המשחק נגמר - גם חישוב ניקוד מחדש', async () => {
+  const Bet = require('../models/Bet');
+  const orig = Bet.findOne;
+  Bet.findOne = () => ({ lean: async () => ({ prediction: { team1Goals: 1, team2Goals: 1 } }) });
+  try {
+    const r = await toActions([
+      { name: 'set_bet', args: { user: 'U1', match: 'M1', home: 2, away: 1 } },
+      { name: 'set_bet', args: { user: 'U2', match: 'M2', home: 2, away: 0 } },
+      { name: 'set_bet', args: { user: 'U1', match: 'M1', home: -1, away: 1 } }
+    ], snap2, { role: 'admin', fixtures });
+    assert.equal(r.actions.length, 2);
+    assert.deepEqual(r.actions[0].steps, [{ method: 'POST', path: '/bets', body: { userId: 'u1', matchId: 'm1', weekId: 'w1', team1Goals: 2, team2Goals: 1 } }]);
+    assert.match(r.actions[0].detail, /עכשיו: 1-1/);
+    assert.equal(r.actions[1].steps[1].path, '/scores/calculate/w1');
+    const m = await toActions([{ name: 'set_bet', args: { user: 'U1', match: 'M1', home: 1, away: 0 } }], snap2, { role: 'manager', fixtures });
+    assert.equal(m.actions.length, 0);
+  } finally { Bet.findOne = orig; }
+});
+
+test('create_user: משתמש חדש מצטרף לליגה, ושם תפוס מקבל הערה', async () => {
+  const r = await toActions([
+    { name: 'create_user', args: { name: 'יוסי', username: 'Yossi K' } },
+    { name: 'create_user', args: { name: 'דנה 2', username: 'dana' } }
+  ], snap2, { role: 'admin', fixtures, me: 'a1' });
+  const s = r.actions[0].steps[0];
+  assert.equal(s.path, '/auth/users');
+  assert.equal(s.body.username, 'yossik');
+  assert.equal(s.body.privateLeagueId, 'L1');
+  assert.equal(s.body.adminId, 'a1');
+  assert.match(s.body.password, /^\d{4}$/);
+  assert.equal(r.actions[1].type, 'note');
+});
+
+test('exclude_player: החרגה והחזרה לחודש', async () => {
+  const r = await toActions([
+    { name: 'exclude_player', args: { user: 'U1', month: 11 } },
+    { name: 'exclude_player', args: { user: 'U2', exclude: false, month: 11 } }
+  ], snap2, { role: 'admin', fixtures });
+  assert.equal(r.actions[0].steps[0].method, 'POST');
+  assert.equal(r.actions[0].steps[0].body.month, 11);
+  assert.equal(r.actions[1].steps[0].method, 'DELETE');
+});
+
+test('פושים: בלי תמונה - הכרטיס מציע להוסיף אחת', async () => {
+  const r = await toActions([
+    { name: 'push_users', args: { users: ['U1'], title: 'היי', body: 'תהמרי' } },
+    { name: 'push_league', args: { title: 'היי', body: 'כולם' } },
+    { name: 'push_test', args: {} }
+  ], snap2, { role: 'admin', fixtures, me: 'a1' });
+  assert.deepEqual(r.actions[0].steps[0].body.userIds, ['u1']);
+  assert.ok(r.actions[0].askImage);
+  assert.deepEqual(r.actions[1].steps[0].body.userIds, ['u1', 'u2']);
+  assert.deepEqual(r.actions[2].steps[0], { method: 'POST', path: '/notifications/test', body: { userId: 'a1' } });
+});
+
+test('set_league_settings: רק מה שביקשו משתנה, בגבולות', async () => {
+  const r = await toActions([{ name: 'set_league_settings', args: { boost: true, boost_multiplier: 3, big_exact_min_goals: 6, big_exact_points: 99 } }], snap2, { role: 'manager', fixtures });
+  assert.deepEqual(r.actions[0].steps[0], { method: 'PATCH', path: '/private-leagues/L1', body: { rules: { boost: { enabled: true, multiplier: 3 }, bigExact: { minGoals: 6 } } } });
+});
+
+test('show_chart ו-query_data: גרף נאסף, קריאה לא הופכת להצעה', async () => {
+  const r = await toActions([
+    { name: 'query_data', args: { collection: 'bets', op: 'count' } },
+    { name: 'show_chart', args: { title: 'ניקוד', kind: 'bar', labels: ['א', 'ב'], series: [{ name: 'נק', values: [3, 'x'] }] } },
+    { name: 'show_chart', args: { title: 'שבור', kind: 'radar', labels: ['א'], series: [{ values: [1] }] } }
+  ], snap2, { role: 'admin', fixtures });
+  assert.equal(r.actions.length, 0);
+  assert.equal(r.charts.length, 1);
+  assert.deepEqual(r.charts[0].series[0].values, [3, 0]);
+});
