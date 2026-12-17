@@ -15,14 +15,14 @@ const KINDS = [
   { key: 'login_failed', label: 'כניסות שנכשלו' }
 ];
 const ICON = {
-  app_open: '📱', login: '🔑', bet_new: '🎯', bet_change: '✏️', bet_blocked: '🔒',
+  app_open: '📱', login: '🔑', bet_new: '🎯', bet_change: '✏️', bet_blocked: '🔒', boost: '🚀',
   reaction_add: '💬', reaction_remove: '↩️', story_view: '📖', wrapped_view: '🎁',
   stats_view: '📊', calendar_add: '📅', theme_change: '🎨', profile_change: '👤', password_change: '🔐',
   push_on: '🔔', push_off: '🔕', push_settings: '⚙️', login_failed: '⛔',
   league_join: '🏟️', register: '🆕', bets_import: '📥'
 };
 const LABEL = {
-  app_open: 'פתיחת האפליקציה', login: 'התחברות', bet_new: 'הימור חדש', bet_change: 'שינוי הימור', bet_blocked: 'ניסיון להמר אחרי הסגירה',
+  app_open: 'פתיחת האפליקציה', login: 'התחברות', bet_new: 'הימור חדש', bet_change: 'שינוי הימור', bet_blocked: 'ניסיון להמר אחרי הסגירה', boost: 'בחירת משחק בוסט',
   reaction_add: 'תגובה', reaction_remove: 'ביטול תגובה', story_view: 'צפייה בסיפור השבוע', wrapped_view: 'צפייה בסיכום',
   stats_view: 'נתוני משחק', calendar_add: 'הוספה ליומן', theme_change: 'החלפת קבוצה', profile_change: 'שינוי פרופיל',
   password_change: 'שינוי סיסמה', push_on: 'הפעלת התראות', push_off: 'כיבוי התראות', push_settings: 'הגדרות התראות',

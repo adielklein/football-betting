@@ -10,7 +10,7 @@
 //
 // ההפרש בין הדירוגים הוא מה שמעניין.
 
-const { calculateMatchPoints } = require('./scoring');
+const { calculateBetPoints } = require('./scoring');
 
 const rankOf = (score, others) => others.filter((s) => s > score).length + 1;
 
@@ -21,8 +21,9 @@ const round1 = (n) => Math.round(n * 10) / 10;
  * @param matches [{ _id, team1, team2, result, odds }]
  * @param bets    [{ userId, matchId, prediction }]
  * @param live    [{ matchId, status, team1Goals, team2Goals, minute }]
+ * @param rules   כללי ליגה מיוחדים בתוקף (services/leagueRules.js), או null
  */
-const buildLiveTable = (players, matches, bets, live = []) => {
+const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
   const liveById = new Map(live.map((l) => [String(l.matchId), l]));
 
   const hasSaved = (m) => m.result && m.result.team1Goals != null && m.result.team2Goals != null;
@@ -51,7 +52,7 @@ const buildLiveTable = (players, matches, bets, live = []) => {
     if (!match || !bet.prediction) continue;
 
     if (hasSaved(match)) {
-      const pts = calculateMatchPoints(bet.prediction, match.result, match.odds);
+      const pts = calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost });
       confirmed.set(uid, confirmed.get(uid) + pts);
       withLive.set(uid, withLive.get(uid) + pts);
       continue;
@@ -60,7 +61,7 @@ const buildLiveTable = (players, matches, bets, live = []) => {
     const l = liveResultFor(match);
     if (!l) continue;
 
-    const pts = calculateMatchPoints(bet.prediction, l.result, match.odds);
+    const pts = calculateBetPoints(bet.prediction, l.result, match.odds, { rules, boost: bet.boost });
     withLive.set(uid, withLive.get(uid) + pts);
     if (pts > 0) {
       liveGains.get(uid).push({

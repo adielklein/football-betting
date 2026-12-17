@@ -67,4 +67,20 @@ const nearMiss = (prediction, result, odds) => {
   };
 };
 
-module.exports = { calculateMatchPoints, outcomeOf, goalDistance, nearMiss };
+// כללי ליגה מיוחדים (services/leagueRules.js) מעל הניקוד הרגיל.
+// rules: { bigExact: { minGoals, points } | null, boost: { multiplier } | null }
+// bigExact - בול במשחק שהובקעו בו minGoals שערים או יותר שווה points במקום 3.
+//   רק בלי יחסים: ביחסים הבול כבר תלוי ביחס.
+// boost - משחק הבוסט של השחקן: הנקודות כפול multiplier (אחרי bigExact).
+function calculateBetPoints(prediction, result, odds, { rules = null, boost = false } = {}) {
+  let pts = calculateMatchPoints(prediction, result, odds);
+  if (!rules) return pts;
+  const hasOdds = !!(odds && (odds.homeWin || odds.draw || odds.awayWin));
+  const exact = prediction.team1Goals === result.team1Goals && prediction.team2Goals === result.team2Goals;
+  const goals = Number(result.team1Goals) + Number(result.team2Goals);
+  if (rules.bigExact && exact && !hasOdds && goals >= rules.bigExact.minGoals) pts = rules.bigExact.points;
+  if (rules.boost && boost) pts = roundToTenth(pts * rules.boost.multiplier);
+  return pts;
+}
+
+module.exports = { calculateMatchPoints, calculateBetPoints, outcomeOf, goalDistance, nearMiss };

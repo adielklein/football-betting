@@ -79,6 +79,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [matches, setMatches] = useState([]);
   const [bets, setBets] = useState({});
+  // משחק הבוסט שלי בשבוע (כלל ליגה מיוחד, components/player/Boost.js)
+  const [boostMatchId, setBoostMatchId] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   // יש משחקים שהתחילו (חי / הסתיימו) - מדווח מתוך לשונית ההימורים
   const [hasStarted, setHasStarted] = useState(false);
@@ -217,6 +219,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       setMatches(Array.isArray(matchesData) ? matchesData : []);
 
       const betsObj = {};
+      const boosted = Array.isArray(betsData) ? betsData.find((b) => b && b.boost && b.matchId) : null;
+      setBoostMatchId(boosted ? boosted.matchId._id || boosted.matchId : null);
       if (Array.isArray(betsData)) {
         betsData.forEach(bet => {
           if (bet && bet.matchId && bet.matchId._id) {
@@ -471,6 +475,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
               selectedWeek={selectedWeek}
               matches={matches}
               bets={bets}
+              boostMatchId={boostMatchId}
               user={user}
               onBetUpdate={handleBetUpdate}
               onBetSaved={handleBetSaved}

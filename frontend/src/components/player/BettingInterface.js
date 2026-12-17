@@ -26,6 +26,7 @@ import CalendarSheet from './CalendarSheet';
 import GoliHome, { SleepyGoli } from './GoliHome';
 import ImportBetsBanner from './ImportBetsBanner';
 import { goliPop } from '../../services/goliPop';
+import { RulesStrip, BoostPill, BOOST, useWeekRules } from './Boost';
 
 // קבוצה לחיצה - פותחת את חלון הנתונים. חולצה ומתחתיה השם, באותם גדלים
 // ומרווחים כמו ב"כל ההימורים", כדי ששני המסכים ייראו אותו דבר.
@@ -109,7 +110,7 @@ const describeSaveError = (serverMessage) => {
 // לפני שסוגרים את האפליקציה.
 const AUTOSAVE_DELAY = 900;
 
-function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onBetsImported, active = true, startedSlot = null, hasStarted = false }) {
+function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBetSaved, onBetsImported, active = true, startedSlot = null, hasStarted = false, boostMatchId = null }) {
   const [openSection, toggleOpenSection] = useSectionOpen('open');
   const [insightsFor, setInsightsFor] = useState(null);
   const [localBets, setLocalBets] = useState({});
@@ -138,6 +139,26 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const API_URL = API_BASE;
+
+  // כללי ליגה מיוחדים שבתוקף בשבוע (בוסט, בול במשחק שערים), ומשחק הבוסט שלי
+  const rules = useWeekRules(selectedWeek?._id);
+  const [boostId, setBoostId] = useState(boostMatchId);
+  const [boostBusy, setBoostBusy] = useState(false);
+  useEffect(() => { setBoostId(boostMatchId || null); }, [boostMatchId]);
+  const boostMatch = boostId ? matches.find((m) => m._id === boostId) : null;
+  const boostLocked = !!(boostMatch && matchClosed(boostMatch));
+  const chooseBoost = async (match) => {
+    if (bets[match._id]?.team1Goals === undefined) { toast.info('קודם מהמרים על המשחק, ואז שמים עליו בוסט'); return; }
+    const next = boostId === match._id ? null : match._id;
+    setBoostBusy(true);
+    try {
+      const r = await fetch(`${API_URL}/bets/boost`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weekId: selectedWeek._id, matchId: next }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast.error(d.message || 'הבוסט לא נשמר'); return; }
+      setBoostId(next);
+      toast.success(next ? `🚀 הבוסט על ${match.team1} - ${match.team2}` : 'הבוסט בוטל');
+    } catch (e) { toast.error('הבוסט לא נשמר - בדקו את החיבור'); } finally { setBoostBusy(false); }
+  };
 
   // Live countdown timer
   useEffect(() => {
@@ -594,6 +615,8 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
       {/* אותם משחקים כבר הומרו בליגה פרטית אחרת - אפשר להעתיק */}
       <ImportBetsBanner weekId={selectedWeek?._id} onImported={onBetsImported} />
 
+      <RulesStrip rules={rules} boostMatch={boostMatch} boostLocked={boostLocked} />
+
       <BetSection id="open" icon="✍️" title="פתוחים להימור" count={openMatches.length} open={openSection} onToggle={toggleOpenSection}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         {openMatches.map((match, index) => {
@@ -608,13 +631,14 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
           const justSaved = savedAnimation === match._id;
           const live = liveByMatchId[match._id];
           const closed = matchClosed(match);
+          const boosted = rules?.boost && boostId === match._id;
 
           return (
             <div key={match._id} data-tour={index === 0 ? 'match-card' : undefined} style={{
               position: 'relative',
               padding: '0.7rem',
               border: '2px solid',
-              borderColor: justSaved ? '#20c997' : (isSaved ? 'var(--border-2, #c3e6cb)' : 'var(--border, #eee)'),
+              borderColor: boosted ? BOOST : justSaved ? '#20c997' : (isSaved ? 'var(--border-2, #c3e6cb)' : 'var(--border, #eee)'),
               borderRadius: '14px',
               backgroundColor: closed ? 'var(--surface-3, #f4f5f7)' : (isSaved ? 'var(--surface-2, #fbfefb)' : 'var(--surface, #fff)'),
               transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -653,6 +677,9 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                   }}>
                     {getLeagueName(match)}
                   </span>
+                  {rules?.boost && !closed && !boostLocked && (
+                    <BoostPill on={boosted} ready={isSaved} multiplier={rules.boost.multiplier} busy={boostBusy} onClick={() => chooseBoost(match)} />
+                  )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
                   {showsLiveBadge(live, match.result) ? (

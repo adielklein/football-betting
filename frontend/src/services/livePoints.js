@@ -6,7 +6,20 @@ const outcomeOf = (a, b) => (a > b ? 'home' : a < b ? 'away' : 'draw');
 const round1 = (n) => Math.round(n * 10) / 10;
 const num = (v) => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
-export const matchPoints = (prediction, result, odds) => {
+// rules/boost - כללי ליגה מיוחדים, כמו calculateBetPoints בשרת
+export const matchPoints = (prediction, result, odds, { rules = null, boost = false } = {}) => {
+  const base = baseMatchPoints(prediction, result, odds);
+  if (base === null || !rules) return base;
+  let pts = base;
+  const hasOdds = !!(odds && (odds.homeWin || odds.draw || odds.awayWin));
+  const r1 = num(result.team1Goals), r2 = num(result.team2Goals);
+  const exact = num(prediction.team1Goals) === r1 && num(prediction.team2Goals) === r2;
+  if (rules.bigExact && exact && !hasOdds && r1 + r2 >= rules.bigExact.minGoals) pts = rules.bigExact.points;
+  if (rules.boost && boost) pts = round1(pts * rules.boost.multiplier);
+  return pts;
+};
+
+const baseMatchPoints = (prediction, result, odds) => {
   if (!prediction || !result) return null;
   const p1 = num(prediction.team1Goals), p2 = num(prediction.team2Goals);
   const r1 = num(result.team1Goals), r2 = num(result.team2Goals);

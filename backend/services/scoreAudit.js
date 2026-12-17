@@ -8,7 +8,7 @@
 // באמצע) ונתונים שגויים סביבו - לא באג בכלל הניקוד עצמו. את הכלל עצמו
 // בודקים services/scoring.test.js.
 
-const { calculateMatchPoints, outcomeOf } = require('./scoring');
+const { calculateBetPoints, outcomeOf } = require('./scoring');
 
 const round1 = (n) => Math.round((n || 0) * 10) / 10;
 const id = (v) => (v && v._id ? String(v._id) : v == null ? '' : String(v));
@@ -28,8 +28,9 @@ const normalizeTeam = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLower
  * @param scores      [{ userId, weekId, weeklyScore }]
  * @param users       [{ _id, name, role }]
  * @param exclusions  [{ userId }] - מוחרגים מהחודש
+ * @param rulesByWeek Map weekId -> כללי ליגה מיוחדים בתוקף (services/leagueRules.js)
  */
-function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], users = [], exclusions = [], now = Date.now() }) {
+function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], users = [], exclusions = [], rulesByWeek = new Map(), now = Date.now() }) {
   const issues = [];
   const weekById = new Map(weeks.map((w) => [id(w), w]));
   const matchById = new Map(matches.map((m) => [id(m), m]));
@@ -108,7 +109,7 @@ function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], use
     if (ws) ws.bets++;
 
     // כמו החישוב עצמו: משחק בלי תוצאה = 0
-    const expected = hasResult(m) ? calculateMatchPoints(b.prediction, m.result, m.odds) : 0;
+    const expected = hasResult(m) ? calculateBetPoints(b.prediction, m.result, m.odds, { rules: rulesByWeek.get(id(m.weekId)) || null, boost: b.boost }) : 0;
     const stored = b.points || 0;
     checked++;
 

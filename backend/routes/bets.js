@@ -208,6 +208,62 @@ router.post('/:id/react', requireUser, async (req, res) => {
 });
 
 // Create or update bet
+// כללי הליגה המיוחדים שבתוקף בשבוע (services/leagueRules.js). null = אין
+router.get('/rules/:weekId', async (req, res) => {
+  try {
+    const { rulesOfWeek } = require('../services/leagueRules');
+    res.json({ rules: await rulesOfWeek(req.params.weekId) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// 🚀 בחירת משחק הבוסט של השבוע (כלל ליגה): משחק אחד, שהשחקן כבר הימר עליו.
+// אפשר להחליף עד שמשחק הבוסט הנוכחי מתחיל, ורק למשחק שעוד פתוח.
+// matchId: null - ביטול הבוסט. מנהל עוקף את הנעילה, כמו בהימורים
+router.post('/boost', requireUser, async (req, res) => {
+  try {
+    const me = req.authUser;
+    const isAdmin = me.role === 'admin';
+    const userId = String(req.body.userId || me._id);
+    if (!isAdmin && userId !== String(me._id)) return res.status(403).json({ message: 'אפשר לבחור בוסט רק לעצמך' });
+    const week = await Week.findById(req.body.weekId);
+    if (!week) return res.status(404).json({ message: 'Week not found' });
+    if (!isAdmin && week.privateLeagueId && !(await isMember(me._id, week.privateLeagueId))) return res.status(404).json({ message: 'Week not found' });
+    const { rulesOfWeek } = require('../services/leagueRules');
+    const rules = await rulesOfWeek(week);
+    if (!rules?.boost) return res.status(400).json({ message: 'אין משחק בוסט בשבוע הזה' });
+
+    const matchId = req.body.matchId ? String(req.body.matchId) : null;
+    const current = await Bet.findOne({ userId, weekId: week._id, boost: true }).lean();
+    if (current && String(current.matchId) === matchId) return res.json({ matchId });
+
+    if (!isAdmin && current) {
+      const cm = await Match.findById(current.matchId).lean();
+      if (cm && await closedReason(week, cm)) return res.status(400).json({ message: 'משחק הבוסט כבר התחיל - אי אפשר להעביר את הבוסט' });
+    }
+    let target = null;
+    if (matchId) {
+      const m = await Match.findById(matchId).lean();
+      if (!m || String(m.weekId) !== String(week._id)) return res.status(404).json({ message: 'Match not found' });
+      if (!isAdmin && await closedReason(week, m)) return res.status(400).json({ message: 'המשחק כבר התחיל - אי אפשר לשים עליו בוסט' });
+      target = await Bet.findOne({ userId, matchId });
+      if (!target) return res.status(400).json({ message: 'קודם מהמרים על המשחק, ואז שמים עליו בוסט' });
+    }
+
+    await Bet.updateMany({ userId, weekId: week._id, boost: true }, { $set: { boost: false } });
+    if (target) await Bet.updateOne({ _id: target._id }, { $set: { boost: true } });
+    if (String(userId) === String(me._id)) {
+      const m = target ? await Match.findById(matchId, 'team1 team2').lean() : null;
+      logActivity({ user: me, action: 'boost', details: m ? `🚀 ${m.team1} - ${m.team2}` : '🚀 הבוסט בוטל', matchId: matchId || undefined, weekId: week._id });
+    }
+    res.json({ matchId });
+  } catch (error) {
+    console.error('Error in boost:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.post('/', requireUser, async (req, res) => {
   try {
     const { userId, matchId, weekId, team1Goals, team2Goals } = req.body;

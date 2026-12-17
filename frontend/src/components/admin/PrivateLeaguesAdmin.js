@@ -182,7 +182,7 @@ function LeagueRow({ lg, users, reload }) {
           {panel === 'invite' && <InviteShare league={lg} />}
           {panel === 'pay' && <div style={{ marginTop: 8 }}><PaymentsPanel league={lg} /></div>}
           {editing && (
-            <Sheet title={`⚙️ ${lg.name}`} sub="שם, תמונה, הזמנה ו-McCannkey" onClose={() => { setEditing(false); reload(); }}>
+            <Sheet title={`⚙️ ${lg.name}`} sub="שם, תמונה, הזמנה, ניקוד וכללים מיוחדים" onClose={() => { setEditing(false); reload(); }}>
               <div style={{ marginTop: '0.6rem' }}><LeagueTab league={lg} hideDelete /></div>
             </Sheet>
           )}

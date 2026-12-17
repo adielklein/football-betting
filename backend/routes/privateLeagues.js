@@ -32,7 +32,8 @@ const cleanColor = (v) => (/^#[0-9A-Fa-f]{6}$/.test(String(v || '')) ? String(v)
 // מה שחבר רואה על ליגה
 const publicLeague = (lg) => ({
   _id: lg._id, name: lg.name, emoji: lg.emoji, color: lg.color, imageVersion: lg.imageVersion || 0,
-  isMain: !!lg.isMain, mccannkey: !!lg.mccannkey, active: lg.active !== false, scoringMode: lg.scoringMode === 'full' ? 'full' : '90'
+  isMain: !!lg.isMain, mccannkey: !!lg.mccannkey, active: lg.active !== false, scoringMode: lg.scoringMode === 'full' ? 'full' : '90',
+  rules: require('../services/leagueRules').normalize(lg.rules || {})
 });
 // מה שמנהל הליגה רואה (כולל ההזמנה)
 const managerLeague = (lg) => ({
@@ -360,6 +361,12 @@ router.patch('/:id', manager, async (req, res) => {
       set.payLink = link;
     }
     if (b.scoringMode !== undefined) { set.scoringMode = b.scoringMode === 'full' ? 'full' : '90'; require('../services/scoringMode').forget(); }
+    if (b.rules !== undefined && typeof b.rules === 'object') {
+      const cur = await PrivateLeague.findById(req.params.id, 'rules').lean();
+      const LR = require('../services/leagueRules');
+      set.rules = LR.merge(cur?.rules || {}, b.rules);
+      LR.forget();
+    }
     // השהיה - רק המנהל הראשי
     if (b.active !== undefined && req.authUser.role === 'admin') set.active = !!b.active;
     const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { new: true }).lean();

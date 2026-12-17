@@ -40,3 +40,15 @@ test('כמה גולים יחד - הודעה אחת', () => {
 test('ו- לפני מספר', () => {
   assert.equal(liveMood(['exact', 'exact', 'direction', 'direction', 'direction']).line, '2 בולים ו-3 בכיוון כרגע');
 });
+
+// כללי ליגה מיוחדים - כמו calculateBetPoints בשרת
+const RULES = { boost: { multiplier: 2 }, bigExact: { minGoals: 5, points: 4 } };
+const sc = (a, b) => ({ team1Goals: a, team2Goals: b });
+test('כללים: בול במשחק 5+ שערים = 4, ובוסט מכפיל', () => {
+  assert.equal(matchPoints(sc(3, 2), sc(3, 2), null, { rules: RULES }), 4);
+  assert.equal(matchPoints(sc(3, 2), sc(3, 2), null, { rules: RULES, boost: true }), 8);
+  assert.equal(matchPoints(sc(2, 1), sc(2, 1), null, { rules: RULES }), 3);
+  assert.equal(matchPoints(sc(1, 0), sc(2, 0), null, { rules: RULES, boost: true }), 2);
+  assert.equal(matchPoints(sc(3, 2), sc(3, 2), odds, { rules: RULES }), 1.3);
+  assert.equal(matchPoints(sc(3, 2), sc(3, 2), null, { rules: null, boost: true }), 3);
+});

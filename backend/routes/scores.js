@@ -8,7 +8,8 @@ const MonthExclusion = require('../models/MonthExclusion');
 const { sendNotificationToUsers } = require('../services/pushNotifications');
 const { logAdminAction } = require('../services/auditService');
 const { requireAdmin } = require('../middleware/requireAdmin');
-const { calculateMatchPoints } = require('../services/scoring');
+const { calculateBetPoints } = require('../services/scoring');
+const { rulesOfWeek } = require('../services/leagueRules');
 const { describeEvent, eventKey, selectMatchEndRecipients } = require('../services/matchEvents');
 const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
@@ -41,6 +42,8 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
     const matchById = new Map(allWeekMatches.map((m) => [m._id.toString(), m]));
 
     const bets = await Bet.find({ matchId: { $in: allWeekMatches.map((m) => m._id) } });
+    // כללי ליגה מיוחדים שבתוקף בשבוע הזה (בוסט, בול במשחק שערים)
+    const rules = week ? await rulesOfWeek(week) : null;
 
     // מי מקבל ניקוד בשבוע הזה: חברי הליגה הפרטית של השבוע, McCannkey אם
     // הליגה מפעילה אותו, וכל מי שהימר בו (גם מי שהוצא מאז מהליגה - ההיסטוריה
@@ -76,7 +79,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
 
       // משחק בלי תוצאה מאפס את הנקודות, כמו קודם
       const points = hasResult(match)
-        ? calculateMatchPoints(bet.prediction, match.result, match.odds)
+        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost })
         : 0;
 
       if (bet.points !== points) {
@@ -290,7 +293,8 @@ router.get('/audit', requireAdmin, async (req, res) => {
       MonthExclusion.find({ month, season, ...lf }, 'userId').lean()
     ]);
 
-    const report = buildScoreAudit({ weeks, matches, bets, scores, users, exclusions });
+    const rulesByWeek = new Map(await Promise.all(weeks.map(async (w) => [String(w._id), await rulesOfWeek(w)])));
+    const report = buildScoreAudit({ weeks, matches, bets, scores, users, exclusions, rulesByWeek });
     console.log(
       `🧮 [audit] ${month}/${season}: ${report.summary.betsChecked} הימורים, ` +
       `${report.summary.errors} שגיאות, ${report.summary.warnings} אזהרות`

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RulesCard } from './LeagueRules';
 import { SentPushList, ManagerAlertSettings } from '../ManagerPush';
 import { API_URL } from '../../config';
 import { api } from '../../services/api';
@@ -591,6 +592,8 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
         </div>
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 6 }}>חל על משחקים שהתוצאה שלהם תתעדכן מעכשיו</div>
       </div>
+
+      <RulesCard rules={lg.rules} patch={patch} cardStyle={card} />
 
       <div style={card}>
         <Toggle on={lg.mccannkey} onChange={(v) => patch({ mccannkey: v }, v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה')} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקה, ומופיע בטבלה בלי מקום" />

@@ -1,5 +1,6 @@
 import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
+import { BoostTag, useWeekRules } from './Boost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
 import TeamShirt, { resultState } from '../TeamShirt';
@@ -69,6 +70,8 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
 
   const { liveByMatchId, anyLive, goalAtByMatchId, goalByMatchId } = useLiveScores(selectedWeek?._id, active);
   // רק משחקים שכבר התחילו (ואי אפשר עוד להמר עליהם). מה שעוד פתוח - בלשונית ההימורים
+  // כללי ליגה מיוחדים של השבוע (לניקוד "אם זה נגמר עכשיו") ומשחק הבוסט שלי
+  const weekRules = useWeekRules(selectedWeek?._id);
   const startedMatches = selectedWeek ? matches.filter((m) => isMatchLocked(selectedWeek, m, matches)) : [];
   const doneMatches = startedMatches.filter((m) => isMatchDone(m, liveByMatchId[m._id]));
   const liveMatches = startedMatches.filter((m) => !isMatchDone(m, liveByMatchId[m._id]));
@@ -315,6 +318,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
   const getBetForUserAndMatch = (userId, matchId) => {
     return allBets.find(bet => bet.userId && bet.userId._id === userId && bet.matchId && bet.matchId._id === matchId);
   };
+  const myBoostId = (allBets.find((b) => b.boost && b.userId && b.userId._id === user.id && b.matchId) || {}).matchId?._id || null;
 
   const calculateMatchPoints = (prediction, result, odds) => {
     if (!prediction || !result || result.team1Goals === undefined) return 0;
@@ -358,7 +362,8 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                   boxShadow: focusMatchId === match._id
                     ? '0 0 0 2px var(--theme-primary, #007bff)'
                     : (() => {
-                      const lm = liveMineFor(match, liveByMatchId[match._id], getBetForUserAndMatch(user.id, match._id)?.prediction);
+                      const myB = getBetForUserAndMatch(user.id, match._id);
+                      const lm = liveMineFor(match, liveByMatchId[match._id], myB?.prediction, { rules: weekRules, boost: !!myB?.boost });
                       return lm ? LIVE_TONE[lm.status].glow : undefined;
                     })()
                 }}>
@@ -388,6 +393,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        {myBet && myBet.boost && <BoostTag />}
                         {myBet && match.result && match.result.team1Goals !== undefined && (
                           <span
                             id={myExact ? `exact-badge-${match._id}` : undefined}
@@ -564,7 +570,9 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                               <span style={{ fontFamily: 'monospace', fontWeight: '800', fontSize: 'var(--fs-sm)', minWidth: '36px', textAlign: 'center', color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text, #333)' }}>
                                 <Score home={bet.prediction.team1Goals} away={bet.prediction.team2Goals} />
                               </span>
-                            ) : (
+                            ) : null}
+                            {bet && bet.prediction && !bet.hidden && bet.boost && <BoostTag />}
+                            {!(bet && (bet.hidden || bet.prediction)) && (
                               <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>אין הימור</span>
                             )}
                             {bet && match.result && match.result.team1Goals !== undefined && (
@@ -629,7 +637,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
       <LiveSummary
         weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
         myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
-        liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
+        liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId} rules={weekRules} boostMatchId={myBoostId}
       />
     );
     return (
@@ -744,7 +752,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
               <LiveSummary
                 weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
                 myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
-                liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId}
+                liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId} rules={weekRules} boostMatchId={myBoostId}
               />
               {startedMatches.map(renderMatch)}
 

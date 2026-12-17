@@ -10,14 +10,14 @@ import { goliPop } from '../../services/goliPop';
 // המשחקים שמתנהלים, והמקום בשבוע לפי הטבלה החיה), וגולי שמגיב לגול במשחק
 // שהימרתי עליו. המצב של כל משחק - liveMineFor (לצביעת הכרטיס)
 
-export const liveMineFor = (match, live, prediction) => {
+export const liveMineFor = (match, live, prediction, opts) => {
   // תוצאה שמורה = המשחק נגמר והניקוד חושב: כבר לא "אם זה נגמר ככה", גם אם
   // הסריקה החיה האחרונה עוד אומרת "דקה 90+4"
   if (match.result && match.result.team1Goals != null && match.result.team2Goals != null) return null;
   if (!showsLiveBadge(live, match.result)) return null;
   const status = liveBetStatus(prediction, live);
   if (!status) return null;
-  return { status, pts: matchPoints(prediction, live, match.odds) || 0, isLive: live.status === 'live' };
+  return { status, pts: matchPoints(prediction, live, match.odds, opts) || 0, isLive: live.status === 'live' };
 };
 
 export const LIVE_TONE = {
@@ -26,11 +26,11 @@ export const LIVE_TONE = {
   miss: { border: '#f3c2bf', glow: '0 0 0 2px var(--bad-border, #f3c2bf)' }
 };
 
-export default function LiveSummary({ weekId, matches = [], myPredictions = {}, liveByMatchId = {}, anyLive, goalByMatchId = {}, active, userId }) {
+export default function LiveSummary({ weekId, matches = [], myPredictions = {}, liveByMatchId = {}, anyLive, goalByMatchId = {}, active, userId, rules = null, boostMatchId = null }) {
   let total = 0, count = 0;
   const statuses = [];
   for (const m of matches) {
-    const s = liveMineFor(m, liveByMatchId[m._id], myPredictions[m._id]);
+    const s = liveMineFor(m, liveByMatchId[m._id], myPredictions[m._id], { rules, boost: boostMatchId === m._id });
     if (!s) continue;
     total += s.pts; count++; statuses.push(s.status);
   }

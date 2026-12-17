@@ -42,7 +42,7 @@ const STAGE_LABEL = { draft: 'טיוטה', open: 'פתוח להימורים', ru
  * @param scores   רשומות הניקוד של השבוע
  * @param exclusions מוחרגים מהחודש של השבוע
  */
-function buildWeekStatus({ week, matches = [], bets = [], players = [], users = [], scores = [], exclusions = [], now = Date.now() }) {
+function buildWeekStatus({ week, matches = [], bets = [], players = [], users = [], scores = [], exclusions = [], rules = null, now = Date.now() }) {
   const wid = id(week);
   const items = [];
   const add = (level, key, text, extra = {}) => items.push({ level, key, text, ...extra });
@@ -57,7 +57,8 @@ function buildWeekStatus({ week, matches = [], bets = [], players = [], users = 
   const lastKickoff = kickoffs.length ? Math.max(...kickoffs) : null;
 
   // הניקוד ומשחקים שנגמרו בלי תוצאה - אותה בדיקה שבמסך "בדיקת ניקוד"
-  const audit = buildScoreAudit({ weeks: [week], matches, bets, scores, users, exclusions, now });
+  const rulesByWeek = new Map([[String(week._id), rules]]);
+  const audit = buildScoreAudit({ weeks: [week], matches, bets, scores, users, exclusions, rulesByWeek, now });
   const missingResults = audit.issues.filter((i) => i.kind === 'missing_result');
   const scoreErrors = audit.issues.filter((i) => i.kind === 'bet_points' || i.kind === 'weekly_score');
   // משחקים שעוד לא התחילו (ולא נדחו) - השבוע עוד לא נגמר
