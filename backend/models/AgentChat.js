@@ -23,6 +23,8 @@ const messageSchema = new mongoose.Schema({
   image: Boolean,    // צורף צילום מסך
   actions: [actionSchema],
   charts: [mongoose.Schema.Types.Mixed], // גרפים/טבלאות שרובוגול הציג
+  steps: [String],   // מה רובוגול עשה וחשב בדרך לתשובה (💭 = מחשבה)
+  thinkMs: Number,   // כמה זמן חשב
   model: String,
   at: { type: Date, default: Date.now }
 }, { _id: false });

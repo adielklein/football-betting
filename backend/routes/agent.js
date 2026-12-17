@@ -15,6 +15,7 @@ const MAX_TURNS = 12;
 const MAX_ROUNDS = 6;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
+const progress = require('../services/agentProgress');
 // צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
 // אותו לפני השליחה, כך שתמונה רגילה הרבה מתחת לתקרה
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -143,6 +144,25 @@ router.post('/chat', async (req, res) => {
     const limited = overLimit(req.authUser._id);
     if (limited) return res.status(429).json({ message: limited });
 
+    // stream: שורות NDJSON - מה רובוגול עושה עכשיו (step / thought), ובסוף
+    // done עם התשובה המלאה (או error). בלי stream - JSON רגיל כמו קודם
+    const streaming = req.body?.stream === true;
+    const thinkStarted = Date.now();
+    const steps = [];
+    let opened = false;
+    const emit = (type, text) => {
+      if (!streaming || clientGone || !text) return;
+      steps.push({ type, text, at: Date.now() - thinkStarted });
+      if (!opened) {
+        opened = true;
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+      }
+      res.write(JSON.stringify({ type, text }) + '\n');
+    };
+    const thoughts = streaming ? progress.thoughtTranslator((t) => emit('thought', t)) : null;
+    const onThought = thoughts ? (t) => thoughts.push(t) : null;
+    const onFallback = streaming ? () => emit('step', 'המודל עמוס - עובר למודל אחר') : undefined;
+
     const turns = (Array.isArray(req.body?.messages) ? req.body.messages : [])
       .filter((m) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && (m.text.trim() || m === req.body.messages[req.body.messages.length - 1]))
       .slice(-MAX_TURNS)
@@ -170,6 +190,9 @@ router.post('/chat', async (req, res) => {
 
     // צילום מסך: קודם העתקה מדויקת של הטקסט שבו (services/imageText.js),
     // במקביל לבניית תמונת המצב
+    if (image) emit('step', 'קורא את צילום המסך');
+    if (audio) emit('step', 'מקשיב להודעה הקולית');
+    emit('step', 'אוסף את נתוני הליגה');
     const [snap, seen] = await Promise.all([
       agent.buildSnapshot(scope),
       image ? require('../services/imageText').readImage({ mime: image.mime, data: image.data.replace(/^data:[^,]*,/, '') }) : null
@@ -180,6 +203,7 @@ router.post('/chat', async (req, res) => {
     }
     const tools = agent.toolsFor(scope.role);
     const started = Date.now();
+    emit('step', 'חושב על הבקשה');
     let result = await gemini.generate({
       systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
       contents: turns,
@@ -193,7 +217,9 @@ router.post('/chat', async (req, res) => {
       prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'],
       race: 2,
       raceMs: 25000,
-      budgetMs: 50000
+      budgetMs: 50000,
+      onThought,
+      onFallback
     });
 
     // כלי קריאה (query_data, server_logs - רק למנהל הראשי): רצים כאן מיד,
@@ -207,8 +233,10 @@ router.post('/chat', async (req, res) => {
       const answers = [];
       for (const c of result.calls) {
         if (agent.READ_TOOLS.has(c.name) && scope.role === 'admin') {
+          emit('step', progress.readStep(c));
           let data;
           try { data = c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {}); } catch (e) { data = { error: e.message }; }
+          emit('step', progress.readDone(data));
           reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count });
           answers.push({ functionResponse: { name: c.name, response: { result: data } } });
         } else {
@@ -224,7 +252,7 @@ router.post('/chat', async (req, res) => {
         contents: convo,
         tools: [{ functionDeclarations: tools }],
         generationConfig: { temperature: 0.3, maxOutputTokens: 6000 }
-      }, { prefer: [prevModel, 'gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000 }).catch((e) => {
+      }, { prefer: [prevModel, 'gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000, onThought, onFallback }).catch((e) => {
         // הסבב נכשל - לא מפילים את כל הבקשה; מה שכבר נאסף (הצעות, גרפים) נשאר
         console.warn('🤖 [agent] סבב אחרי קריאת נתונים נכשל:', e.message);
         return { text: prevText || 'בדקתי את הנתונים אבל לא הספקתי לסכם - אפשר לשאול שוב?', calls: [], model: prevModel };
@@ -237,6 +265,7 @@ router.post('/chat', async (req, res) => {
     // המודל כתב "הנה ההצעה" אבל לא קרא לאף כלי - שואלים שוב, הפעם חייב לקרוא
     if (!(result.calls || []).length && PROMISED.test(result.text || '')) {
       console.warn(`🤖 [agent] ${result.model} הבטיח הצעה בלי כלי - מנסה שוב`);
+      emit('step', 'מכין את ההצעה');
       try {
         const again = await gemini.generate({
           systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
@@ -260,6 +289,9 @@ router.post('/chat', async (req, res) => {
     }
     // מה שהמנהל אמר בשלוש ההודעות האחרונות - לזיהוי משתמש כשיש שניים באותו שם
     const said = [...req.body.messages.filter((m) => m && m.role === 'user').slice(-3).map((m) => String(m.text || '')), heard || ''].join('\n');
+    const finalCalls = result.calls || [];
+    if (finalCalls.some((c) => c.name === 'show_chart')) emit('step', 'מכין את הגרף');
+    if (finalCalls.some((c) => c.name !== 'show_chart')) emit('step', 'מכין כרטיסים לאישור');
     const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, me: String(req.authUser._id) });
     console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
@@ -271,15 +303,24 @@ router.post('/chat', async (req, res) => {
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, פתחתי לך את זה בחלון התצוגה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     // המנהל עצר את הבקשה (כדי לשנות את ההודעה) - היא לא נשמרת בשיחה
     if (clientGone) { console.log('🤖 [agent] נעצר על ידי המנהל'); return; }
+    // מחשבות שעוד מתורגמות - מחכים להן קצת, שיופיעו לפני התשובה
+    if (thoughts) await thoughts.flush(2500);
+    const thinkMs = Date.now() - thinkStarted;
+    const shown = steps.map((x) => (x.type === 'thought' ? '💭 ' : '') + x.text).slice(0, 40);
     const chatId = await saveTurn(req, scope, snap, {
       user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },
-      model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction), charts: made.charts || [] }
+      model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction), charts: made.charts || [], ...(shown.length ? { steps: shown, thinkMs } : {}) }
     }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
-    res.json({ reply, heard, actions, charts: made.charts || [], chatId, model: result.model, role: scope.role, league: snap.leagueName });
+    const payload = { reply, heard, actions, charts: made.charts || [], chatId, model: result.model, role: scope.role, league: snap.leagueName, ...(shown.length ? { steps: shown, thinkMs } : {}) };
+    if (!streaming) return res.json(payload);
+    res.end(JSON.stringify({ type: 'done', ...payload }) + '\n');
   } catch (error) {
     console.error('❌ [agent]', error.status || '', error.message);
     const busy = [429, 503, 0].includes(error.status) || /timeout/i.test(error.message || '');
-    res.status(busy ? 503 : 500).json({ message: busy ? 'ה-AI עמוס כרגע, נסה שוב בעוד רגע 🤖' : 'משהו השתבש אצלי, נסה שוב' });
+    const message = busy ? 'ה-AI עמוס כרגע, נסה שוב בעוד רגע 🤖' : 'משהו השתבש אצלי, נסה שוב';
+    // הזרם כבר התחיל (200) - השגיאה נשלחת כשורה אחרונה
+    if (res.headersSent) { try { res.end(JSON.stringify({ type: 'error', message }) + '\n'); } catch (e) { /* closed */ } return; }
+    res.status(busy ? 503 : 500).json({ message });
   }
 });
 

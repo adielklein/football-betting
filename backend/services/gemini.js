@@ -133,7 +133,9 @@ function thinkingFor(model) {
 // chain is tried one by one. Free-tier models are often slow or busy, and each
 // has its own quota, so racing trades a few extra requests for a fast answer.
 // Streaming text (onText) is not offered while racing.
-async function generate(body, { onText = () => {}, onFallback = () => {}, prefer = [], budgetMs = BUDGET_MS, race = 1, raceMs = 40000 } = {}) {
+// onThought(text): תקצירי המחשבה של המודל (includeThoughts) - רק כשמבקשים.
+// במרוץ מועברות המחשבות של המודל הראשון שהתחיל לחשוב, כדי שלא יתערבבו.
+async function generate(body, { onText = () => {}, onFallback = () => {}, onThought = null, prefer = [], budgetMs = BUDGET_MS, race = 1, raceMs = 40000 } = {}) {
   const deadline = Date.now() + budgetMs;
   const tried = [];
   let lastErr;
@@ -145,7 +147,9 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
     const stop = new AbortController();
     const started = Date.now();
     // raceMs: כמה מחכים למרוץ, כדי שאם כולם נתקעו יישאר זמן לגיבוי
-    const runs = racers.map((model) => generateWith(model, body, Math.min(deadline - Date.now(), raceMs), () => {}, stop.signal)
+    let thinker = null;
+    const thoughtOf = (model) => (onThought ? (t) => { thinker = thinker || model; if (thinker === model) onThought(t); } : null);
+    const runs = racers.map((model) => generateWith(model, body, Math.min(deadline - Date.now(), raceMs), () => {}, stop.signal, thoughtOf(model))
       .then((result) => {
         // An empty answer (no text, no calls) is not a win
         if (!result.text && !result.calls.length) throw new GeminiError(0, 'empty answer');
@@ -167,7 +171,7 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
     if (left < Math.min(3000, budgetMs / 3)) break;
     if (tried.length) onFallback(model);
     try {
-      const result = await generateWith(model, body, Math.min(left, 40000), onText);
+      const result = await generateWith(model, body, Math.min(left, 40000), onText, null, onThought);
       return { ...result, model, tried };
     } catch (err) {
       tried.push(model + ':' + err.status);
@@ -181,8 +185,9 @@ async function generate(body, { onText = () => {}, onFallback = () => {}, prefer
   throw new GeminiError(lastErr ? lastErr.status : 0, lastErr ? lastErr.message : 'no model', tried);
 }
 
-async function generateWith(model, body, timeoutMs, onText, signal = null) {
-  const thinking = thinkingFor(model);
+async function generateWith(model, body, timeoutMs, onText, signal = null, onThought = null) {
+  const base0 = thinkingFor(model);
+  const thinking = base0 && onThought && base0.thinkingLevel ? { ...base0, includeThoughts: true } : base0;
   const payload = thinking
     ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: thinking } }
     : body;
@@ -203,7 +208,7 @@ async function generateWith(model, body, timeoutMs, onText, signal = null) {
     const message = (data.error && data.error.message) || 'HTTP ' + res.status;
     if (res.status === 400 && thinking && /think/i.test(message)) {
       noThinkingConfig.add(model);
-      return generateWith(model, body, timeoutMs, onText, signal);
+      return generateWith(model, body, timeoutMs, onText, signal, onThought);
     }
     throw new GeminiError(res.status, message);
   }
@@ -220,7 +225,9 @@ async function generateWith(model, body, timeoutMs, onText, signal = null) {
     try { chunk = JSON.parse(line.slice(5)); } catch { return; }
     const cand = (chunk.candidates || [])[0];
     for (const p of (cand && cand.content && cand.content.parts) || []) {
-      // Thought summaries (part.thought) are internal; only the answer is shown.
+      // Thought summaries (part.thought) never go into the answer; they go to
+      // onThought only when asked for.
+      if (p.text && p.thought) { if (onThought) { try { onThought(p.text); } catch (e) { /* ignore */ } } continue; }
       if (p.text && !p.thought) {
         out.text += p.text;
         onText(p.text);

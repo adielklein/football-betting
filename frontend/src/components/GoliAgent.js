@@ -89,6 +89,8 @@ export default function GoliAgent({ scope = 'default' }) {
   const setMsgs = (fn) => setMsgsState((cur) => { const next = typeof fn === 'function' ? fn(cur) : fn; mem.msgs = next; return next; });
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // מה רובוגול עושה עכשיו (שורות שמגיעות מהשרת בזמן אמת)
+  const [live, setLive] = useState([]);
   const [editing, setEditing] = useState(null); // אינדקס ההודעה שבעריכה
   const abortRef = useRef(null);
   const inputRef = useRef(null);
@@ -211,7 +213,7 @@ export default function GoliAgent({ scope = 'default' }) {
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [msgs, busy, open]);
+  }, [msgs, busy, open, live]);
 
   // חיים: תנועה אקראית כל כמה שניות, ציוץ פעם בהרבה זמן (רק כשהצ'אט סגור)
   const liveRef = useRef({ open, busy });
@@ -288,6 +290,7 @@ export default function GoliAgent({ scope = 'default' }) {
     setInput('');
     setImage(null);
     setBusy(true);
+    setLive([]);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
@@ -299,15 +302,15 @@ export default function GoliAgent({ scope = 'default' }) {
           messages: next.filter((m) => !m.local).map((m) => ({ role: m.role, text: withOutcome(m) })),
           ...(pic ? { image: { mime: pic.mime, data: pic.data } } : {}),
           ...(voice ? { audio: voice } : {}),
-          ...(chatId.current ? { chatId: chatId.current } : {})
+          ...(chatId.current ? { chatId: chatId.current } : {}),
+          stream: true
         })
       });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.message || 'משהו השתבש');
+      const j = await readAgentReply(r, (ev) => setLive((cur) => [...cur, ev]));
       if (j.chatId) setChatId(j.chatId);
       setMsgs((cur) => [
         ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
-        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })), ...(j.charts?.length ? { charts: j.charts } : {}) }
+        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })), ...(j.charts?.length ? { charts: j.charts } : {}), ...(j.steps?.length ? { steps: j.steps, thinkMs: j.thinkMs } : {}) }
       ]);
       // גרף חדש - נפתח מיד בחלון התצוגה
       if (j.charts?.length) setViz(j.charts[0].id);
@@ -322,6 +325,7 @@ export default function GoliAgent({ scope = 'default' }) {
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null;
       setBusy(false);
+      setLive([]);
     }
   };
 
@@ -355,7 +359,8 @@ export default function GoliAgent({ scope = 'default' }) {
       const loaded = (j.messages || []).map((m) => ({
         role: m.role, text: m.text, ...(m.voice ? { voice: true } : {}),
         ...(m.actions?.length ? { actions: m.actions.map((a) => ({ ...a, state: a.state === 'pending' ? 'expired' : a.state })) } : {}),
-        ...(m.charts?.length ? { charts: m.charts } : {})
+        ...(m.charts?.length ? { charts: m.charts } : {}),
+        ...(m.steps?.length ? { steps: m.steps, thinkMs: m.thinkMs } : {})
       }));
       saved.current = {}; mem.saved = saved.current;
       setChatId(String(j.id));
@@ -536,6 +541,7 @@ export default function GoliAgent({ scope = 'default' }) {
                   {msgs.map((m, i) => (
                     <div key={i} className={`rg-row ${m.role === 'user' ? 'me' : 'bot'}`}>
                       {m.thumb && <img className="rg-thumb" src={m.thumb} alt="צילום מסך שצורף" />}
+                      {m.steps?.length > 0 && <ThinkLog steps={m.steps} ms={m.thinkMs} />}
                       <div className={`rg-msg ${m.role === 'user' ? 'me' : 'bot'}${i === lastIdx ? ' fresh' : ''}`}>{m.text}</div>
                       {m.role === 'user' && !busy && (
                         <button type="button" className={`rg-copy rg-edit${editing === i ? ' done' : ''}`} onClick={() => startEdit(i)} aria-label="עריכת ההודעה">
@@ -564,7 +570,7 @@ export default function GoliAgent({ scope = 'default' }) {
                       )}
                     </div>
                   ))}
-                  {busy && <div className="rg-row bot"><div className="rg-msg bot rg-typing"><span /><span /><span /></div></div>}
+                  {busy && <div className="rg-row bot"><LiveThinking items={live} /></div>}
                 </div>
 
                 {msgs.length === 1 && (
@@ -677,6 +683,81 @@ function useKeyboardOffset(active) {
     return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
   }, [active]);
   return off > 60 ? off : 0;
+}
+
+// התשובה של /agent/chat: עם stream השרת שולח שורות NDJSON - step/thought בדרך,
+// ובסוף done (התשובה) או error. שגיאה לפני שהזרם התחיל מגיעה כ-JSON רגיל
+export async function readAgentReply(r, onEvent) {
+  const type = r.headers?.get?.('content-type') || '';
+  if (!r.ok || !type.includes('ndjson') || !r.body?.getReader) {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || 'משהו השתבש');
+    return j;
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let done = null;
+  const handle = (line) => {
+    if (!line.trim()) return;
+    let ev;
+    try { ev = JSON.parse(line); } catch { return; }
+    if (ev.type === 'done') done = ev;
+    else if (ev.type === 'error') throw new Error(ev.message || 'משהו השתבש');
+    else if (ev.text) onEvent({ type: ev.type, text: ev.text });
+  };
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+  }
+  handle(buf + dec.decode());
+  if (!done) throw new Error('החיבור נקטע לפני התשובה, נסה שוב');
+  return done;
+}
+
+const secs = (ms) => Math.max(1, Math.round((ms || 0) / 1000));
+
+// בזמן שרובוגול עובד: מה הוא עושה ומה הוא חושב, שורה אחרי שורה
+function LiveThinking({ items }) {
+  const [t0] = useState(() => Date.now());
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
+  const shown = items.slice(-7);
+  return (
+    <div className="rg-think live" role="status" aria-live="polite">
+      <div className="rg-think__h"><span className="rg-think__spin" aria-hidden="true" />חושב · {secs(Date.now() - t0)} שנ׳</div>
+      {shown.length === 0 ? <div className="rg-typing"><span /><span /><span /></div> : (
+        <ul>
+          {shown.map((x, k) => (
+            <li key={items.length - shown.length + k} className={`${x.type}${k === shown.length - 1 ? ' now' : ''}`}>{x.text}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// אחרי התשובה: "חשב 12 שניות" - לחיצה פותחת את כל מה שעשה בדרך
+function ThinkLog({ steps, ms }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`rg-think done${open ? ' open' : ''}`}>
+      <button type="button" className="rg-think__h" onClick={() => setOpen(!open)} aria-expanded={open}>
+        💭 {ms ? `חשב ${secs(ms)} שניות` : 'מה חשבתי'} <i aria-hidden="true">{open ? '▴' : '▾'}</i>
+      </button>
+      {open && (
+        <ul>
+          {steps.map((x, k) => {
+            const thought = x.startsWith('💭 ');
+            return <li key={k} className={thought ? 'thought' : 'step'}>{thought ? x.slice(3) : x}</li>;
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function ActionCard({ a, blocked, onRun, onReject, onAddImage }) {
@@ -816,6 +897,21 @@ const CSS = `
 .rg-msg.fresh{animation:rgIn .28s ease both}
 .rg-thumb{max-width:140px;max-height:180px;border-radius:14px;margin-bottom:5px;border:1px solid rgba(255,255,255,.15)}
 .rg-typing{display:flex;gap:5px;padding:12px 14px}
+.rg-think{max-width:86%;min-width:180px;border-radius:16px 16px 16px 6px;background:rgba(167,139,250,.07);border:1px dashed rgba(167,139,250,.35);color:#cfc4ff;font-size:12.5px;line-height:1.5}
+.rg-think.done{min-width:0;margin-bottom:4px;background:none;border:none}
+.rg-think.done.open{background:rgba(167,139,250,.06);border:1px dashed rgba(167,139,250,.28);border-radius:14px}
+.rg-think__h{display:flex;align-items:center;gap:7px;padding:8px 12px 4px;font-weight:800;color:#c4b5fd;font-size:12.5px}
+button.rg-think__h{border:none;background:none;font:inherit;font-weight:700;color:#a99bdc;cursor:pointer;padding:2px 6px}
+.rg-think__h i{font-style:normal;font-size:10px}
+.rg-think__spin{width:11px;height:11px;border-radius:50%;border:2px solid rgba(196,181,253,.3);border-top-color:#c4b5fd;animation:rgSpin .8s linear infinite}
+@keyframes rgSpin{to{transform:rotate(360deg)}}
+.rg-think ul{list-style:none;margin:0;padding:2px 12px 9px}
+.rg-think li{position:relative;padding:2px 14px 2px 0;color:#9f93cc}
+.rg-think li::before{content:'';position:absolute;right:2px;top:.72em;width:5px;height:5px;border-radius:50%;background:#6d5fa8}
+.rg-think li.thought{font-style:italic;color:#b9aef0}
+.rg-think li.thought::before{content:'💭';background:none;width:auto;height:auto;top:2px;right:-3px;font-size:10px;font-style:normal}
+.rg-think li.now{color:#ede9fe;animation:rgIn .25s ease both}
+.rg-think.live li.now::after{content:'…';animation:rgBlink 1s infinite}
 .rg-typing span{width:7px;height:7px;border-radius:50%;background:#67e8f9;box-shadow:0 0 6px #22d3ee;animation:rgDot 1s infinite}
 .rg-typing span:nth-child(2){animation-delay:.15s}.rg-typing span:nth-child(3){animation-delay:.3s}
 .rg-card{width:90%;margin-top:7px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);
