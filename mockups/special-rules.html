@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>מוקאפ - כללי ליגה מיוחדים</title>
+<style>
+  :root{--p:#a50044;--bg:#f5f6f8;--surface:#fff;--border:#e5e7eb;--t3:#5f6670;--good-bg:#e8f6ec;--good-fg:#1a6b35;--warn-bg:#fff4d6;--warn-fg:#7c5306;--info-bg:#eaf1fd;--info-fg:#1560ad;--boost:#ff7a00}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:#dfe3ea;color:#23272f;padding:24px}
+  h1{margin:0 0 4px;font-size:22px}
+  .lead{margin:0 0 20px;color:#4b5563;font-size:14px}
+  .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .col{width:360px}
+  .cap{font-weight:800;font-size:15px;margin:0 0 4px}
+  .capsub{font-size:12px;color:#4b5563;margin:0 0 10px;min-height:32px}
+  .phone{width:360px;border-radius:34px;background:#111;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .scr{border-radius:26px;background:var(--bg);height:720px;overflow:hidden;display:flex;flex-direction:column}
+  .top{background:linear-gradient(135deg,#a50044,#004d98);color:#fff;padding:14px 16px 12px;font-weight:800;font-size:16px}
+  .top small{display:block;font-weight:500;opacity:.85;font-size:12px}
+  .body{padding:12px;overflow:hidden;flex:1}
+  .card{background:var(--surface);border-radius:16px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .dim{opacity:.45}
+  .tg{display:flex;align-items:center;gap:10px;padding:8px 0}
+  .tg .txt{flex:1}
+  .tg b{font-size:14px;display:block}
+  .tg span{font-size:12px;color:var(--t3)}
+  .sw{width:44px;height:26px;border-radius:13px;background:#cfd4dc;position:relative;flex:none}
+  .sw::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+  .sw.on{background:var(--p)}
+  .sw.on::after{right:21px}
+  .sub{margin:2px 0 6px 0;padding:8px 10px;background:#f8f9fc;border-radius:10px;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .num{display:inline-flex;align-items:center;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;background:#fff}
+  .num i{font-style:normal;width:28px;text-align:center;font-weight:800;color:var(--p)}
+  .num b{width:30px;text-align:center;font-size:15px;border-inline:1.5px solid var(--border);padding:3px 0}
+  .sel{border:1.5px solid var(--border);border-radius:10px;padding:5px 8px;background:#fff;font-weight:700;font-size:13px}
+  .note{font-size:12px;border-radius:10px;padding:8px 10px;margin-top:8px}
+  .note.info{background:var(--info-bg);color:var(--info-fg)}
+  .note.warn{background:var(--warn-bg);color:var(--warn-fg)}
+  hr{border:none;border-top:1px solid #eef0f3;margin:6px 0}
+  .new{display:inline-block;background:var(--boost);color:#fff;font-size:10px;font-weight:800;border-radius:6px;padding:1px 6px;margin-inline-start:6px;vertical-align:middle}
+  /* betting */
+  .strip{display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#fff1e3,#fff);border:1.5px solid #ffd2a8;border-radius:14px;padding:8px 10px;margin-bottom:10px;font-size:13px}
+  .strip .r{margin-inline-start:auto;font-size:11px;color:#a04c00;font-weight:700}
+  .m{background:#fff;border-radius:16px;padding:10px 12px;margin-bottom:8px;position:relative;border:2px solid transparent}
+  .m.boost{border-color:var(--boost);box-shadow:0 0 0 3px rgba(255,122,0,.15)}
+  .mh{display:flex;justify-content:space-between;font-size:11px;color:var(--t3);margin-bottom:6px}
+  .mt{display:grid;grid-template-columns:1fr 34px 12px 34px 1fr;align-items:center;gap:4px;font-size:13px;font-weight:700}
+  .mt .t2{text-align:left}
+  .sc{height:34px;border-radius:10px;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800}
+  .bb{position:absolute;top:8px;left:10px;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;border:1.5px solid #e2e5ea;color:#8a919c;background:#fff}
+  .m.boost .bb{background:var(--boost);border-color:var(--boost);color:#fff}
+  .badge4{display:inline-block;font-size:10px;font-weight:800;color:#6b3fa0;background:#f1eafb;border-radius:6px;padding:1px 5px;margin-inline-start:4px}
+  /* results */
+  .res{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:9px 11px;margin-bottom:7px;font-size:13px}
+  .res .g{flex:1}
+  .res .g small{display:block;color:var(--t3);font-size:11px}
+  .pts{font-weight:900;font-size:15px;min-width:54px;text-align:center;border-radius:10px;padding:4px 6px}
+  .pts.ok{background:var(--good-bg);color:var(--good-fg)}
+  .pts.no{background:#f1f2f4;color:#8a919c}
+  .pts.bst{background:var(--boost);color:#fff}
+  .chip{display:inline-block;font-size:10px;font-weight:800;border-radius:6px;padding:1px 5px;margin-inline-start:4px}
+  .chip.o{background:#fff1e3;color:#a04c00}
+  .chip.v{background:#f1eafb;color:#6b3fa0}
+  .lb{display:flex;align-items:center;gap:8px;background:#fff;border-radius:12px;padding:8px 10px;margin-bottom:6px;font-size:13px}
+  .lb .n{width:20px;font-weight:800;color:var(--t3)}
+  .lb .nm{flex:1;font-weight:700}
+  .lb .s{font-weight:900}
+  .sheet{background:#fff;border-radius:18px 18px 0 0;padding:14px;margin:0 -12px -12px;box-shadow:0 -6px 20px rgba(0,0,0,.12)}
+  .q{margin-top:26px;background:#fff;border-radius:16px;padding:14px 18px;max-width:1140px;font-size:14px}
+  .q h3{margin:0 0 6px;font-size:16px}
+  .q li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>⚙️ כללי ליגה מיוחדים - מוקאפ</h1>
+<p class="lead">מסך 1: איפה מדליקים (הגדרות הליגה, אצל מנהל כל ליגה וגם בליגה הראשית). מסכים 2-3: איך השחקנים רואים את זה. כל כלל עם תאריך התחלה, ולכן אפשר להדליק היום, והוא ייכנס לתוקף ב־1 בחודש הבא.</p>
+
+<div class="row">
+  <!-- 1. Settings -->
+  <div class="col">
+    <p class="cap">1. ניהול הליגה ← כרטיס חדש</p>
+    <p class="capsub">נכנס מתחת ל"משחק שהגיע להארכה", באותו מסך הגדרות שכבר קיים</p>
+    <div class="phone"><div class="scr">
+      <div class="top">ניהול הליגה<small>הליגה הראשית</small></div>
+      <div class="body">
+        <div class="card dim"><b style="font-size:14px">⏱️ משחק שהגיע להארכה נספר לפי</b><div style="font-size:12px;color:var(--t3);margin-top:4px">90 דקות ✓ · משחק מלא</div></div>
+
+        <div class="card">
+          <b style="font-size:15px">🎲 כללים מיוחדים</b><span class="new">חדש</span>
+          <div style="font-size:12px;color:var(--t3);margin:2px 0 4px">חוקי בונוס שאפשר להדליק לליגה הזאת</div>
+
+          <div class="tg"><div class="txt"><b>🚀 משחק בוסט</b><span>כל שחקן בוחר משחק אחד בשבוע, והנקודות שלו בו מוכפלות</span></div><div class="sw on"></div></div>
+          <div class="sub">מכפיל:
+            <span class="sel">×2 ▾</span>
+          </div>
+          <hr>
+          <div class="tg"><div class="txt"><b>🎯 בול במשחק שערים</b><span>פגיעה מדויקת במשחק עם הרבה שערים שווה יותר</span></div><div class="sw on"></div></div>
+          <div class="sub">כשיש
+            <span class="num"><i>−</i><b>5</b><i>+</i></span>
+            שערים ומעלה, בול שווה
+            <span class="num"><i>−</i><b>4</b><i>+</i></span>
+            נק׳
+          </div>
+          <hr>
+          <div class="sub" style="background:#fff;padding:6px 0 0">📅 בתוקף החל מ־
+            <span class="sel">1 בינואר 2027 ▾</span>
+          </div>
+          <div class="note info">ℹ️ השבועות של דצמבר נשארים לפי החוקים הרגילים. השחקנים יקבלו הודעה על החוקים החדשים כשהם ייכנסו לתוקף.</div>
+        </div>
+
+        <div class="card dim"><b style="font-size:14px">🐒 McCannkey משחק בליגה</b></div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- 2. Betting -->
+  <div class="col">
+    <p class="cap">2. מסך ההימורים ← בחירת בוסט</p>
+    <p class="capsub">כפתור 🚀 קטן בכל משחק. לוחצים על משחק אחר והבוסט עובר אליו. אחרי שמשחק הבוסט התחיל אי אפשר להזיז אותו</p>
+    <div class="phone"><div class="scr">
+      <div class="top">הימורים · סופ״ש 4<small>ננעל בשבת 14:00</small></div>
+      <div class="body">
+        <div class="strip">🚀 <span><b>הבוסט שלך:</b> ריאל - ברצלונה (×2)</span><span class="r">ⓘ חוקים</span></div>
+
+        <div class="m">
+          <span class="bb">🚀 בוסט</span>
+          <div class="mh"><span>שבת 16:30 · פרמייר ליג</span></div>
+          <div class="mt"><span>ארסנל</span><div class="sc">2</div><span>-</span><div class="sc">1</div><span class="t2">צ׳לסי</span></div>
+        </div>
+
+        <div class="m boost">
+          <span class="bb">🚀 ×2</span>
+          <div class="mh"><span>שבת 22:00 · לה ליגה</span></div>
+          <div class="mt"><span>ריאל מדריד</span><div class="sc">3</div><span>-</span><div class="sc">2</div><span class="t2">ברצלונה</span></div>
+        </div>
+
+        <div class="m">
+          <span class="bb">🚀 בוסט</span>
+          <div class="mh"><span>ראשון 19:00 · ליגת העל</span></div>
+          <div class="mt"><span>מכבי חיפה</span><div class="sc">1</div><span>-</span><div class="sc">1</div><span class="t2">הפועל ב״ש</span></div>
+        </div>
+
+        <div class="m">
+          <span class="bb">🚀 בוסט</span>
+          <div class="mh"><span>ראשון 21:45 · סרייה A</span></div>
+          <div class="mt"><span>מילאן</span><div class="sc"></div><span>-</span><div class="sc"></div><span class="t2">קומו</span></div>
+        </div>
+
+        <div class="sheet">
+          <b style="font-size:14px">ⓘ החוקים בליגה הזאת</b>
+          <div style="font-size:12px;margin-top:6px;line-height:1.6">
+            ✅ בול = 3 נק׳ · כיוון = 1 נק׳<br>
+            🎯 בול במשחק עם 5+ שערים = <b>4 נק׳</b><br>
+            🚀 משחק בוסט אחד בשבוע = הנקודות <b>×2</b>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- 3. Results -->
+  <div class="col">
+    <p class="cap">3. תוצאות וטבלה</p>
+    <p class="capsub">בתוצאות רואים את הבונוס ליד הנקודות. בכל ההימורים יש 🚀 ליד המשחק שכל שחקן בחר</p>
+    <div class="phone"><div class="scr">
+      <div class="top">ההימורים שלי · סופ״ש 4<small>13 נקודות השבוע</small></div>
+      <div class="body">
+        <div class="res"><div class="g">ריאל 3-2 ברצלונה<small>הימרת 3-2 <span class="chip v">🎯 בול 5+ שערים</span> <span class="chip o">🚀 ×2</span></small></div><div class="pts bst">8</div></div>
+        <div class="res"><div class="g">ארסנל 2-0 צ׳לסי<small>הימרת 2-1 · כיוון</small></div><div class="pts ok">1</div></div>
+        <div class="res"><div class="g">מכבי חיפה 0-2 הפועל ב״ש<small>הימרת 1-1</small></div><div class="pts no">0</div></div>
+        <div class="res"><div class="g">מילאן 4-1 קומו<small>הימרת 4-1 <span class="chip v">🎯 בול 5+ שערים</span></small></div><div class="pts ok">4</div></div>
+
+        <div style="font-weight:800;font-size:14px;margin:14px 2px 8px">🏆 הטבלה</div>
+        <div class="lb"><span class="n">1</span><span class="nm">רועי</span><span class="chip o">🚀 +4</span><span class="s">42</span></div>
+        <div class="lb"><span class="n">2</span><span class="nm">גיא</span><span class="s">39</span></div>
+        <div class="lb"><span class="n">3</span><span class="nm">ניב</span><span class="chip o">🚀 +2</span><span class="s">37</span></div>
+        <div class="lb"><span class="n">4</span><span class="nm">רביד</span><span class="s">31</span></div>
+        <div class="note warn" style="margin-top:10px">ההודעה ב־1 בחודש: "🎲 מהחודש יש חוקים חדשים בליגה! משחק בוסט ובול שווה 4 במשחקי שערים"</div>
+      </div>
+    </div></div>
+  </div>
+</div>
+
+<div class="q">
+  <h3>החלטות שעוד פתוחות (מסומנות במוקאפ לפי ההצעה שלי)</h3>
+  <ul>
+    <li><b>בוסט + בול שערים יחד:</b> בול ב־3-2 עם בוסט = 4×2 = <b>8</b> (מוצג במוקאפ).</li>
+    <li><b>שחקן ששכח לבחור בוסט:</b> אין בוסט באותו שבוע (בלי בחירה אוטומטית).</li>
+    <li><b>מתי נועל:</b> אפשר להחליף בוסט עד שמשחק הבוסט הנוכחי מתחיל, ורק למשחק שעוד לא התחיל.</li>
+    <li><b>ליגה עם יחסים:</b> בוסט מכפיל גם שם. הבול של 4 נקודות חל רק בניקוד הרגיל, כי ביחסים הבול כבר תלוי ביחס.</li>
+    <li><b>מכפיל ו־X ניתנים לשינוי:</b> ברירת מחדל ×2, X=5, 4 נק׳.</li>
+  </ul>
+</div>
+</body>
+</html>
