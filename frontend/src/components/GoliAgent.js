@@ -93,6 +93,9 @@ export default function GoliAgent({ scope = 'default' }) {
   const [live, setLive] = useState([]);
   const [editing, setEditing] = useState(null); // אינדקס ההודעה שבעריכה
   const abortRef = useRef(null);
+  const jobRef = useRef(null); // הבקשה שרצה עכשיו: { rid, ctrl, user, hidden, polling }
+  const onVisibility = useRef(null);
+  const resumeRef = useRef(null);
   const inputRef = useRef(null);
   const saved = useRef(mem.saved); // מזהים שנוצרו בהצעות קודמות (השבוע החדש)
   const listRef = useRef(null);
@@ -256,6 +259,16 @@ export default function GoliAgent({ scope = 'default' }) {
     setTimeout(() => { setMood('idle'); setAct(''); }, 1800);
   };
 
+  // יציאה מהאפליקציה וחזרה (הפונקציות עצמן מוגדרות למטה, אחרי ה-return)
+  useEffect(() => {
+    const on = () => onVisibility.current?.();
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  useEffect(() => {
+    if (status?.allowed && status.enabled) resumeRef.current?.();
+  }, [status?.allowed, status?.enabled]);
+
   if (!status?.allowed || !status.enabled) return null;
 
   // צילום מסך (למשל רשימת משחקים מוואטסאפ): מוקטן לפני השליחה
@@ -275,8 +288,50 @@ export default function GoliAgent({ scope = 'default' }) {
   };
   const cancelEdit = () => { setEditing(null); setInput(''); setImage(null); };
 
-  // עצירה: הבקשה מבוטלת, ההודעה יורדת מהשיחה וחוזרת לתיבה לשינוי
-  const stop = () => abortRef.current?.abort();
+  // עצירה: הבקשה מבוטלת (גם בשרת), ההודעה יורדת מהשיחה וחוזרת לתיבה לשינוי.
+  // רק זה עוצר: יציאה מהאפליקציה לא - השרת ממשיך והתשובה נאספת כשחוזרים
+  const stop = () => {
+    const j = jobRef.current;
+    if (!j) return;
+    j.user = true;
+    fetch(`${API_URL}/agent/jobs/${j.rid}/cancel`, { method: 'POST' }).catch(() => {});
+    j.ctrl.abort();
+  };
+
+  // התשובה של רובוגול נכנסת לשיחה (מהזרם, או נאספה אחרי חזרה לאפליקציה)
+  const modelMsg = (j) => ({ role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })), ...(j.charts?.length ? { charts: j.charts } : {}), ...(j.steps?.length ? { steps: j.steps, thinkMs: j.thinkMs } : {}) });
+  const applyReply = (j, voice) => {
+    if (j.chatId) setChatId(j.chatId);
+    setMsgs((cur) => [
+      ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
+      modelMsg(j)
+    ]);
+    // גרף חדש - נפתח מיד בחלון התצוגה
+    if (j.charts?.length) setViz(j.charts[0].id);
+  };
+
+  // החיבור נותק (יצאת מהאפליקציה): שואלים את השרת על הבקשה עד שיש תשובה.
+  // בזמן שהאפליקציה ברקע לא שואלים - מחכים שתחזור
+  const waitJob = async (job) => {
+    job.polling = true;
+    let fails = 0;
+    for (;;) {
+      if (job.user) throw Object.assign(new Error('נעצר'), { stopped: true });
+      if (document.hidden) await new Promise((r) => { const on = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', on); r(); } }; document.addEventListener('visibilitychange', on); });
+      let res = null;
+      try { res = await fetch(`${API_URL}/agent/jobs/${job.rid}`); } catch { /* אין רשת */ }
+      if (res && res.status === 404) throw Object.assign(new Error('הבקשה לא הגיעה לשרת או שהשרת הופעל מחדש - אפשר לשלוח שוב'), { server: true });
+      const v = res && res.ok ? await res.json().catch(() => null) : null;
+      if (v) {
+        fails = 0;
+        if (v.status === 'done') return v.reply;
+        if (v.status === 'error') throw Object.assign(new Error(v.message || 'משהו השתבש'), { server: true });
+        if (v.status === 'cancelled') throw Object.assign(new Error('נעצר'), { stopped: true });
+        if (!job.user) setLive(v.steps || []);
+      } else if (++fails > 60) throw new Error('אין חיבור לשרת - נסה שוב');
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  };
 
   const send = async (text, voice, picked) => {
     const pic = picked || image;
@@ -293,8 +348,15 @@ export default function GoliAgent({ scope = 'default' }) {
     setLive([]);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    // מזהה הבקשה: אם החיבור נותק, השרת ממשיך והתשובה נאספת לפיו - גם אחרי
+    // שהאפליקציה נסגרה ונפתחה מחדש (נשמר במכשיר עד שהתשובה הגיעה)
+    const job = { rid: newRid(), ctrl, user: false, hidden: document.hidden };
+    jobRef.current = job;
+    savePending({ rid: job.rid, at: Date.now(), voice: !!voice });
     try {
-      const r = await fetch(`${API_URL}/agent/chat`, {
+      let j;
+      try {
+        const r = await fetch(`${API_URL}/agent/chat`, {
         signal: ctrl.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -303,19 +365,20 @@ export default function GoliAgent({ scope = 'default' }) {
           ...(pic ? { image: { mime: pic.mime, data: pic.data } } : {}),
           ...(voice ? { audio: voice } : {}),
           ...(chatId.current ? { chatId: chatId.current } : {}),
-          stream: true
+          stream: true,
+          rid: job.rid
         })
-      });
-      const j = await readAgentReply(r, (ev) => setLive((cur) => [...cur, ev]));
-      if (j.chatId) setChatId(j.chatId);
-      setMsgs((cur) => [
-        ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
-        { role: 'model', text: j.reply, actions: (j.actions || []).map((a, i) => ({ ...a, key: a.key || `${Date.now()}_${i}`, state: a.steps?.length ? 'pending' : 'note' })), ...(j.charts?.length ? { charts: j.charts } : {}), ...(j.steps?.length ? { steps: j.steps, thinkMs: j.thinkMs } : {}) }
-      ]);
-      // גרף חדש - נפתח מיד בחלון התצוגה
-      if (j.charts?.length) setViz(j.charts[0].id);
+        });
+        j = await readAgentReply(r, (ev) => setLive((cur) => [...cur, ev]));
+      } catch (e) {
+        // שגיאה אמיתית מהשרת, או עצירה בכפתור - כמו שהן. כל השאר (החיבור
+        // נותק כי יצאת מהאפליקציה) - אוספים את התשובה מהשרת
+        if (job.user || e.server) throw e;
+        j = await waitJob(job);
+      }
+      applyReply(j, voice);
     } catch (e) {
-      if (ctrl.signal.aborted) {
+      if (job.user || e.stopped) {
         setMsgs(base);
         if (voice) toast.info?.('ההקלטה נעצרה - אפשר להקליט או לכתוב מחדש');
         else { setInput(t); setImage(pic); setTimeout(() => inputRef.current?.focus(), 30); }
@@ -324,6 +387,8 @@ export default function GoliAgent({ scope = 'default' }) {
       }
     } finally {
       if (abortRef.current === ctrl) abortRef.current = null;
+      if (jobRef.current === job) jobRef.current = null;
+      clearPending(job.rid);
       setBusy(false);
       setLive([]);
     }
@@ -406,6 +471,52 @@ export default function GoliAgent({ scope = 'default' }) {
     if (!st) return;
     st.send = andSend;
     if (st.mr.state !== 'inactive') st.mr.stop();
+  };
+
+  // יציאה מהאפליקציה באמצע:
+  // - הקלטה: נשלחת עם מה שהוקלט עד עכשיו (הטלפון ממילא עוצר את המיקרופון ברקע)
+  // - בקשה: כשחוזרים, מפסיקים לחכות לחיבור הישן (שאולי מת בשקט) ואוספים
+  //   את התשובה מהשרת
+  onVisibility.current = () => {
+    const j = jobRef.current;
+    if (document.hidden) {
+      if (j) j.hidden = true;
+      if (recRef.current) stopRec(true);
+      return;
+    }
+    if (j && j.hidden && !j.user && !j.polling) j.ctrl.abort();
+  };
+  // האפליקציה נסגרה לגמרי בזמן שרובוגול עבד: בפתיחה הבאה אוספים את התשובה
+  resumeRef.current = () => {
+    const p = readPending();
+    if (!p || jobRef.current) return;
+    const job = { rid: p.rid, ctrl: new AbortController(), user: false, hidden: false };
+    jobRef.current = job;
+    setBusy(true);
+    (async () => {
+      try {
+        const j = await waitJob(job);
+        // השיחה נשמרה בשרת עם ההודעה שלך - טוענים אותה, והתשובה הטרייה
+        // (עם ההצעות פעילות) במקום הגרסה השמורה שלה
+        let loaded = null;
+        if (j.chatId) {
+          const r = await fetch(`${API_URL}/agent/chats/${j.chatId}`).catch(() => null);
+          const c = r && r.ok ? await r.json().catch(() => null) : null;
+          if (c?.messages?.length) loaded = c.messages.slice(0, -1).map((m) => ({ role: m.role, text: m.text, ...(m.voice ? { voice: true } : {}), ...(m.charts?.length ? { charts: m.charts } : {}) }));
+        }
+        if (j.chatId) setChatId(j.chatId);
+        setMsgs((cur) => [...(loaded ? [WELCOME, ...loaded] : cur), modelMsg(j)]);
+        if (j.charts?.length) setViz(j.charts[0].id);
+        setOpen(true);
+      } catch (e) {
+        if (!e.stopped) setMsgs((cur) => [...cur, { role: 'model', text: `🔌 ${e.message}`, local: true }]);
+      } finally {
+        if (jobRef.current === job) jobRef.current = null;
+        clearPending(job.rid);
+        setBusy(false);
+        setLive([]);
+      }
+    })();
   };
 
   const needsNewWeek = (a) => JSON.stringify(a.steps || []).includes(NEW_WEEK);
@@ -687,11 +798,26 @@ function useKeyboardOffset(active) {
 
 // התשובה של /agent/chat: עם stream השרת שולח שורות NDJSON - step/thought בדרך,
 // ובסוף done (התשובה) או error. שגיאה לפני שהזרם התחיל מגיעה כ-JSON רגיל
+// בקשה שעוד לא הגיעה תשובה עליה, במכשיר - כדי לאסוף אותה גם אחרי שהאפליקציה
+// נסגרה. רבע שעה ואחר כך נשכחת
+const PENDING_KEY = 'robogol_pending';
+export const newRid = () => (window.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+const savePending = (p) => { try { localStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch { /* */ } };
+const clearPending = (rid) => { try { const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); if (!p || p.rid === rid) localStorage.removeItem(PENDING_KEY); } catch { /* */ } };
+const readPending = () => {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null');
+    if (p?.rid && Date.now() - p.at < 15 * 60 * 1000) return p;
+    localStorage.removeItem(PENDING_KEY);
+  } catch { /* */ }
+  return null;
+};
+
 export async function readAgentReply(r, onEvent) {
   const type = r.headers?.get?.('content-type') || '';
   if (!r.ok || !type.includes('ndjson') || !r.body?.getReader) {
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.message || 'משהו השתבש');
+    if (!r.ok) throw Object.assign(new Error(j.message || 'משהו השתבש'), { server: true });
     return j;
   }
   const reader = r.body.getReader();
@@ -703,7 +829,7 @@ export async function readAgentReply(r, onEvent) {
     let ev;
     try { ev = JSON.parse(line); } catch { return; }
     if (ev.type === 'done') done = ev;
-    else if (ev.type === 'error') throw new Error(ev.message || 'משהו השתבש');
+    else if (ev.type === 'error') throw Object.assign(new Error(ev.message || 'משהו השתבש'), { server: true });
     else if (ev.text) onEvent({ type: ev.type, text: ev.text });
   };
   for (;;) {

@@ -16,6 +16,7 @@ const MAX_ROUNDS = 6;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
 const progress = require('../services/agentProgress');
+const jobs = require('../services/agentJobs');
 // צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
 // אותו לפני השליחה, כך שתמונה רגילה הרבה מתחת לתקרה
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -127,6 +128,18 @@ router.get('/log', async (req, res) => {
   res.json({ total, rows: rows.map((r) => ({ id: r._id, userName: r.userName, role: r.role, leagueName: r.leagueName, title: r.title, createdAt: r.createdAt, updatedAt: r.updatedAt, messages: r.messages })) });
 });
 
+// בקשה שהחיבור שלה נותק (המנהל יצא מהאפליקציה): מה המצב והתשובה
+router.get('/jobs/:rid', (req, res) => {
+  const j = req.authUser && jobs.get(req.params.rid, req.authUser._id);
+  if (!j) return res.status(404).json({ message: 'הבקשה לא נמצאה (אולי השרת הופעל מחדש)' });
+  res.json(jobs.view(j));
+});
+
+// כפתור העצירה: רק זה עוצר בקשה באמת (ניתוק לא)
+router.post('/jobs/:rid/cancel', (req, res) => {
+  res.json({ ok: !!(req.authUser && jobs.cancel(req.params.rid, req.authUser._id)) });
+});
+
 router.get('/status', async (req, res) => {
   const scope = await scopeOf(req);
   if (scope && gemini.isEnabled()) agent.warmFixtures().catch(() => {});
@@ -137,22 +150,28 @@ router.post('/chat', async (req, res) => {
   // הלקוח ניתק לפני התשובה (כפתור העצירה)
   let clientGone = false;
   res.on('close', () => { if (!res.writableEnded) clientGone = true; });
+  // עם מזהה בקשה (rid) ניתוק לא עוצר - רק כפתור העצירה. בלי מזהה - כמו קודם
+  let job = null;
+  const stopped = () => (job ? job.cancelled : clientGone);
   try {
     const scope = await scopeOf(req);
     if (!scope) return res.status(403).json({ message: 'רובוגול זמין רק למנהלים' });
     if (!gemini.isEnabled()) return res.status(503).json({ message: 'רובוגול עוד לא מחובר (אין מפתח AI בשרת)' });
     const limited = overLimit(req.authUser._id);
     if (limited) return res.status(429).json({ message: limited });
+    job = jobs.start(req.body?.rid, req.authUser._id);
 
     // stream: שורות NDJSON - מה רובוגול עושה עכשיו (step / thought), ובסוף
     // done עם התשובה המלאה (או error). בלי stream - JSON רגיל כמו קודם
     const streaming = req.body?.stream === true;
     const thinkStarted = Date.now();
     const steps = [];
+    if (job) job.steps = steps;
     let opened = false;
     const emit = (type, text) => {
-      if (!streaming || clientGone || !text) return;
+      if (!streaming || !text) return;
       steps.push({ type, text, at: Date.now() - thinkStarted });
+      if (clientGone) return;
       if (!opened) {
         opened = true;
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
@@ -229,7 +248,7 @@ router.post('/chat', async (req, res) => {
     const reads = [];
     let convo = turns;
     for (let round = 0; round < MAX_ROUNDS && (result.calls || []).some((c) => agent.READ_TOOLS.has(c.name)); round++) {
-      if (clientGone || Date.now() - started > READ_BUDGET_MS) break;
+      if (stopped() || Date.now() - started > READ_BUDGET_MS) break;
       const answers = [];
       for (const c of result.calls) {
         if (agent.READ_TOOLS.has(c.name) && scope.role === 'admin') {
@@ -302,7 +321,8 @@ router.post('/chat', async (req, res) => {
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, פתחתי לך את זה בחלון התצוגה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     // המנהל עצר את הבקשה (כדי לשנות את ההודעה) - היא לא נשמרת בשיחה
-    if (clientGone) { console.log('🤖 [agent] נעצר על ידי המנהל'); return; }
+    if (stopped()) { console.log('🤖 [agent] נעצר על ידי המנהל'); if (job) job.status = 'cancelled'; return; }
+    if (clientGone) console.log('🤖 [agent] המנהל יצא מהאפליקציה - התשובה נשמרת לאיסוף');
     // מחשבות שעוד מתורגמות - מחכים להן קצת, שיופיעו לפני התשובה
     if (thoughts) await thoughts.flush(2500);
     const thinkMs = Date.now() - thinkStarted;
@@ -312,12 +332,16 @@ router.post('/chat', async (req, res) => {
       model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction), charts: made.charts || [], ...(shown.length ? { steps: shown, thinkMs } : {}) }
     }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
     const payload = { reply, heard, actions, charts: made.charts || [], chatId, model: result.model, role: scope.role, league: snap.leagueName, ...(shown.length ? { steps: shown, thinkMs } : {}) };
+    if (job) { job.payload = payload; job.status = 'done'; }
+    if (clientGone) return;
     if (!streaming) return res.json(payload);
     res.end(JSON.stringify({ type: 'done', ...payload }) + '\n');
   } catch (error) {
     console.error('❌ [agent]', error.status || '', error.message);
     const busy = [429, 503, 0].includes(error.status) || /timeout/i.test(error.message || '');
     const message = busy ? 'ה-AI עמוס כרגע, נסה שוב בעוד רגע 🤖' : 'משהו השתבש אצלי, נסה שוב';
+    if (job && job.status === 'running') { job.status = 'error'; job.error = message; }
+    if (clientGone) return;
     // הזרם כבר התחיל (200) - השגיאה נשלחת כשורה אחרונה
     if (res.headersSent) { try { res.end(JSON.stringify({ type: 'error', message }) + '\n'); } catch (e) { /* closed */ } return; }
     res.status(busy ? 503 : 500).json({ message });
