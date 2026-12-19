@@ -22,100 +22,134 @@
     
     <title>🏆 אפליקציית הימורי כדורגל</title>
     <style>
+      /* מסך הטעינה (מחוץ ל-root): הלוגו, ולמטה שורת התקדמות שגולי מכדרר עליה
+         לשער. נשאר מעל האפליקציה עד שהמסך הראשון מוכן, ואז נעלם */
       .boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-      .boot__goli { display: block; width: 110px; height: 110px; animation: boot-roll 1.3s ease-in-out infinite; }
-      .boot__goli img { width: 100%; height: 100%; display: block; }
-      .boot__shadow { width: 70px; height: 10px; margin-top: 8px; border-radius: 50%; background: rgba(255,255,255,.14); animation: boot-shadow 1.3s ease-in-out infinite; }
-      .boot__text { margin-top: 18px; color: rgba(255,255,255,.7); font-size: 15px; font-weight: 600; }
-      @keyframes boot-roll { 0%, 100% { transform: translateX(-26px) rotate(-22deg) } 50% { transform: translateX(26px) rotate(22deg) } }
-      @keyframes boot-shadow { 0%, 100% { transform: translateX(-26px) } 50% { transform: translateX(26px) } }
-      @media (prefers-reduced-motion: reduce) { .boot__goli, .boot__shadow { animation: none } }
-      /* מסך הטעינה מחוץ ל-root: נשאר מעל האפליקציה עד שהמסך הראשון מוכן, ואז נעלם */
-      #boot { z-index: 2147483000; transition: opacity .4s ease, visibility .4s; }
+      #boot { z-index: 2147483000; transition: opacity .45s ease, visibility .45s; }
       #boot.boot--out { opacity: 0; visibility: hidden; pointer-events: none; }
-      #boot.boot--out .boot__goli { transform: scale(1.12); transition: transform .4s ease; }
-      .boot__bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); transform: translateX(-50%); width: min(260px, 68vw); }
-      .boot__meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .2px; }
+      .boot__logo { width: min(230px, 58vw); height: auto; margin-top: -9vh; animation: boot-breathe 2.4s ease-in-out infinite; }
+      #boot.boot--out .boot__logo { transform: scale(1.06); transition: transform .45s ease; animation: none; }
+      @keyframes boot-breathe { 50% { transform: scale(1.025); opacity: .92 } }
+      .boot__bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); transform: translateX(-50%); width: min(270px, 70vw); }
+      .boot__meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 40px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .2px; }
       .boot__pct { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.92); font-weight: 800; font-size: 13px; direction: ltr; }
-      .boot__track { position: relative; height: 6px; border-radius: 99px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+      .boot--done .boot__label { color: #4ade80; font-weight: 800; }
+      .boot__track { position: relative; height: 6px; margin-left: 26px; border-radius: 99px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
       .boot__fill { position: absolute; inset: 0 0 0 auto; width: 0%; border-radius: inherit; overflow: hidden;
         background: linear-gradient(270deg, #16a34a, #22c55e 45%, #22d3ee); box-shadow: 0 0 12px rgba(34,211,238,.45), 0 0 3px rgba(34,197,94,.6); }
       .boot__fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, transparent, rgba(255,255,255,.45), transparent); transform: translateX(100%); animation: boot-shine 1.4s ease-in-out infinite; }
-      .boot__tip { position: absolute; top: 50%; right: 0%; width: 12px; height: 12px; margin: -6px -6px 0 0; border-radius: 50%; background: #e9fdff;
-        box-shadow: 0 0 0 3px rgba(34,211,238,.25), 0 0 14px 3px rgba(34,211,238,.75); }
-      .boot--done .boot__tip { box-shadow: 0 0 0 4px rgba(34,197,94,.3), 0 0 18px 5px rgba(34,197,94,.8); }
       @keyframes boot-shine { to { transform: translateX(-100%) } }
-      @media (prefers-reduced-motion: reduce) { .boot__fill::after { animation: none } }
+      /* גולי על הקו: מתגלגל לפי המרחק, וקופץ בכל נגיעה */
+      .boot__player { position: absolute; bottom: 3px; right: 0; width: 30px; height: 30px; margin-right: -15px; will-change: transform; }
+      .boot__player img { display: block; width: 100%; height: 100%; }
+      .boot__ground { position: absolute; top: -3px; right: 0; width: 22px; height: 5px; margin-right: -11px; border-radius: 50%; background: rgba(0,0,0,.55); filter: blur(1px); }
+      .boot__puff { position: absolute; top: -2px; width: 4px; height: 4px; margin-right: -2px; border-radius: 50%; background: #86efac; opacity: 0; pointer-events: none; }
+      /* השער בקצה השורה */
+      .boot__goal { position: absolute; left: -26px; bottom: 0; width: 20px; height: 26px; border: 2px solid rgba(255,255,255,.85); border-right: none; border-radius: 3px 0 0 3px;
+        background-image: linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px); background-size: 4px 4px; }
+      .boot--goal .boot__goal { animation: boot-net .5s ease-out; border-color: #4ade80; box-shadow: 0 0 14px rgba(74,222,128,.7); }
+      @keyframes boot-net { 30% { transform: scaleX(1.25) } 60% { transform: scaleX(.95) } }
+      @media (prefers-reduced-motion: reduce) { .boot__logo, .boot__fill::after { animation: none } }
     </style>
   </head>
   <body>
     <noscript>אתה צריך להפעיל JavaScript כדי להשתמש באפליקציה.</noscript>
-    <!-- מסך טעינה: גולי מתגלגל, עד שהאפליקציה מוכנה - ואז React מחליף אותו.
+    <!-- מסך טעינה: הלוגו, ושורת התקדמות שגולי מכדרר עליה (הסקריפט למטה).
          לפניו מופיע לרגע מסך הפתיחה של הטלפון עצמו (רקע ושם מה-manifest),
          שאי אפשר להחליף: הוא מוצג עוד לפני שהדפדפן התחיל לטעון את הדף -->
     <div id="root"></div>
     <div id="boot" class="boot" role="progressbar" aria-label="טוען" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <span class="boot__goli"><img src="/goli-boot.webp" alt="" width="110" height="110" /></span><span class="boot__shadow"></span>
+      <img class="boot__logo" src="/gamball-logo.jpeg" alt="" width="230" height="230" />
       <div class="boot__bar"><div class="boot__meta"><span class="boot__label">טוען את האפליקציה</span><span class="boot__pct">0%</span></div>
-        <div class="boot__track"><div class="boot__fill"></div><span class="boot__tip"></span></div></div>
+        <div class="boot__track"><div class="boot__fill"></div><span class="boot__goal"></span>
+          <span class="boot__ground"></span><span class="boot__player"><img src="/goli-boot.webp" alt="" width="30" height="30" /></span>
+          <span class="boot__puff"></span><span class="boot__puff"></span><span class="boot__puff"></span></div></div>
     </div>
     <script>
-      // שורת הטעינה: מתקדמת לפי מה שבאמת נטען, ולא לפי שעון.
+      // שורת הטעינה: מתקדמת לפי מה שבאמת נטען, בקצב אחיד (בלי לזנק ולהיתקע).
       //   עד 40%  - קבצי האפליקציה יורדים (src/index.js מדווח 40 כשהם רצים)
-      //   עד 60%  - האפליקציה עלתה (App.js מדווח mounted)
-      //   עד 100% - הבקשות הראשונות לשרת (נספרות כאן, דרך fetch)
-      // בין שלב לשלב היא זוחלת לאט לקראת השלב הבא, כדי שלא תיראה תקועה.
-      // רשת ביטחון: אחרי 15 שניות המסך נעלם בכל מקרה.
+      //   עד 60%  - המסך הראשון עלה (App.js מדווח mounted)
+      //   עד 100% - הבקשות הראשונות לשרת. בקשה שלוקחת יותר מ-2.5 שניות (תוצאות
+      //             חיות וכדומה) לא מעכבת את הפתיחה - המסך יופיע והיא תשלים ברקע
+      // גולי מכדרר על השורה לפי ההתקדמות, ובסוף מבקיע לשער. רשת ביטחון: 15 שניות.
       (function () {
         var el = document.getElementById('boot');
         if (!el) return;
-        var fill = el.querySelector('.boot__fill'), tip = el.querySelector('.boot__tip');
-        var pctEl = el.querySelector('.boot__pct'), labelEl = el.querySelector('.boot__label');
-        var shown = 0, target = 6, cap = 36, finished = false, mountedAt = 0, started = 0, ended = 0, idleTimer = null;
-        var LABELS = [[40, 'טוען את האפליקציה'], [60, 'מתחבר לשרת'], [99, 'טוען את הנתונים'], [101, 'מוכן!']];
-        var label = function (v) { for (var i = 0; i < LABELS.length; i++) if (v < LABELS[i][0]) return LABELS[i][1]; return 'מוכן!'; };
-        var paint = function () {
-          var w = shown.toFixed(2) + '%';
-          fill.style.width = w; tip.style.right = w;
+        var q = function (s) { return el.querySelector(s); };
+        var fill = q('.boot__fill'), track = q('.boot__track'), player = q('.boot__player'), ground = q('.boot__ground');
+        var pctEl = q('.boot__pct'), labelEl = q('.boot__label'), puffs = el.querySelectorAll('.boot__puff');
+        var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var SLOW = 2500, MAX_SPEED = 55, END_SPEED = 160; // אחוזים לשנייה
+        var shown = 0, target = 4, cap = 34, finished = false, mountedAt = 0, lastStart = 0, reqs = [];
+        var angle = 0, lastT = 0, phase = 0, puffAt = 0, puffI = 0, goalAt = 0;
+        var LABELS = [[40, 'טוען את האפליקציה'], [60, 'מתחבר לשרת'], [100, 'טוען את הנתונים']];
+        var label = function (v) { for (var i = 0; i < LABELS.length; i++) if (v < LABELS[i][0]) return LABELS[i][1]; return 'גול! ⚽'; };
+        // כמה מהבקשות "גמורות": שחזרו, או איטיות מדי מכדי לחכות להן. בקשה
+        // שעוד רצה מקבלת קרדיט חלקי לפי הזמן, כדי שהשורה תמשיך לזוז
+        var netFraction = function (now) {
+          if (!reqs.length) return 1;
+          var sum = 0;
+          for (var i = 0; i < reqs.length; i++) { var r = reqs[i]; sum += r.done || now - r.at > SLOW ? 1 : 0.7 * (now - r.at) / SLOW; }
+          return sum / reqs.length;
+        };
+        var allSettled = function (now) { for (var i = 0; i < reqs.length; i++) if (!reqs[i].done && now - reqs[i].at <= SLOW) return false; return true; };
+        var finish = function () { if (finished) return; finished = true; target = 100; el.classList.add('boot--done'); };
+        var hide = function () { el.classList.add('boot--out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500); };
+
+        var tick = function (t) {
+          var dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0.016; lastT = t;
+          var now = Date.now();
+          if (!finished) {
+            if (mountedAt) {
+              target = Math.max(target, 60 + 38 * netFraction(now));
+              if (allSettled(now) && now - Math.max(mountedAt, lastStart) > 350) finish();
+            } else if (target < cap) target = Math.min(cap, target + (cap - target) * 0.6 * dt + 1.2 * dt);
+          }
+          // קצב אחיד: לא יותר מ-MAX_SPEED אחוזים בשנייה (בסיום מהר יותר)
+          var step = Math.min(target - shown, (finished ? END_SPEED : MAX_SPEED) * dt);
+          if (step > 0) shown += step;
+          var w = track.clientWidth || 260;
+          // בגול גולי ממשיך פנימה לרשת
+          var into = goalAt ? Math.min(1, (now - goalAt) / 300) * 20 : 0;
+          var px = shown / 100 * w + into, moved = Math.max(0, step) / 100 * w + (goalAt ? 20 * dt / 0.3 : 0);
+          // גולי: מתגלגל לפי המרחק (רדיוס 15), נגיעה בכדור בכל חצי סיבוב
+          angle -= moved / 15 * 57.3;
+          var speed = moved / dt;
+          phase += dt * (speed > 6 ? 11 : 4);
+          var hop = still ? 0 : Math.abs(Math.sin(phase)) * (speed > 6 ? 9 : 3);
+          if (!still && speed > 6 && Math.abs(Math.sin(phase)) < 0.12 && now - puffAt > 160) {
+            puffAt = now; var p = puffs[puffI++ % puffs.length];
+            p.style.right = px + 'px';
+            p.animate([{ opacity: .9, transform: 'translate(0,0) scale(1)' }, { opacity: 0, transform: 'translate(' + (6 + Math.random() * 6) + 'px,-' + (4 + Math.random() * 5) + 'px) scale(.4)' }], { duration: 420, easing: 'ease-out' });
+          }
+          player.style.transform = 'translate(' + (-px) + 'px,' + (-hop) + 'px) rotate(' + angle.toFixed(1) + 'deg)';
+          ground.style.transform = 'translateX(' + (-px) + 'px) scale(' + (1 - hop / 22).toFixed(2) + ')';
+          fill.style.width = shown.toFixed(2) + '%';
           var n = Math.floor(shown);
           pctEl.textContent = n + '%';
-          labelEl.textContent = label(finished ? 100 : n);
+          labelEl.textContent = label(finished && shown >= 99.9 ? 100 : Math.min(n, 99));
           el.setAttribute('aria-valuenow', String(n));
-        };
-        var tick = function () {
-          if (!finished && target < cap) target = Math.min(cap, target + (cap - target) * 0.012 + 0.02);
-          shown += (target - shown) * (finished ? 0.22 : 0.09);
-          if (finished && target - shown < 0.4) shown = target;
-          paint();
-          if (finished && shown >= 100) return hide();
+          if (finished && shown >= 100) {
+            if (!goalAt) { goalAt = now; el.classList.add('boot--goal'); }
+            // רגע של "גול!" ואז המסך נעלם
+            if (now - goalAt > 380) return hide();
+          }
           requestAnimationFrame(tick);
         };
-        var to = function (v, nextCap) { if (finished) return; target = Math.max(target, v); cap = Math.max(cap, nextCap); };
-        var finish = function () { if (finished) return; finished = true; target = 100; el.classList.add('boot--done'); };
-        var hide = function () {
-          el.classList.add('boot--out');
-          setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 450);
-        };
-        // הבקשות הראשונות לשרת: מה שהתחיל עד שנייה וחצי אחרי שהאפליקציה עלתה
-        var net = function () {
-          if (!mountedAt || finished) return;
-          to(60 + 38 * (started ? ended / started : 1), 98);
-          clearTimeout(idleTimer);
-          if (ended >= started) idleTimer = setTimeout(function () { if (ended >= started) finish(); }, mountedAt && Date.now() - mountedAt < 400 ? 400 : 250);
-        };
+
         var origFetch = window.fetch;
-        if (origFetch) window.fetch = function (input, init) {
+        if (origFetch) window.fetch = function (input) {
           var url = typeof input === 'string' ? input : (input && input.url) || '';
-          var counted = !finished && /\/api\//.test(url) && (!mountedAt || Date.now() - mountedAt < 1500);
-          if (counted) { started++; net(); }
-          var p = origFetch.apply(this, arguments);
-          if (counted) p.then(done, done);
-          return p;
-          function done() { ended++; net(); }
+          var now = Date.now();
+          var r = !finished && /\/api\//.test(url) && (!mountedAt || now - mountedAt < 1500) ? { at: now, done: false } : null;
+          if (r) { reqs.push(r); lastStart = now; }
+          var res = origFetch.apply(this, arguments);
+          if (r) res.then(function () { r.done = true; }, function () { r.done = true; });
+          return res;
         };
         window.__boot = {
-          step: function (v) { to(v, v < 40 ? 38 : 58); },
-          mounted: function () { mountedAt = Date.now(); to(60, 95); net(); },
+          step: function (v) { if (!finished) { target = Math.max(target, v); cap = Math.max(cap, v < 40 ? 38 : 58); } },
+          mounted: function () { if (!mountedAt) { mountedAt = Date.now(); target = Math.max(target, 60); } },
           done: finish
         };
         setTimeout(finish, 15000);
