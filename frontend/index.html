@@ -31,24 +31,18 @@
       #boot.boot--out .boot__logo { transform: scale(1.06); transition: transform .45s ease; animation: none; }
       @keyframes boot-breathe { 50% { transform: scale(1.025); opacity: .92 } }
       .boot__bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); transform: translateX(-50%); width: min(270px, 70vw); }
-      .boot__meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 40px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .2px; }
+      .boot__meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .2px; }
       .boot__pct { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.92); font-weight: 800; font-size: 13px; direction: ltr; }
       .boot--done .boot__label { color: #4ade80; font-weight: 800; }
-      .boot__track { position: relative; height: 6px; margin-left: 26px; border-radius: 99px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+      .boot__track { position: relative; height: 5px; border-radius: 99px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
       .boot__fill { position: absolute; inset: 0 0 0 auto; width: 0%; border-radius: inherit; overflow: hidden;
         background: linear-gradient(270deg, #16a34a, #22c55e 45%, #22d3ee); box-shadow: 0 0 12px rgba(34,211,238,.45), 0 0 3px rgba(34,197,94,.6); }
       .boot__fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, transparent, rgba(255,255,255,.45), transparent); transform: translateX(100%); animation: boot-shine 1.4s ease-in-out infinite; }
       @keyframes boot-shine { to { transform: translateX(-100%) } }
       /* גולי על הקו: מתגלגל לפי המרחק, וקופץ בכל נגיעה */
-      .boot__player { position: absolute; bottom: 3px; right: 0; width: 30px; height: 30px; margin-right: -15px; will-change: transform; }
-      .boot__player img { display: block; width: 100%; height: 100%; }
-      .boot__ground { position: absolute; top: -3px; right: 0; width: 22px; height: 5px; margin-right: -11px; border-radius: 50%; background: rgba(0,0,0,.55); filter: blur(1px); }
-      .boot__puff { position: absolute; top: -2px; width: 4px; height: 4px; margin-right: -2px; border-radius: 50%; background: #86efac; opacity: 0; pointer-events: none; }
       /* השער בקצה השורה */
-      .boot__goal { position: absolute; left: -26px; bottom: 0; width: 20px; height: 26px; border: 2px solid rgba(255,255,255,.85); border-right: none; border-radius: 3px 0 0 3px;
-        background-image: linear-gradient(rgba(255,255,255,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.18) 1px, transparent 1px); background-size: 4px 4px; }
-      .boot--goal .boot__goal { animation: boot-net .5s ease-out; border-color: #4ade80; box-shadow: 0 0 14px rgba(74,222,128,.7); }
-      @keyframes boot-net { 30% { transform: scaleX(1.25) } 60% { transform: scaleX(.95) } }
+      .boot__stage { position: relative; height: 66px; margin-left: -34px; }
+      .boot__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
       @media (prefers-reduced-motion: reduce) { .boot__logo, .boot__fill::after { animation: none } }
     </style>
   </head>
@@ -61,9 +55,8 @@
     <div id="boot" class="boot" role="progressbar" aria-label="טוען" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <img class="boot__logo" src="/gamball-logo.jpeg" alt="" width="230" height="230" />
       <div class="boot__bar"><div class="boot__meta"><span class="boot__label">טוען את האפליקציה</span><span class="boot__pct">0%</span></div>
-        <div class="boot__track"><div class="boot__fill"></div><span class="boot__goal"></span>
-          <span class="boot__ground"></span><span class="boot__player"><img src="/goli-boot.webp" alt="" width="30" height="30" /></span>
-          <span class="boot__puff"></span><span class="boot__puff"></span><span class="boot__puff"></span></div></div>
+        <div class="boot__stage"><canvas></canvas></div>
+        <div class="boot__track"><div class="boot__fill"></div></div></div>
     </div>
     <script>
       // שורת הטעינה: מתקדמת לפי מה שבאמת נטען, בקצב אחיד (בלי לזנק ולהיתקע).
@@ -71,17 +64,234 @@
       //   עד 60%  - המסך הראשון עלה (App.js מדווח mounted)
       //   עד 100% - הבקשות הראשונות לשרת. בקשה שלוקחת יותר מ-2.5 שניות (תוצאות
       //             חיות וכדומה) לא מעכבת את הפתיחה - המסך יופיע והיא תשלים ברקע
-      // גולי מכדרר על השורה לפי ההתקדמות, ובסוף מבקיע לשער. רשת ביטחון: 15 שניות.
+      // שחקן מכדרר מעל השורה לפי ההתקדמות, עושה ג'אגלינג כשמחכים, ובסוף בועט לשער. רשת ביטחון: 15 שניות.
+      // שחקן מכדרר על שורת הטעינה - ציור קנבס, צללית לבנה בסגנון הלוגו.
+      // createDribbler(canvas, { goalW }) -> { frame(dt, frac), shoot(), done }
+      //   frac - ההתקדמות 0..1. השחקן רץ מימין לשמאל; כשהוא זז הוא מכדרר,
+      //          כשהוא עומד (מחכים לשרת) הוא עושה ג'אגלינג
+      function createDribbler(cv, opt) {
+        var ctx = cv.getContext('2d');
+        var dpr = Math.min(3, window.devicePixelRatio || 1);
+        var W = 0, H = 0, GOAL = (opt && opt.goalW) || 34;
+        var resize = function () {
+          var r = cv.getBoundingClientRect();
+          W = r.width; H = r.height;
+          cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        };
+        resize();
+
+        // מידות (פיקסלים)
+        var L1 = 12.5, L2 = 12, FOOT = 4.5, TORSO = 15.5, NECK = 7.2, HEAD = 4.4, UA = 8.6, FA = 8;
+        var STRIDE = 44; // פיקסלים לכל מחזור (שני צעדים)
+        var BALL = 4.6;
+        var ground = function () { return H - 1.5; };
+
+        var phi = 0, runW = 0, jug = 0, jugLeg = 0, ballRot = 0, lastBallX = null;
+        var shot = null, celebrate = 0, netKick = 0, lastPx = null;
+
+        var mix = function (a, b, t) { return a + (b - a) * t; };
+        var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+
+        // תנוחת רגל בריצה לפי שלב p
+        var runLeg = function (p) {
+          var c = Math.cos(p);
+          return { thigh: 0.58 * Math.sin(p), knee: 0.22 + 1.45 * Math.pow(Math.max(0, c), 1.4) };
+        };
+        // זווית רגל -> נקודות (קדימה = +x, למטה = +y)
+        var legPts = function (hx, hy, th, kn) {
+          var kx = hx + L1 * Math.sin(th), ky = hy + L1 * Math.cos(th);
+          var sh = th - kn;
+          var ax = kx + L2 * Math.sin(sh), ay = ky + L2 * Math.cos(sh);
+          var fa = sh + Math.PI / 2 - 0.25; // כף רגל מצביעה קדימה
+          return { kx: kx, ky: ky, ax: ax, ay: ay, tx: ax + FOOT * Math.sin(fa), ty: ay + FOOT * Math.cos(fa) * 0.35 };
+        };
+
+        // היכן כף הרגל הקדמית בזמן הנגיעה בכדור (יחסית לאגן) - לכדרור רציף
+        var TOUCH = Math.PI / 2 - 0.35;
+        var touchLead = (function () { var l = runLeg(TOUCH); var p = legPts(0, 0, l.thigh, l.knee); return p.tx + BALL * 0.8; })();
+        // ג'אגלינג: הכדור מעל קצה הרגל הבועטת בשיא ההרמה
+        var jugLead = (function () { var p = legPts(0, 0, 0.9, 0.5); return p.tx + 1; })();
+
+        var line = function (x1, y1, x2, y2, w, col) {
+          ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        };
+
+        var drawBall = function (x, y, rot) {
+          ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+          ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(0, 0, BALL, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0b0f14';
+          ctx.beginPath();
+          for (var i = 0; i < 5; i++) { var a = -Math.PI / 2 + i * 2 * Math.PI / 5; ctx.lineTo(Math.cos(a) * 1.8, Math.sin(a) * 1.8); }
+          ctx.closePath(); ctx.fill();
+          for (var j = 0; j < 5; j++) {
+            var b = -Math.PI / 2 + j * 2 * Math.PI / 5;
+            ctx.beginPath(); ctx.arc(Math.cos(b) * 4.3, Math.sin(b) * 4.3, 1.25, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        };
+
+        // השער בקצה השמאלי: מסגרת ורשת, שמתנפחת כשהכדור נכנס
+        var drawGoal = function () {
+          var g = ground(), gx = 4, gw = GOAL - 8, gh = 26, bulge = netKick * 5;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 0.8;
+          // רשת: קווים מהקורה לאחור
+          for (var i = 0; i <= 5; i++) {
+            var y = g - gh + i * gh / 5;
+            ctx.beginPath(); ctx.moveTo(gx + gw, y); ctx.quadraticCurveTo(gx + gw * 0.4 - bulge, y + 1, gx, y + (g - y) * 0.15); ctx.stroke();
+          }
+          for (var k = 1; k < 4; k++) {
+            var x = gx + gw - k * gw / 4 - bulge * (k / 4);
+            ctx.beginPath(); ctx.moveTo(x, g - gh + k * 2); ctx.lineTo(x - 1, g); ctx.stroke();
+          }
+          ctx.strokeStyle = netKick > 0.05 ? '#4ade80' : '#f1f5f9'; ctx.lineWidth = 2;
+          ctx.shadowColor = netKick > 0.05 ? 'rgba(74,222,128,.9)' : 'transparent'; ctx.shadowBlur = 10 * netKick;
+          ctx.beginPath(); ctx.moveTo(gx + gw, g); ctx.lineTo(gx + gw, g - gh); ctx.lineTo(gx + 2, g - gh + 3); ctx.lineTo(gx, g); ctx.stroke();
+          ctx.restore();
+        };
+
+        var drawPlayer = function (hx, hy, legs, arms, lean, face) {
+          // face: -1 = פונה שמאלה (כיוון הריצה)
+          ctx.save();
+          ctx.translate(hx, hy); ctx.scale(face, 1);
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          var FAR = '#8a94a1', NEAR = '#f8fafc';
+          var sx = TORSO * Math.sin(lean), sy = -TORSO * Math.cos(lean);
+          var drawArm = function (a, col) {
+            var ex = sx + UA * Math.sin(a.up), ey = sy + UA * Math.cos(a.up);
+            var fa = a.up + a.el;
+            line(sx, sy, ex, ey, 4.4, col); line(ex, ey, ex + FA * Math.sin(fa), ey + FA * Math.cos(fa), 3.8, col);
+          };
+          var drawLeg = function (l, col) {
+            var p = legPts(0, 0, l.thigh, l.knee);
+            line(0, 0, p.kx, p.ky, 6, col); line(p.kx, p.ky, p.ax, p.ay, 4.6, col); line(p.ax, p.ay, p.tx, p.ty, 3.6, col);
+          };
+          drawArm(arms[1], FAR); drawLeg(legs[1], FAR);
+          // גוף: גופייה (קו עבה) ומכנסיים
+          // גו: רחב בכתפיים, צר במותניים (בסגנון פיקטוגרמה אולימפית)
+          var nx = Math.cos(lean), ny = Math.sin(lean);
+          ctx.fillStyle = NEAR; ctx.beginPath();
+          ctx.moveTo(-3.6 * nx, -3.6 * ny); ctx.lineTo(3.6 * nx, 3.6 * ny);
+          ctx.lineTo(sx + 5.2 * nx, sy + 5.2 * ny); ctx.quadraticCurveTo(sx, sy - 3, sx - 5.2 * nx, sy - 5.2 * ny);
+          ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 0, 4.6, 0, Math.PI * 2); ctx.fill();
+          var hx2 = sx + NECK * Math.sin(lean + 0.15), hy2 = sy - NECK * Math.cos(lean + 0.15);
+          ctx.beginPath(); ctx.arc(hx2, hy2, HEAD, 0, Math.PI * 2); ctx.fill();
+          drawLeg(legs[0], NEAR); drawArm(arms[0], NEAR);
+          ctx.restore();
+        };
+
+        // נקודת הרגל הנמוכה ביותר - כדי שהרגל העומדת תהיה על הקרקע
+        var lowest = function (legs) {
+          var m = 0;
+          for (var i = 0; i < legs.length; i++) { var p = legPts(0, 0, legs[i].thigh, legs[i].knee); m = Math.max(m, p.ay + 1.6, p.ty + 1.6); }
+          return m;
+        };
+
+        var api = {
+          done: false,
+          resize: resize,
+          shoot: function () { if (!shot) shot = { t: 0 }; },
+          frame: function (dt, frac) {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            var g = ground();
+            // מימין לשמאל; ב-100% השחקן עוצר כ-50 פיקסלים לפני השער ובועט משם
+            var run = W - 10 - GOAL - 50;
+            var px = W - 10 - clamp(frac, 0, 1) * run;
+            var speed = lastPx == null || dt <= 0 ? 0 : Math.abs(lastPx - px) / dt;
+            lastPx = px;
+            runW += ((speed > 12 ? 1 : 0) - runW) * Math.min(1, dt * 6);
+            var cad = Math.max(speed, 40) / STRIDE; // מחזורים לשנייה
+            phi += 2 * Math.PI * cad * dt * runW;
+            jug += dt / 0.62 * (1 - runW * 0.9);
+            if (jug >= 1) { jug -= 1; jugLeg = 1 - jugLeg; }
+
+            // ── תנוחה: ריצה ↔ ג'אגלינג ──
+            var rA = runLeg(phi), rB = runLeg(phi + Math.PI);
+            var kick = Math.max(0, 1 - Math.min(jug, 1 - jug) / 0.22); // סביב רגע הנגיעה
+            kick = kick * kick * (3 - 2 * kick);
+            var standA = { thigh: jugLeg === 0 ? 0.95 * kick - 0.05 : -0.08, knee: jugLeg === 0 ? 0.5 + 0.3 * (1 - kick) : 0.18 };
+            var standB = { thigh: jugLeg === 1 ? 0.95 * kick - 0.05 : 0.06, knee: jugLeg === 1 ? 0.5 + 0.3 * (1 - kick) : 0.18 };
+            var legs = [
+              { thigh: mix(standA.thigh, rA.thigh, runW), knee: mix(standA.knee, rA.knee, runW) },
+              { thigh: mix(standB.thigh, rB.thigh, runW), knee: mix(standB.knee, rB.knee, runW) }
+            ];
+            var arms = [
+              { up: mix(-0.25, -0.75 * Math.sin(phi), runW), el: mix(0.5, 1.55, runW) },
+              { up: mix(0.25, -0.75 * Math.sin(phi + Math.PI), runW), el: mix(0.5, 1.55, runW) }
+            ];
+            var lean = mix(0.06, 0.26, runW);
+
+            // ── בעיטה לשער ──
+            var ballX, ballY;
+            if (shot) {
+              shot.t += dt;
+              var wind = clamp(shot.t / 0.16, 0, 1), strike = clamp((shot.t - 0.16) / 0.1, 0, 1);
+              legs[0] = { thigh: mix(mix(legs[0].thigh, -0.7, wind), 1.15, strike), knee: mix(mix(legs[0].knee, 1.4, wind), 0.15, strike) };
+              legs[1] = { thigh: mix(legs[1].thigh, 0.05, wind), knee: mix(legs[1].knee, 0.3, wind) };
+              lean = mix(lean, -0.05, strike);
+              arms[0] = { up: mix(arms[0].up, -1.1, wind), el: 0.4 }; arms[1] = { up: mix(arms[1].up, 1.0, wind), el: 0.4 };
+              if (shot.t > 0.26) {
+                if (!shot.from) shot.from = { x: lastBallX, y: g - BALL };
+                var f = clamp((shot.t - 0.26) / 0.34, 0, 1);
+                var tx = GOAL * 0.45, ty = g - 15;
+                ballX = mix(shot.from.x, tx, f); ballY = mix(shot.from.y, ty, f) - Math.sin(Math.PI * f) * 14;
+                ballRot -= 0.5;
+                if (f >= 1) netKick = Math.min(1, netKick + dt * 8);
+                if (shot.t > 0.62) { celebrate = Math.min(1, celebrate + dt * 6); }
+                if (shot.t > 0.85) api.done = true;
+              }
+              if (celebrate > 0) {
+                // חגיגה: ידיים למעלה, קפיצה קטנה
+                arms[0] = { up: mix(arms[0].up, Math.PI - 0.75, celebrate), el: mix(arms[0].el, 0.2, celebrate) };
+                arms[1] = { up: mix(arms[1].up, Math.PI + 0.7, celebrate), el: mix(arms[1].el, -0.2, celebrate) };
+                legs[0] = { thigh: mix(legs[0].thigh, 0.1, celebrate), knee: mix(legs[0].knee, 0.25, celebrate) };
+                legs[1] = { thigh: mix(legs[1].thigh, -0.1, celebrate), knee: mix(legs[1].knee, 0.25, celebrate) };
+                lean = mix(lean, -0.12, celebrate);
+              }
+            }
+            netKick = Math.max(0, netKick - dt * (shot && shot.t > 0.7 ? 1.2 : 0));
+
+            var hy = g - lowest(legs) - (celebrate ? Math.abs(Math.sin(shot.t * 10)) * 3 * celebrate : 0);
+
+            if (!shot || shot.t <= 0.26) {
+              // כדרור: הכדור נדחף קדימה בכל נגיעה ונעצר עד הנגיעה הבאה
+              var u = (((phi - TOUCH) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI);
+              var runBall = touchLead + 9 * Math.pow(Math.sin(Math.PI * u), 0.85);
+              var runBallY = g - BALL - (u < 0.12 ? Math.sin(u / 0.12 * Math.PI) * 2.5 : 0);
+              // ג'אגלינג: הכדור עולה ויורד מעל כף הרגל
+              var jh = 4 * 30 * jug * (1 - jug);
+              var jugBall = jugLead, jugBallY = g - 15 - jh;
+              var lead = mix(jugBall, runBall, runW);
+              ballX = px - lead; ballY = mix(jugBallY, runBallY, runW);
+              if (lastBallX != null) ballRot -= (lastBallX - ballX) / BALL;
+            }
+            lastBallX = ballX;
+
+            drawGoal();
+            // צל
+            ctx.fillStyle = 'rgba(0,0,0,.5)';
+            ctx.beginPath(); ctx.ellipse(px, g + 0.5, 9, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(ballX, g + 0.5, 3.5 * clamp(1 - (g - ballY - BALL) / 40, 0.3, 1), 1, 0, 0, Math.PI * 2); ctx.fill();
+            drawPlayer(px, hy, legs, arms, lean, -1);
+            drawBall(ballX, ballY, ballRot);
+          }
+        };
+        return api;
+      }
+
       (function () {
         var el = document.getElementById('boot');
         if (!el) return;
         var q = function (s) { return el.querySelector(s); };
-        var fill = q('.boot__fill'), track = q('.boot__track'), player = q('.boot__player'), ground = q('.boot__ground');
-        var pctEl = q('.boot__pct'), labelEl = q('.boot__label'), puffs = el.querySelectorAll('.boot__puff');
-        var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var fill = q('.boot__fill'), pctEl = q('.boot__pct'), labelEl = q('.boot__label');
+        var player = null;
+        try { player = createDribbler(q('.boot__stage canvas'), { goalW: 34 }); } catch (e) { player = null; }
         var SLOW = 2500, MAX_SPEED = 55, END_SPEED = 160; // אחוזים לשנייה
         var shown = 0, target = 4, cap = 34, finished = false, mountedAt = 0, lastStart = 0, reqs = [];
-        var angle = 0, lastT = 0, phase = 0, puffAt = 0, puffI = 0, goalAt = 0;
+        var lastT = 0, goalAt = 0;
         var LABELS = [[40, 'טוען את האפליקציה'], [60, 'מתחבר לשרת'], [100, 'טוען את הנתונים']];
         var label = function (v) { for (var i = 0; i < LABELS.length; i++) if (v < LABELS[i][0]) return LABELS[i][1]; return 'גול! ⚽'; };
         // כמה מהבקשות "גמורות": שחזרו, או איטיות מדי מכדי לחכות להן. בקשה
@@ -108,31 +318,16 @@
           // קצב אחיד: לא יותר מ-MAX_SPEED אחוזים בשנייה (בסיום מהר יותר)
           var step = Math.min(target - shown, (finished ? END_SPEED : MAX_SPEED) * dt);
           if (step > 0) shown += step;
-          var w = track.clientWidth || 260;
-          // בגול גולי ממשיך פנימה לרשת
-          var into = goalAt ? Math.min(1, (now - goalAt) / 300) * 20 : 0;
-          var px = shown / 100 * w + into, moved = Math.max(0, step) / 100 * w + (goalAt ? 20 * dt / 0.3 : 0);
-          // גולי: מתגלגל לפי המרחק (רדיוס 15), נגיעה בכדור בכל חצי סיבוב
-          angle -= moved / 15 * 57.3;
-          var speed = moved / dt;
-          phase += dt * (speed > 6 ? 11 : 4);
-          var hop = still ? 0 : Math.abs(Math.sin(phase)) * (speed > 6 ? 9 : 3);
-          if (!still && speed > 6 && Math.abs(Math.sin(phase)) < 0.12 && now - puffAt > 160) {
-            puffAt = now; var p = puffs[puffI++ % puffs.length];
-            p.style.right = px + 'px';
-            p.animate([{ opacity: .9, transform: 'translate(0,0) scale(1)' }, { opacity: 0, transform: 'translate(' + (6 + Math.random() * 6) + 'px,-' + (4 + Math.random() * 5) + 'px) scale(.4)' }], { duration: 420, easing: 'ease-out' });
-          }
-          player.style.transform = 'translate(' + (-px) + 'px,' + (-hop) + 'px) rotate(' + angle.toFixed(1) + 'deg)';
-          ground.style.transform = 'translateX(' + (-px) + 'px) scale(' + (1 - hop / 22).toFixed(2) + ')';
+          if (player) player.frame(dt, shown / 100);
           fill.style.width = shown.toFixed(2) + '%';
           var n = Math.floor(shown);
           pctEl.textContent = n + '%';
           labelEl.textContent = label(finished && shown >= 99.9 ? 100 : Math.min(n, 99));
           el.setAttribute('aria-valuenow', String(n));
           if (finished && shown >= 100) {
-            if (!goalAt) { goalAt = now; el.classList.add('boot--goal'); }
-            // רגע של "גול!" ואז המסך נעלם
-            if (now - goalAt > 380) return hide();
+            if (!goalAt) { goalAt = now; if (player) player.shoot(); }
+            // הבעיטה והגול, ואז המסך נעלם (ממילא אחרי שנייה לכל היותר)
+            if (!player || player.done || now - goalAt > 1000) return hide();
           }
           requestAnimationFrame(tick);
         };
