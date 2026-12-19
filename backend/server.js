@@ -319,7 +319,11 @@ const weekHasUnscoredResults = async (week) => {
   ).sort({ resultUpdatedAt: -1 });
   if (!newest?.resultUpdatedAt) return false;
   if (!week.scoresCalculatedAt) return true;
-  return newest.resultUpdatedAt > week.scoresCalculatedAt;
+  if (newest.resultUpdatedAt > week.scoresCalculatedAt) return true;
+  // הימור על משחק שכבר הסתיים שהשתנה אחרי החישוב (מנהל תיקן) - רשת ביטחון
+  // אם החישוב המיידי (routes/bets.js) נכשל
+  const scored = await Match.find({ weekId: week._id, 'result.team1Goals': { $ne: null }, 'result.team2Goals': { $ne: null } }).distinct('_id');
+  return scored.length > 0 && !!(await require('./models/Bet').exists({ matchId: { $in: scored }, updatedAt: { $gt: week.scoresCalculatedAt } }));
 };
 
 // קריאות פנימיות הולכות לשרת הזה עצמו, ולא לכתובת קבועה: אחרת שרת הניסוי
