@@ -41,7 +41,7 @@
       @keyframes boot-shine { to { transform: translateX(-100%) } }
       /* גולי על הקו: מתגלגל לפי המרחק, וקופץ בכל נגיעה */
       /* השער בקצה השורה */
-      .boot__stage { position: relative; height: 66px; margin-left: -34px; }
+      .boot__stage { position: relative; height: 76px; margin-left: -34px; }
       .boot__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
       @media (prefers-reduced-motion: reduce) { .boot__logo, .boot__fill::after { animation: none } }
     </style>
@@ -88,8 +88,10 @@
 
         var lastBallY = null, phi = 0, runW = 0, jug = 0, jugLeg = 0, ballRot = 0, lastBallX = null;
         var shot = null, celebrate = 0, netKick = 0, lastPx = null, clock = 0;
-        // שני שחקני הגנה בדרך: את הראשון עוברים ב"קשת" (הכדור מעל הראש), את השני בין הרגליים
-        var defs = [{ at: 0.3, type: 'rainbow' }, { at: 0.78, type: 'nutmeg' }];
+        // שני שחקני הגנה בדרך: הראשון גולש לרגליים והשחקן קופץ מעליו,
+        // לשני הכדור עובר בין הרגליים והשחקן עוקף אותו מאחור
+        var defs = [{ at: 0.3, type: 'slide', say: 'קפיצה!' }, { at: 0.78, type: 'nutmeg', say: 'בין הרגליים!' }];
+        var TRICK = { slide: 0.62, nutmeg: 0.75 }; // משך המהלך בשניות
         for (var di = 0; di < defs.length; di++) { defs[di].t = -1; defs[di].got = false; }
 
         var mix = function (a, b, t) { return a + (b - a) * t; };
@@ -154,10 +156,10 @@
           ctx.restore();
         };
 
-        var drawPlayer = function (hx, hy, legs, arms, lean, face, cols) {
+        var drawPlayer = function (hx, hy, legs, arms, lean, face, cols, sc) {
           // face: -1 = פונה שמאלה (כיוון הריצה)
           ctx.save();
-          ctx.translate(hx, hy); ctx.scale(face, 1);
+          ctx.translate(hx, hy); ctx.scale(face * (sc || 1), sc || 1);
           ctx.lineCap = 'round'; ctx.lineJoin = 'round';
           var FAR = cols ? cols[1] : '#8a94a1', NEAR = cols ? cols[0] : '#f8fafc';
           var sx = TORSO * Math.sin(lean), sy = -TORSO * Math.cos(lean);
@@ -192,44 +194,52 @@
           return m;
         };
 
-        // שחקן ההגנה: עומד, נכנס לעמידת הגנה כשהתוקף מתקרב, ואחרי התרגיל מסתובב - הראשון תופס את הראש, השני נופל
+        // שחקן ההגנה: עומד, נכנס לעמידת הגנה כשהתוקף מתקרב, ואז:
+        //   slide  - גולש לרגליים של התוקף, נשאר על הדשא ותופס את הראש
+        //   nutmeg - פותח רגליים, הכדור עובר ביניהן, הוא מסתובב ונופל על הישבן
+        var smooth = function (v) { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
         var drawDefender = function (d, px, g) {
           var rel = px - d.x, t = d.t;
-          var j = t < 0 ? clamp((95 - rel) / 50, 0, 1) : 1;
-          j = j * j * (3 - 2 * j);
+          var j = smooth(t < 0 ? (100 - rel) / 50 : 1);
           var sway = Math.sin(clock * 6 + d.at * 9) * 0.06 * j;
-          var wide = 0.12 + 0.3 * j + sway + (d.type === 'nutmeg' && t >= 0 && t < 0.35 ? 0.12 : 0);
+          var wide = 0.12 + 0.3 * j + sway;
           var legs = [{ thigh: wide, knee: 0.15 + 0.45 * j }, { thigh: -wide, knee: 0.15 + 0.45 * j }];
           var arms = [{ up: mix(0.15, 1.15, j), el: 0.3 }, { up: mix(-0.15, -0.8, j), el: 0.3 }];
-          var lean = mix(0.02, 0.16, j), face = 1, hop = 0;
-          if (t >= 0) {
-            if (d.type === 'rainbow' && t < 0.42) {
-              // קופץ לחסום את הכדור שעף מעליו
-              hop = Math.sin(Math.PI * t / 0.42) * 7;
-              arms[0] = { up: mix(arms[0].up, Math.PI - 0.25, clamp(t / 0.12, 0, 1)), el: 0.1 };
-              legs = [{ thigh: 0.1, knee: 0.5 }, { thigh: -0.05, knee: 0.6 }];
-            }
-            var turn = clamp((t - (d.type === 'rainbow' ? 0.25 : 0.3)) / 0.12, 0, 1);
-            if (turn > 0.5) face = -1;
-            var close = clamp((t - 0.35) / 0.25, 0, 1);
-            if (close > 0) legs = [{ thigh: mix(legs[0].thigh, 0.08, close), knee: mix(legs[0].knee, 0.12, close) }, { thigh: mix(legs[1].thigh, -0.06, close), knee: mix(legs[1].knee, 0.12, close) }];
-            lean = mix(lean, -0.04, turn);
-            // ידיים על הראש
-            var h = clamp((t - 0.55) / 0.2, 0, 1);
-            if (h > 0 && d.type === 'rainbow') arms = [{ up: mix(arms[0].up, Math.PI - 0.3, h), el: mix(arms[0].el, 2.55, h) }, { up: mix(arms[1].up, Math.PI + 0.3, h), el: mix(arms[1].el, -2.55, h) }];
-            // אחרי השחלה: מסתובב ונופל על הישבן
-            var fall = d.type === 'nutmeg' ? clamp((t - 0.45) / 0.28, 0, 1) : 0;
+          var lean = mix(0.02, 0.16, j), face = 1, hx = d.x;
+          if (t >= 0 && d.type === 'slide') {
+            var sl = smooth(t / 0.24), up = smooth((t - 1.0) / 0.3), h1 = smooth((t - 1.15) / 0.25);
+            hx = d.x + 16 * sl;
+            legs = [{ thigh: mix(legs[0].thigh, 1.5, sl), knee: mix(legs[0].knee, 0.04, sl) }, { thigh: mix(legs[1].thigh, 1.05, sl), knee: mix(legs[1].knee, 1.0, sl) }];
+            lean = mix(mix(lean, -1.2, sl), -0.45, up);
+            arms = [{ up: mix(arms[0].up, -2.0, sl), el: mix(0.3, 0.2, sl) }, { up: mix(arms[1].up, -2.4, sl), el: 0.2 }];
+            if (h1 > 0) arms = [{ up: mix(arms[0].up, Math.PI - 0.3, h1), el: mix(arms[0].el, 2.55, h1) }, { up: mix(arms[1].up, Math.PI + 0.3, h1), el: mix(arms[1].el, -2.55, h1) }];
+          } else if (t >= 0) {
+            // השחלה: רגליים פתוחות לרווחה עד שהכדור עובר, ואז סיבוב ונפילה
+            var open = smooth(t / 0.15) * (1 - smooth((t - 0.5) / 0.2));
+            legs = [{ thigh: mix(legs[0].thigh, 0.75, open), knee: mix(legs[0].knee, 0.3, open) }, { thigh: mix(legs[1].thigh, -0.75, open), knee: mix(legs[1].knee, 0.3, open) }];
+            if (t > 0.6) face = -1;
+            var fall = smooth((t - 0.7) / 0.3);
             if (fall > 0) {
-              fall = fall * fall * (3 - 2 * fall);
               legs = [{ thigh: mix(legs[0].thigh, 1.45, fall), knee: mix(legs[0].knee, 0.35, fall) }, { thigh: mix(legs[1].thigh, 1.2, fall), knee: mix(legs[1].knee, 0.7, fall) }];
               lean = mix(lean, -0.55, fall);
               arms = [{ up: mix(arms[0].up, -0.7, fall), el: mix(arms[0].el, 0.25, fall) }, { up: mix(arms[1].up, -0.9, fall), el: mix(arms[1].el, 0.2, fall) }];
             }
           }
-          var hy = g - lowest(legs) - hop;
+          var hy = g - lowest(legs);
           ctx.fillStyle = 'rgba(0,0,0,.5)';
-          ctx.beginPath(); ctx.ellipse(d.x, g + 0.5, 9 - hop * 0.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-          drawPlayer(d.x, hy, legs, arms, lean, face, ['#f87171', '#8f3434']);
+          ctx.beginPath(); ctx.ellipse(hx, g + 0.5, 9, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+          drawPlayer(hx, hy, legs, arms, lean, face, ['#f87171', '#8f3434']);
+        };
+        // כיתוב קטן שקופץ מעל המהלך
+        var drawSay = function (d, g) {
+          var a = d.t - 0.3;
+          if (d.t < 0 || a < 0 || a > 1.1) return;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, a / 0.12, (1.1 - a) / 0.3);
+          ctx.font = '800 10.5px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fde047'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 3;
+          ctx.fillText(d.say, d.x, g - 50 - 7 * Math.min(1, a / 0.4));
+          ctx.restore();
         };
 
         var api = {
@@ -242,10 +252,23 @@
             var g = ground();
             // מימין לשמאל; ב-100% השחקן עוצר כ-50 פיקסלים לפני השער ובועט משם
             var run = W - 10 - GOAL - 50;
-            var px = W - 10 - clamp(frac, 0, 1) * run;
+            var prog = W - 10 - clamp(frac, 0, 1) * run;
+            for (var dk = 0; dk < defs.length; dk++) defs[dk].x = W - 10 - defs[dk].at * run;
+            // מהלך: כשמגיעים למגן, השחקן עובר אותו בקצב של המהלך עצמו - גם אם הטעינה
+            // נעצרה באמצע. אחרי המהלך הוא מחכה מעבר למגן עד שההתקדמות משיגה אותו
+            var px = prog, jumpY = 0, depth = 0, tuck = 0;
+            for (var m = 0; m < defs.length; m++) {
+              var dm = defs[m];
+              if (dm.t < 0 && !shot && prog - dm.x < 40) { dm.t = 0; dm.sx = lastPx == null ? prog : lastPx; }
+              if (dm.t < 0) continue;
+              dm.t += dt;
+              var fm = clamp(dm.t / TRICK[dm.type], 0, 1);
+              px = Math.min(px, mix(dm.sx, dm.x - 22, fm));
+              if (fm < 1 && dm.type === 'slide') { var jf = clamp((fm - 0.12) / 0.76, 0, 1); jumpY = Math.sin(Math.PI * jf) * 17; tuck = Math.sin(Math.PI * jf); }
+              if (fm < 1 && dm.type === 'nutmeg') depth = Math.sin(Math.PI * fm);
+            }
             var speed = lastPx == null || dt <= 0 ? 0 : Math.abs(lastPx - px) / dt;
             lastPx = px; clock += dt;
-            for (var dk = 0; dk < defs.length; dk++) defs[dk].x = W - 10 - defs[dk].at * run;
             runW += ((speed > 12 ? 1 : 0) - runW) * Math.min(1, dt * 6);
             var cad = Math.max(speed, 40) / STRIDE; // מחזורים לשנייה
             phi += 2 * Math.PI * cad * dt * runW;
@@ -267,6 +290,13 @@
               { up: mix(0.25, -0.75 * Math.sin(phi + Math.PI), runW), el: mix(0.5, 1.55, runW) }
             ];
             var lean = mix(0.06, 0.26, runW);
+            if (tuck > 0) {
+              // קפיצה מעל המגן: ברכיים למעלה, ידיים לצדדים
+              legs[0] = { thigh: mix(legs[0].thigh, 0.95, tuck), knee: mix(legs[0].knee, 1.5, tuck) };
+              legs[1] = { thigh: mix(legs[1].thigh, -0.2, tuck), knee: mix(legs[1].knee, 1.7, tuck) };
+              arms[0] = { up: mix(arms[0].up, 1.9, tuck), el: mix(arms[0].el, 0.3, tuck) };
+              arms[1] = { up: mix(arms[1].up, -1.6, tuck), el: mix(arms[1].el, 0.3, tuck) };
+            }
 
             // ── בעיטה לשער ──
             var ballX, ballY;
@@ -298,7 +328,7 @@
             }
             netKick = Math.max(0, netKick - dt * (shot && shot.t > 0.7 ? 1.2 : 0));
 
-            var hy = g - lowest(legs) - (celebrate ? Math.abs(Math.sin(shot.t * 10)) * 3 * celebrate : 0);
+            var hy = g - lowest(legs) - (celebrate ? Math.abs(Math.sin(shot.t * 10)) * 3 * celebrate : 0) - jumpY - 6 * depth;
 
             if (!shot || shot.t <= 0.26) {
               // כדרור: הכדור נדחף קדימה בכל נגיעה ונעצר עד הנגיעה הבאה
@@ -311,25 +341,20 @@
               var lead = mix(jugBall, runBall, runW);
               ballX = px - lead; ballY = mix(jugBallY, runBallY, runW);
 
-              // תרגילים: כשמגיעים לשחקן ההגנה הכדור עובר אותו (מעל הראש או בין הרגליים)
-              // ומחכה מאחוריו עד שהתוקף אוסף אותו
+              // המהלכים: הכדור עובר את המגן (בהקפצה מעליו או בגלגול בין הרגליים)
+              // ומחכה מאחוריו עד שהשחקן אוסף אותו
               var trick = null;
               for (var i = 0; i < defs.length; i++) {
                 var d = defs[i];
-                if (d.t < 0 && px - d.x < 34) { d.t = 0; d.from = { x: lastBallX != null ? lastBallX : ballX, y: lastBallY != null ? lastBallY : ballY }; d.land = d.x - 34; }
-                if (d.t < 0) continue;
-                d.t += dt;
-                if (d.got) continue;
-                var rb = d.type === 'rainbow', dur = rb ? 0.42 : 0.26, f = clamp(d.t / dur, 0, 1);
-                var e = rb ? f : 1 - (1 - f) * (1 - f);
-                var bx = mix(d.from.x, d.land, e) - (f >= 1 ? Math.min(5, (d.t - dur) * 12) : 0);
-                if (f >= 1 && ballX <= bx + 1) { d.got = true; continue; }
-                trick = { x: bx, y: rb ? mix(d.from.y, g - BALL, f) - Math.sin(Math.PI * f) * 40 : g - BALL };
-                if (rb && d.t < 0.16) {
-                  // הקשת: הרגל האחורית מרימה את הכדור בעקב
-                  var k = Math.sin(Math.PI * d.t / 0.16);
-                  legs[1] = { thigh: mix(legs[1].thigh, -0.55, k), knee: mix(legs[1].knee, 1.9, k) };
-                }
+                if (d.t < 0 || d.got) continue;
+                if (!d.from) d.from = { x: lastBallX != null ? lastBallX : ballX, y: lastBallY != null ? lastBallY : ballY };
+                var sld = d.type === 'slide';
+                var fb = sld ? clamp((d.t - 0.06) / 0.6, 0, 1) : clamp(d.t / 0.5, 0, 1);
+                var e = sld ? fb : 1 - (1 - fb) * (1 - fb);
+                var land = d.x - 36, rest = fb >= 1 ? Math.min(5, (d.t - (sld ? 0.66 : 0.5)) * 12) : 0;
+                var bx = mix(d.from.x, land, e) - rest;
+                if (fb >= 1 && ballX <= bx + 1) { d.got = true; continue; }
+                trick = { x: bx, y: sld ? mix(d.from.y, g - BALL, fb) - Math.sin(Math.PI * fb) * 24 : g - BALL };
               }
               if (trick) { ballX = trick.x; ballY = trick.y; }
               if (lastBallX != null) ballRot -= (lastBallX - ballX) / BALL;
@@ -341,8 +366,12 @@
             ctx.fillStyle = 'rgba(0,0,0,.5)';
             ctx.beginPath(); ctx.ellipse(px, g + 0.5, 9, 1.6, 0, 0, Math.PI * 2); ctx.fill();
             ctx.beginPath(); ctx.ellipse(ballX, g + 0.5, 3.5 * clamp(1 - (g - ballY - BALL) / 40, 0.3, 1), 1, 0, 0, Math.PI * 2); ctx.fill();
+            // בהשחלה השחקן עוקף מאחורי המגן: קטן וכהה מעט יותר, ומצויר לפניו
+            var behind = depth > 0.05;
+            if (behind) { ctx.save(); ctx.globalAlpha = 1 - 0.3 * depth; drawPlayer(px, hy, legs, arms, lean, -1, null, 1 - 0.14 * depth); ctx.restore(); }
             for (var dd = 0; dd < defs.length; dd++) drawDefender(defs[dd], px, g);
-            drawPlayer(px, hy, legs, arms, lean, -1);
+            if (!behind) drawPlayer(px, hy, legs, arms, lean, -1);
+            for (var ds = 0; ds < defs.length; ds++) drawSay(defs[ds], g);
             drawBall(ballX, ballY, ballRot);
           }
         };
