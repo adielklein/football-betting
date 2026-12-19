@@ -90,7 +90,7 @@
         var shot = null, celebrate = 0, netKick = 0, lastPx = null, clock = 0;
         // שני שחקני הגנה בדרך: הראשון גולש לרגליים והשחקן קופץ מעליו,
         // לשני הכדור עובר בין הרגליים והשחקן עוקף אותו מאחור
-        var defs = [{ at: 0.3, type: 'slide', say: 'קפיצה!' }, { at: 0.78, type: 'nutmeg', say: 'בין הרגליים!' }];
+        var defs = [{ at: 0.3, type: 'slide' }, { at: 0.78, type: 'nutmeg' }];
         var TRICK = { slide: 0.62, nutmeg: 0.75 }; // משך המהלך בשניות
         for (var di = 0; di < defs.length; di++) { defs[di].t = -1; defs[di].got = false; }
 
@@ -230,18 +230,6 @@
           ctx.beginPath(); ctx.ellipse(hx, g + 0.5, 9, 1.6, 0, 0, Math.PI * 2); ctx.fill();
           drawPlayer(hx, hy, legs, arms, lean, face, ['#f87171', '#8f3434']);
         };
-        // כיתוב קטן שקופץ מעל המהלך
-        var drawSay = function (d, g) {
-          var a = d.t - 0.3;
-          if (d.t < 0 || a < 0 || a > 1.1) return;
-          ctx.save();
-          ctx.globalAlpha = Math.min(1, a / 0.12, (1.1 - a) / 0.3);
-          ctx.font = '800 10.5px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center';
-          ctx.fillStyle = '#fde047'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 3;
-          ctx.fillText(d.say, d.x, g - 50 - 7 * Math.min(1, a / 0.4));
-          ctx.restore();
-        };
-
         var api = {
           done: false,
           resize: resize,
@@ -371,7 +359,6 @@
             if (behind) { ctx.save(); ctx.globalAlpha = 1 - 0.3 * depth; drawPlayer(px, hy, legs, arms, lean, -1, null, 1 - 0.14 * depth); ctx.restore(); }
             for (var dd = 0; dd < defs.length; dd++) drawDefender(defs[dd], px, g);
             if (!behind) drawPlayer(px, hy, legs, arms, lean, -1);
-            for (var ds = 0; ds < defs.length; ds++) drawSay(defs[ds], g);
             drawBall(ballX, ballY, ballRot);
           }
         };
