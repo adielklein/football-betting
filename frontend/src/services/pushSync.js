@@ -42,6 +42,27 @@ const deviceModel = async () => {
   }
 };
 
+// שומר ל-service worker את מה שהוא צריך כדי להירשם מחדש לבד כשהדפדפן
+// מחליף את כתובת הדחיפה (pushsubscriptionchange ב-public/service-worker.js):
+// כתובת השרת, מפתח ה-VAPID והכתובת הנוכחית. חייב להתאים לשמות שם
+const PUSH_META_CACHE = 'gamball-push-meta';
+const PUSH_META_URL = '/__push-meta';
+const savePushMeta = async (endpoint, key) => {
+  try {
+    if (!('caches' in window)) return;
+    const c = await caches.open(PUSH_META_CACHE);
+    const prev = await c.match(PUSH_META_URL).then((r) => (r ? r.json() : {})).catch(() => ({}));
+    let publicKey = key || prev.key;
+    if (!publicKey) {
+      const keyData = await fetch(`${API_URL}/notifications/vapid-public-key`).then((r) => r.json()).catch(() => null);
+      publicKey = keyData?.publicKey || null;
+    }
+    await c.put(PUSH_META_URL, new Response(JSON.stringify({ api: API_URL, key: publicKey, endpoint }), { headers: { 'Content-Type': 'application/json' } }));
+  } catch (error) {
+    // לא קריטי: בלי זה החיבור מחדש יקרה בפתיחה הבאה של האפליקציה
+  }
+};
+
 const isSupported = () =>
   'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 
@@ -58,6 +79,7 @@ export async function syncPushSubscription(user) {
   try {
     const registration = await navigator.serviceWorker.ready;
     let subscription = await registration.pushManager.getSubscription();
+    let vapidKey = null;
 
     // ההרשאה ניתנה אבל המנוי נעלם - נרשמים מחדש בשקט, במקום להשאיר את
     // המשתמש בלי התראות בלי שידע
@@ -66,6 +88,7 @@ export async function syncPushSubscription(user) {
         const keyRes = await fetch(`${API_URL}/notifications/vapid-public-key`);
         const keyData = await keyRes.json();
         if (keyData.publicKey) {
+          vapidKey = keyData.publicKey;
           subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
@@ -85,6 +108,7 @@ export async function syncPushSubscription(user) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, subscription, silent: true, model: await deviceModel() })
     }).catch((syncError) => console.warn('Subscription sync failed:', syncError));
+    await savePushMeta(subscription.endpoint, vapidKey);
 
     return subscription;
   } catch (error) {

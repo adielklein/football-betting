@@ -131,6 +131,9 @@ const userSchema = new mongoose.Schema({
     // למסך הניהול ולהתראה למנהל (services/pushLost.js)
     lostAt: { type: Date, default: null },
     lostCount: { type: Number, default: 0 },
+    // כתובות דחיפה שמתו לאחרונה (עד 5) - כדי שכשהדפדפן מודיע על כתובת חדשה
+    // (services/pushResubscribe.js) עוד אפשר לדעת של מי היא
+    goneEndpoints: { type: [{ _id: false, endpoint: String, at: Date, userAgent: String, model: String }], default: [] },
     // התראה אחרונה שהמכשיר אישר שקיבל (ה-service worker מדווח)
     lastDeliveredAt: { type: Date, default: null }
   },

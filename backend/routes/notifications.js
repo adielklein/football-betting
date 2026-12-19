@@ -733,6 +733,17 @@ router.post('/received', async (req, res) => {
   }
 });
 
+// הדפדפן החליף את כתובת הדחיפה, וה-service worker מודיע ברקע (בלי פרטי
+// כניסה - הכתובת הישנה היא ההוכחה). services/pushResubscribe.js
+router.post('/resubscribe', async (req, res) => {
+  try {
+    const r = await require('../services/pushResubscribe').resubscribe(req.body || {});
+    res.status(r.ok ? 200 : r.reason === 'invalid' ? 400 : 404).json(r);
+  } catch (error) {
+    res.status(500).json({ ok: false });
+  }
+});
+
 // אחרי "בדיקה": האם המכשיר אישר שההתראה הגיעה (מנהל ראשי בלבד)
 router.get('/delivery/:userId', async (req, res) => {
   try {

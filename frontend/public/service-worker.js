@@ -3,7 +3,7 @@
 console.log('🔧 Service Worker loading...');
 
 // גרסה - שנה את זה כדי לאלץ עדכון
-const CACHE_VERSION = 'v1.3.8'; // אישור הגעה של התראות
+const CACHE_VERSION = 'v1.3.9'; // חיבור מחדש להתראות כשהדפדפן מחליף כתובת
 const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 
 // ========================================
@@ -18,7 +18,11 @@ const CACHE_NAME = `football-betting-${CACHE_VERSION}`;
 //           מהחשבון (App.js), כדי שמשתמש אחר באותו מכשיר לא יראה אותן.
 const SHELL_CACHE = 'gamball-shell-v1';
 const API_CACHE = 'gamball-api-v1';
-const KEEP = [CACHE_NAME, SHELL_CACHE, API_CACHE];
+// מה שה-service worker צריך כדי להירשם מחדש להתראות בלי האפליקציה פתוחה
+// (כתובת השרת, מפתח ה-VAPID והכתובת האחרונה). האפליקציה כותבת (pushSync.js)
+const PUSH_META_CACHE = 'gamball-push-meta';
+const PUSH_META_URL = '/__push-meta';
+const KEEP = [CACHE_NAME, SHELL_CACHE, API_CACHE, PUSH_META_CACHE];
 const SHELL_FILES = ['/', '/manifest.json', '/logo192.png', '/gamball-logo.jpeg', '/favicon-32x32.png'];
 
 // התקנת Service Worker
@@ -258,6 +262,39 @@ self.addEventListener('push', (event) => {
 });
 
 // טיפול בלחיצה על התראה
+// הדפדפן החליף את כתובת הדחיפה של המכשיר (או ביטל אותה). בלי הטיפול הזה
+// השרת נשאר עם הכתובת הישנה עד שהשחקן פותח את האפליקציה, וההתראות לא מגיעות.
+// כאן נרשמים מחדש ומודיעים לשרת מיד, ברקע. לא כל דפדפן מפעיל את האירוע
+// (כרום באנדרואיד לא תמיד) - ואז הסנכרון בפתיחת האפליקציה עדיין מתקן.
+const readPushMeta = () => caches.open(PUSH_META_CACHE)
+  .then((c) => c.match(PUSH_META_URL)).then((r) => (r ? r.json() : null)).catch(() => null);
+const b64ToBytes = (b64) => {
+  const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (ch) => ch.charCodeAt(0));
+};
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    const meta = await readPushMeta();
+    if (!meta || !meta.api) return;
+    const oldEndpoint = (event.oldSubscription && event.oldSubscription.endpoint) || meta.endpoint;
+    if (!oldEndpoint) return;
+    let sub = event.newSubscription || await self.registration.pushManager.getSubscription();
+    if (!sub && meta.key) {
+      sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(meta.key) });
+    }
+    if (!sub || sub.endpoint === oldEndpoint) return;
+    const res = await fetch(meta.api + '/notifications/resubscribe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oldEndpoint, subscription: sub.toJSON() })
+    });
+    if (res.ok) {
+      const c = await caches.open(PUSH_META_CACHE);
+      await c.put(PUSH_META_URL, new Response(JSON.stringify({ ...meta, endpoint: sub.endpoint }), { headers: { 'Content-Type': 'application/json' } }));
+    }
+    console.log('🔁 [SW] pushsubscriptionchange →', res.status);
+  })().catch((e) => console.warn('🔁 [SW] resubscribe failed:', e)));
+});
+
 self.addEventListener('notificationclick', (event) => {
   console.log('👆 [SW] Notification clicked:', event.notification);
   

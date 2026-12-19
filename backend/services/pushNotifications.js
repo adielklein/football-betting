@@ -69,6 +69,7 @@ async function removeDeadSubscriptions(user, deadEndpoints) {
   if (!deadEndpoints || deadEndpoints.length === 0) return 0;
 
   const before = getUserSubscriptions(user).length;
+  require('./pushResubscribe').rememberGone(user, deadEndpoints);
 
   if (Array.isArray(user.pushSettings?.subscriptions)) {
     user.pushSettings.subscriptions = user.pushSettings.subscriptions.filter(
