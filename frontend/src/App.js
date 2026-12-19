@@ -30,6 +30,14 @@ const AdminView = lazyWithReload(() => import('./components/admin/AdminView'));
 // שמשתמשים בו (גם אם צריך קודם להתחבר או להירשם)
 takeJoinCodeFromUrl();
 
+// שורת הטעינה (index.html): המסך הראשון עלה (אצל המנהל - אחרי שהקובץ שלו
+// ירד, כי זה בתוך ה-Suspense). מעכשיו היא מתקדמת לפי הבקשות הראשונות לשרת,
+// ונעלמת כשכולן חזרו
+function BootReady() {
+  useEffect(() => { window.__boot?.mounted(); }, []);
+  return null;
+}
+
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -352,19 +360,21 @@ function App() {
       <div className="App" style={justLoggedIn ? { animation: 'appEnter .45s ease-out both' } : undefined}>
       {currentUser?.viewAs && <ViewAsBanner user={currentUser} />}
       {!currentUser ? (
-        <Login onLogin={handleLogin} notice={loginNotice} inviteCode={getPendingJoin()} />
+        <><BootReady /><Login onLogin={handleLogin} notice={loginNotice} inviteCode={getPendingJoin()} /></>
       ) : currentUser.role === 'admin' ? (
         <Suspense fallback={<div className="loading" style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--text-3, #5f6670)' }}><BallLoader size={48} /><div style={{ marginTop: '0.6rem' }}>טוען...</div></div>}>
+          <BootReady />
           <AdminView key={currentUser.id || currentUser._id} user={currentUser} onLogout={handleLogout} />
         </Suspense>
       ) : (
+        <><BootReady />
         <PlayerView
           key={currentUser.id || currentUser._id}
           user={currentUser}
           onLogout={handleLogout}
           onThemeChange={handleThemeChange}
           onProfileChange={handleProfileChange}
-        />
+        /></>
       )}
 
       <ToastHost />

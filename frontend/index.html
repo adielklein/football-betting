@@ -30,6 +30,22 @@
       @keyframes boot-roll { 0%, 100% { transform: translateX(-26px) rotate(-22deg) } 50% { transform: translateX(26px) rotate(22deg) } }
       @keyframes boot-shadow { 0%, 100% { transform: translateX(-26px) } 50% { transform: translateX(26px) } }
       @media (prefers-reduced-motion: reduce) { .boot__goli, .boot__shadow { animation: none } }
+      /* מסך הטעינה מחוץ ל-root: נשאר מעל האפליקציה עד שהמסך הראשון מוכן, ואז נעלם */
+      #boot { z-index: 2147483000; transition: opacity .4s ease, visibility .4s; }
+      #boot.boot--out { opacity: 0; visibility: hidden; pointer-events: none; }
+      #boot.boot--out .boot__goli { transform: scale(1.12); transition: transform .4s ease; }
+      .boot__bar { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 9vh); transform: translateX(-50%); width: min(260px, 68vw); }
+      .boot__meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,.55); letter-spacing: .2px; }
+      .boot__pct { font-variant-numeric: tabular-nums; color: rgba(255,255,255,.92); font-weight: 800; font-size: 13px; direction: ltr; }
+      .boot__track { position: relative; height: 6px; border-radius: 99px; background: rgba(255,255,255,.09); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+      .boot__fill { position: absolute; inset: 0 0 0 auto; width: 0%; border-radius: inherit; overflow: hidden;
+        background: linear-gradient(270deg, #16a34a, #22c55e 45%, #22d3ee); box-shadow: 0 0 12px rgba(34,211,238,.45), 0 0 3px rgba(34,197,94,.6); }
+      .boot__fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, transparent, rgba(255,255,255,.45), transparent); transform: translateX(100%); animation: boot-shine 1.4s ease-in-out infinite; }
+      .boot__tip { position: absolute; top: 50%; right: 0%; width: 12px; height: 12px; margin: -6px -6px 0 0; border-radius: 50%; background: #e9fdff;
+        box-shadow: 0 0 0 3px rgba(34,211,238,.25), 0 0 14px 3px rgba(34,211,238,.75); }
+      .boot--done .boot__tip { box-shadow: 0 0 0 4px rgba(34,197,94,.3), 0 0 18px 5px rgba(34,197,94,.8); }
+      @keyframes boot-shine { to { transform: translateX(-100%) } }
+      @media (prefers-reduced-motion: reduce) { .boot__fill::after { animation: none } }
     </style>
   </head>
   <body>
@@ -37,7 +53,75 @@
     <!-- מסך טעינה: גולי מתגלגל, עד שהאפליקציה מוכנה - ואז React מחליף אותו.
          לפניו מופיע לרגע מסך הפתיחה של הטלפון עצמו (רקע ושם מה-manifest),
          שאי אפשר להחליף: הוא מוצג עוד לפני שהדפדפן התחיל לטעון את הדף -->
-    <div id="root"><div class="boot" role="status" aria-label="טוען"><span class="boot__goli"><img src="/goli-boot.webp" alt="" width="110" height="110" /></span><span class="boot__shadow"></span><span class="boot__text">טוען...</span></div></div>
+    <div id="root"></div>
+    <div id="boot" class="boot" role="progressbar" aria-label="טוען" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span class="boot__goli"><img src="/goli-boot.webp" alt="" width="110" height="110" /></span><span class="boot__shadow"></span>
+      <div class="boot__bar"><div class="boot__meta"><span class="boot__label">טוען את האפליקציה</span><span class="boot__pct">0%</span></div>
+        <div class="boot__track"><div class="boot__fill"></div><span class="boot__tip"></span></div></div>
+    </div>
+    <script>
+      // שורת הטעינה: מתקדמת לפי מה שבאמת נטען, ולא לפי שעון.
+      //   עד 40%  - קבצי האפליקציה יורדים (src/index.js מדווח 40 כשהם רצים)
+      //   עד 60%  - האפליקציה עלתה (App.js מדווח mounted)
+      //   עד 100% - הבקשות הראשונות לשרת (נספרות כאן, דרך fetch)
+      // בין שלב לשלב היא זוחלת לאט לקראת השלב הבא, כדי שלא תיראה תקועה.
+      // רשת ביטחון: אחרי 15 שניות המסך נעלם בכל מקרה.
+      (function () {
+        var el = document.getElementById('boot');
+        if (!el) return;
+        var fill = el.querySelector('.boot__fill'), tip = el.querySelector('.boot__tip');
+        var pctEl = el.querySelector('.boot__pct'), labelEl = el.querySelector('.boot__label');
+        var shown = 0, target = 6, cap = 36, finished = false, mountedAt = 0, started = 0, ended = 0, idleTimer = null;
+        var LABELS = [[40, 'טוען את האפליקציה'], [60, 'מתחבר לשרת'], [99, 'טוען את הנתונים'], [101, 'מוכן!']];
+        var label = function (v) { for (var i = 0; i < LABELS.length; i++) if (v < LABELS[i][0]) return LABELS[i][1]; return 'מוכן!'; };
+        var paint = function () {
+          var w = shown.toFixed(2) + '%';
+          fill.style.width = w; tip.style.right = w;
+          var n = Math.floor(shown);
+          pctEl.textContent = n + '%';
+          labelEl.textContent = label(finished ? 100 : n);
+          el.setAttribute('aria-valuenow', String(n));
+        };
+        var tick = function () {
+          if (!finished && target < cap) target = Math.min(cap, target + (cap - target) * 0.012 + 0.02);
+          shown += (target - shown) * (finished ? 0.22 : 0.09);
+          if (finished && target - shown < 0.4) shown = target;
+          paint();
+          if (finished && shown >= 100) return hide();
+          requestAnimationFrame(tick);
+        };
+        var to = function (v, nextCap) { if (finished) return; target = Math.max(target, v); cap = Math.max(cap, nextCap); };
+        var finish = function () { if (finished) return; finished = true; target = 100; el.classList.add('boot--done'); };
+        var hide = function () {
+          el.classList.add('boot--out');
+          setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 450);
+        };
+        // הבקשות הראשונות לשרת: מה שהתחיל עד שנייה וחצי אחרי שהאפליקציה עלתה
+        var net = function () {
+          if (!mountedAt || finished) return;
+          to(60 + 38 * (started ? ended / started : 1), 98);
+          clearTimeout(idleTimer);
+          if (ended >= started) idleTimer = setTimeout(function () { if (ended >= started) finish(); }, mountedAt && Date.now() - mountedAt < 400 ? 400 : 250);
+        };
+        var origFetch = window.fetch;
+        if (origFetch) window.fetch = function (input, init) {
+          var url = typeof input === 'string' ? input : (input && input.url) || '';
+          var counted = !finished && /\/api\//.test(url) && (!mountedAt || Date.now() - mountedAt < 1500);
+          if (counted) { started++; net(); }
+          var p = origFetch.apply(this, arguments);
+          if (counted) p.then(done, done);
+          return p;
+          function done() { ended++; net(); }
+        };
+        window.__boot = {
+          step: function (v) { to(v, v < 40 ? 38 : 58); },
+          mounted: function () { mountedAt = Date.now(); to(60, 95); net(); },
+          done: finish
+        };
+        setTimeout(finish, 15000);
+        requestAnimationFrame(tick);
+      })();
+    </script>
     <script type="module" src="/src/index.js"></script>
     
     <!-- Service Worker Registration (גיבוי) -->

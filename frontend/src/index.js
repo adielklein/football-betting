@@ -1,3 +1,5 @@
+// שורת הטעינה (index.html): הקבצים ירדו והאפליקציה מתחילה לרוץ
+window.__boot?.step(40);
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './services/colorScheme';
