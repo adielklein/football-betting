@@ -15,6 +15,7 @@ function BetsManagement({ selectedWeek, matches, allBets, users, loadWeekData, u
   // שמירה אוטומטית: טיימר לכל שחקן+משחק, ומה נשמר עכשיו (לסימון ✓)
   const autoTimers = useRef({});
   const [justSaved, setJustSaved] = useState(null);
+  const [busy, setBusy] = useState(null); // איזה כפתור עליון עובד עכשיו
   const [failedKey, setFailedKey] = useState(null);
   const allBetsRef = useRef(allBets);
   allBetsRef.current = allBets;
@@ -179,6 +180,21 @@ function BetsManagement({ selectedWeek, matches, allBets, users, loadWeekData, u
     border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)',
     borderRadius: 12, padding: '0.6rem 0.4rem', fontWeight: 800, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit'
   };
+  const runAction = async (key, fn, errorText = 'משהו השתבש, נסה שוב') => {
+    if (busy) return;
+    setBusy(key);
+    try { await fn(); } catch (error) { toast.error(errorText); }
+    finally { setBusy(null); }
+  };
+  const actionStyle = (key) => ({
+    ...softBtn,
+    cursor: busy ? 'default' : 'pointer',
+    opacity: busy && busy !== key ? 0.5 : 1,
+    background: busy === key ? 'var(--primary, #2563eb)' : softBtn.background,
+    color: busy === key ? '#fff' : softBtn.color,
+    borderColor: busy === key ? 'var(--primary, #2563eb)' : 'var(--border, #e5e7eb)',
+    transition: 'background .15s, color .15s, opacity .15s'
+  });
   const weekStatus = getWeekStatusForAdmin();
   const isCurrentUserAdmin = user && user.role === 'admin';
   const canEdit = isCurrentUserAdmin || weekStatus?.type === 'active';
@@ -209,14 +225,17 @@ function BetsManagement({ selectedWeek, matches, allBets, users, loadWeekData, u
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button type="button" onClick={async () => { await loadWeekData(selectedWeek._id); }} style={softBtn}>🔄 רענון</button>
-          <button type="button" onClick={async () => {
-            try {
-              const response = await fetch(`${API_URL}/scores/calculate/${selectedWeek._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminId: user?.id }) });
-              if (response.ok) { await loadWeekData(selectedWeek._id); toast.success('ניקוד חושב מחדש!'); }
-              else toast.error('שגיאה בחישוב ניקוד');
-            } catch (error) { toast.error('שגיאה בחישוב ניקוד'); }
-          }} style={softBtn}>🧮 חישוב ניקוד</button>
+          {/* כל כפתור מראה שהוא עובד (⏳), ננעל עד הסיום ומאשר בהודעה - כדי שיהיה ברור שהלחיצה נקלטה */}
+          <button type="button" disabled={!!busy} aria-busy={busy === 'refresh'} onClick={() => runAction('refresh', async () => {
+            await loadWeekData(selectedWeek._id);
+            toast.success('🔄 ההימורים עודכנו');
+          })} style={actionStyle('refresh')}>{busy === 'refresh' ? '⏳ מרענן...' : '🔄 רענון'}</button>
+          <button type="button" disabled={!!busy} aria-busy={busy === 'calc'} onClick={() => runAction('calc', async () => {
+            const response = await fetch(`${API_URL}/scores/calculate/${selectedWeek._id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminId: user?.id }) });
+            if (!response.ok) throw new Error('calc');
+            await loadWeekData(selectedWeek._id);
+            toast.success(`🧮 הניקוד של "${selectedWeek.name}" חושב מחדש`);
+          }, 'שגיאה בחישוב ניקוד')} style={actionStyle('calc')}>{busy === 'calc' ? '⏳ מחשב...' : '🧮 חישוב ניקוד'}</button>
         </div>
 
         {weekStatus && (
