@@ -346,12 +346,34 @@ router.post('/', requireUser, async (req, res) => {
       logAdminAction(requestedByUserId, 'עדכון הימור של שחקן', `${player?.name}: ${match?.team1} ${team1Goals} - ${team2Goals} ${match?.team2}`, { playerId: userId, matchId, weekId });
     }
 
+    if (await recalcIfScored(matchId, week._id)) return res.json(await Bet.findById(bet._id));
     res.json(bet);
   } catch (error) {
     console.error('Error in bet creation:', error);
     res.status(500).json({ message: error.message });
   }
 });
+
+// הימור שהשתנה על משחק שכבר יש לו תוצאה (מנהל תיקן אחרי הסיום): הניקוד של
+// השבוע מחושב מחדש מיד, בשקט - בלי matchIds, כך שלא יוצאות התראות לשחקנים.
+// בלי זה ההימור נשמר עם הנקודות של ההימור הקודם (קרה: בול שהוצג כ-0)
+async function recalcIfScored(matchId, weekId) {
+  try {
+    const m = await Match.findById(matchId, 'result weekId').lean();
+    if (!m || !m.result || m.result.team1Goals == null || m.result.team2Goals == null) return false;
+    const { INTERNAL_TOKEN } = require('../middleware/requireAdmin');
+    const r = await fetch(`http://127.0.0.1:${process.env.PORT || 5000}/api/scores/calculate/${m.weekId || weekId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Internal-Token': INTERNAL_TOKEN },
+      body: '{}'
+    });
+    console.log(`🔁 הימור השתנה אחרי התוצאה - ניקוד השבוע חושב מחדש (${r.status})`);
+    return r.ok;
+  } catch (e) {
+    console.warn('⚠️ חישוב ניקוד אחרי שינוי הימור נכשל:', e.message);
+    return false;
+  }
+}
 
 // Update bet (עם חריגה לאדמין)
 router.patch('/:id', requireUser, async (req, res) => {
@@ -420,6 +442,7 @@ router.patch('/:id', requireUser, async (req, res) => {
       logAdminAction(requestedByUserId, 'עדכון הימור של שחקן', `${betOwner?.name}: ${match?.team1} ${prediction.team1Goals} - ${prediction.team2Goals} ${match?.team2}`, { betId: req.params.id, playerId: betOwner._id });
     }
 
+    if (await recalcIfScored(existingBet.matchId, week?._id)) return res.json(await Bet.findById(bet._id));
     res.json(bet);
   } catch (error) {
     console.error('Error in bet update:', error);
