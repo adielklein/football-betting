@@ -43,6 +43,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
   const rootRef = useRef(null);
   const canvasRef = useRef(null);
   const goliRef = useRef(null);
+  const labelRef = useRef(null);
   const imgRefs = useRef({});
   const statusRef = useRef(null);
   const onRefreshRef = useRef(onRefresh);
@@ -54,7 +55,8 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
     const root = rootRef.current;
     const canvas = canvasRef.current;
     const goli = goliRef.current;
-    if (!root || !canvas || !goli) return undefined;
+    const label = labelRef.current;
+    if (!root || !canvas || !goli || !label) return undefined;
     const ctx = canvas.getContext('2d');
     const calm = reducedMotion();
     let W = 0; let H = 0;
@@ -94,6 +96,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
       setFace('ready');
       root.style.display = 'block';
       goli.style.opacity = '1';
+      label.style.opacity = '0';
       if (!raf) raf = requestAnimationFrame(frame);
     };
 
@@ -224,6 +227,16 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
         goli.style.transform = `translate(${s.gx}px,${s.gy + GRIP}px) rotate(${s.rot}deg)`;
       }
 
+      // תווית ליד גולי: "מרענן..." בזמן הטעינה, "עודכן!" כשהוא קופץ החוצה
+      if (b && s.phase !== 'pull' && s.phase !== 'back') {
+        const text = s.phase === 'done' ? 'עודכן!' : 'מרענן...';
+        if (label.textContent !== text) label.textContent = text;
+        const show = s.phase === 'done' ? Math.max(0, 1 - (now - s.doneAt) / 600) : (b.land ? 1 : 0);
+        label.style.opacity = String(show);
+        const ly = s.phase === 'done' ? s.top0 + s.pull - D / 2 - 1 : b.y;
+        label.style.transform = `translate(${W / 2 + D / 2 + 14}px,${ly}px) translateY(-50%)`;
+      } else label.style.opacity = '0';
+
       // רואים רק את מה שנחשף בין הכותרת לתוכן שירד. בסוף - גם מעל, כשגולי קופץ החוצה
       const top = s.phase === 'done' ? 0 : s.top0;
       root.style.clipPath = `inset(${top}px 0 ${Math.max(0, H - (s.top0 + s.pull))}px 0)`;
@@ -317,6 +330,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
     <>
     <div ref={rootRef} className="ptr" aria-hidden="true" style={{ display: 'none' }}>
       <canvas ref={canvasRef} className="ptr__canvas" aria-hidden="true" />
+      <div ref={labelRef} className="ptr__label" />
       <div ref={goliRef} className="ptr__goli" aria-hidden="true">
         {Object.entries(SPRITES).map(([k, sp]) => {
           const sc = D / (2 * sp.r);
