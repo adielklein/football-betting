@@ -33,6 +33,7 @@ const HAND = 127 * SC;          // חצי המרחק בין הידיים
 const Y_OFF = 20;               // החוט - מתחת לראש התוכן
 const PEG = 3;
 const SNAP = 140;               // כמה למשוך עד שהחוט נקרע (אחרי ההתנגדות)
+const STRETCH_FROM = 30;       // מאיזו משיכה החוט מתחיל להימתח
 const LOAD = 74;                // הרווח שנשאר פתוח בזמן הטעינה
 const MIN_LOADING = 900;        // מהשחרור: שגולי יספיק לנחות ולהתגלגל גם ברענון מהיר
 
@@ -90,7 +91,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
       const at = (x) => Math.round(((x - PEG) / (W - 2 * PEG)) * (n - 1));
       s = {
         phase: 'pull', top0, y0, thread, iL: at(W / 2 - HAND), iR: at(W / 2 + HAND),
-        pull: 0, target: 0, gx: W / 2, gy: y0 + 10, vg: 0, rot: 0, glow: 0,
+        pull: 0, target: 0, gx: W / 2, gy: y0 + 10, rot: 0, glow: 0,
         ball: null, snapAt: 0, releasedAt: 0, refreshed: false, doneAt: 0,
       };
       setFace('ready');
@@ -153,10 +154,15 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
 
       if (s.phase === 'pull') {
         setPull(s.target);
-        // הדף גורר את גולי ברגע שמגיע אליו: תחתית הכדור נשארת על ראש התוכן
-        const want = Math.max(s.y0 + 10, s.top0 + s.pull - GRIP - D / 2 - 2);
-        s.vg += (want - s.gy) * 0.25; s.vg *= 0.6; s.gy += s.vg;
-        const st = Math.min(1, Math.max(0, (s.gy - (s.y0 + 10)) / (SNAP - 80)));
+        // החוט נמתח ברצף עם האצבע: מתחיל בעדינות כבר בתחילת המשיכה ומאיץ
+        // (ריבועי - בלי קפיצה), כך שבנקודת הקריעה תחתית הכדור נוגעת בדיוק
+        // בראש התוכן. מעקב כמעט ישיר, רק החלקה קלה בין אירועי מגע
+        const rest = s.y0 + 10;
+        const full = s.top0 + SNAP - GRIP - D / 2 - 2 - rest;
+        const k = Math.min(1, Math.max(0, (s.pull - STRETCH_FROM) / (SNAP - STRETCH_FROM)));
+        const want = rest + full * k * k;
+        s.gy += (want - s.gy) * 0.55;
+        const st = Math.min(1, Math.max(0, (s.gy - rest) / full));
         s.glow = Math.max(0, st - 0.55) * 1.6;
         s.rot = Math.sin(now / 650) * 3 * (1 - st) + (calm ? 0 : Math.sin(now / 23) * st * st * 2.5);
         s.gx = W / 2 + (calm ? 0 : Math.sin(now / 31) * st * st * 1.5);
