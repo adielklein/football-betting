@@ -3,7 +3,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import LiveTable from './LiveTable';
 import { formatScore } from '../../services/liveNumbers';
 import useReturnRefresh from '../../services/useReturnRefresh';
-import { useFlip } from '../../services/motion';
+import { useFlip, reducedMotion } from '../../services/motion';
+import { seenKey, readSeen, saveSeen, diffRanks } from '../../services/rankMemory';
+import { getLeague } from '../../services/leagueStore';
 import { SkeletonRows } from '../Skeleton';
 import { placesFor, anyScored } from '../../services/ranking';
 import { API_URL as API_BASE } from '../../config';
@@ -15,6 +17,37 @@ import { BoostTag } from './Boost';
 const ME_ROW_BG = 'linear-gradient(100deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%, rgba(0,0,0,0.12)), var(--theme-tile, #3b5bdb)';
 // שורת McCannkey: גוון חום-בננה שקוף, כדי שיעבוד גם במצב כהה
 const BOT_ROW_BG = 'rgba(201,164,106,0.16)';
+
+// ▲2 / ▼1 ליד שחקן שזז בטבלה מאז הפעם הקודמת שראית אותה
+function MoveTag({ move, fresh }) {
+  const up = move > 0;
+  return (
+    <span aria-label={up ? `עלה ${move} מקומות` : `ירד ${-move} מקומות`} style={{
+      display: 'inline-block', marginRight: '6px', padding: '0 5px', borderRadius: '8px', fontSize: 'var(--fs-xs)', fontWeight: 800,
+      lineHeight: '18px', verticalAlign: 'middle', direction: 'ltr',
+      color: up ? 'var(--good-fg, #1a6b35)' : 'var(--bad-fg, #a81f17)', background: up ? 'var(--good-bg, #e8f6ec)' : 'var(--bad-bg, #fdecec)',
+      animation: fresh ? 'rankMoveIn .45s cubic-bezier(.2,1.6,.4,1) .1s both' : undefined
+    }}>{up ? '▲' : '▼'}{Math.abs(move)}</span>
+  );
+}
+
+// ניקוד שמתגלגל מהערך הקודם לחדש, כמו לוח תוצאות
+function RollingScore({ from, to }) {
+  const [v, setV] = useState(from);
+  useEffect(() => {
+    if (reducedMotion()) { setV(to); return undefined; }
+    let raf;
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 900);
+      setV(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [from, to]);
+  return formatScore(v);
+}
 
 function Leaderboard({ leaderboard, user, active = true }) {
   const [monthlyScores, setMonthlyScores] = useState([]);
@@ -304,21 +337,82 @@ function Leaderboard({ leaderboard, user, active = true }) {
       : { player, index, place: places[k++], scored }));
   };
 
+  // ── מה השתנה מאז הפעם הקודמת שראיתי את הטבלה (services/rankMemory.js) ──
+  // בכניסה, אם הדירוג השתנה: לרגע מוצג הסדר הקודם עם הניקוד הקודם, ואז
+  // השורות מחליקות למקומות החדשים (useFlip), ליד מי שזז מופיע ▲/▼ והנקודות
+  // מתגלגלות לערך החדש. ההשוואה נעשית כבר ברינדור, כדי שהציור הראשון יהיה
+  // הסדר הקודם - אחרת הטבלה הייתה קופצת לסדר החדש, חוזרת, וזזה שוב
+  const uid = user?.id || user?._id;
+  const current = activeTab === 'monthly'
+    ? { scope: `m:${selectedSeason}:${selectedMonth}`, list: monthlyScores, scoreOf: (p) => p.monthlyScore, nameOf: (p) => p.name }
+    : activeTab === 'weekly'
+      ? { scope: `w:${selectedWeekId}`, list: selectedWeekId ? selectedWeekScores : [], scoreOf: (p) => p.score, nameOf: (p) => p.name }
+      : activeTab === 'seasonal'
+        ? { scope: `s:${selectedSeason}`, list: seasonalScores, scoreOf: (p) => p.seasonalScore, nameOf: (p) => p.name }
+        : { scope: 'g', list: leaderboard, scoreOf: (e) => e.totalScore, nameOf: (e) => e.user?.name };
+  const currentRows = rankedRows(current.list || [], current.scoreOf)
+    .map(({ player, place, scored }) => ({ name: current.nameOf(player), place: scored ? place : null, score: Number(current.scoreOf(player)) || 0 }));
+  const rowsSig = currentRows.map((r) => `${r.name}|${r.place}|${r.score}`).join(';');
+  const changeKey = uid ? seenKey(uid, getLeague(), current.scope) : null;
+  const changes = useRef({}); // מפתח -> { sig, moves, order, fresh }
+  const pendingSeen = useRef(null);
+  const [, redraw] = useState(0);
+  let change = null;
+  if (changeKey && !loading && currentRows.length > 0) {
+    change = changes.current[changeKey];
+    if (!change || change.sig !== rowsSig) {
+      const seen = readSeen(changeKey);
+      const d = seen ? diffRanks(seen, currentRows) : null;
+      change = d && d.changed
+        ? { sig: rowsSig, moves: d.moves, order: reducedMotion() ? null : d.order, fresh: true }
+        // בלי שינוי חדש: החצים מהפעם הקודמת בביקור הזה נשארים, בלי לנגן שוב
+        : { sig: rowsSig, moves: change?.moves || {}, order: null, fresh: false };
+      changes.current[changeKey] = change;
+      pendingSeen.current = { key: changeKey, rows: currentRows };
+    }
+  }
+  useEffect(() => {
+    if (pendingSeen.current) { saveSeen(pendingSeen.current.key, pendingSeen.current.rows); pendingSeen.current = null; }
+    const c = changeKey && changes.current[changeKey];
+    if (!c || !c.order) return undefined;
+    // התנועה מתחילה רק כשרואים אותה: הטבלה מוצגת, מסך הטעינה נעלם והאפליקציה
+    // בחזית. אחרת (פתיחה ישר על הטבלה) היא הייתה מתנגנת מתחת למסך הטעינה
+    let t, iv;
+    const visible = () => active && !document.getElementById('boot') && document.visibilityState === 'visible';
+    const go = () => { t = setTimeout(() => { c.order = null; redraw((n) => n + 1); }, 650); };
+    if (visible()) go(); else iv = setInterval(() => { if (visible()) { clearInterval(iv); go(); } }, 150);
+    return () => { clearTimeout(t); clearInterval(iv); };
+  }, [changeKey, rowsSig, loading, active]);
+  const replaying = !!change?.order;
+  // בזמן ההצגה החוזרת: הסדר, המקום והניקוד הקודמים
+  const replayRows = (ranked, nameOf) => {
+    if (!replaying) return ranked;
+    const pos = new Map(change.order.map((n, i) => [n, i]));
+    return [...ranked]
+      .sort((a, b) => (pos.get(nameOf(a.player)) ?? 1e9) - (pos.get(nameOf(b.player)) ?? 1e9))
+      .map((r, i) => {
+        const m = change.moves[nameOf(r.player)];
+        return { ...r, index: i, place: m && m.place != null ? m.place : r.place, old: m ? m.from : undefined };
+      });
+  };
+
   // רשימות שהשורות בהן זזות בתנועה כשהסדר משתנה
   const monthlyListRef = useRef(null);
   const weeklyListRef = useRef(null);
   const avatarMap = useAvatarMap();
   const seasonalListRef = useRef(null);
   const generalListRef = useRef(null);
-  useFlip(monthlyListRef, [monthlyScores, activeTab]);
-  useFlip(weeklyListRef, [selectedWeekScores, activeTab]);
-  useFlip(seasonalListRef, [seasonalScores, activeTab]);
-  useFlip(generalListRef, [leaderboard, activeTab]);
+  useFlip(monthlyListRef, [monthlyScores, activeTab, replaying]);
+  useFlip(weeklyListRef, [selectedWeekScores, activeTab, replaying]);
+  useFlip(seasonalListRef, [seasonalScores, activeTab, replaying]);
+  useFlip(generalListRef, [leaderboard, activeTab, replaying]);
   // הבזק על המקום הראשון: מתחיל מחדש בכל פעם שמחליפים מה מוצג
   const shineToken = `${activeTab}-${selectedMonth}-${selectedSeason}-${selectedWeekId}`;
 
-  const renderPlayerRow = (player, index, scoreKey, isMe, animDelay, place = index + 1, scored = true) => {
+  const renderPlayerRow = (player, index, scoreKey, isMe, animDelay, place = index + 1, scored = true, old) => {
     const bot = place === null;
+    const moved = !replaying && change ? change.moves[player.name] : null;
+    const rawScore = Number(player[scoreKey] !== undefined ? player[scoreKey] : player.score) || 0;
     const rank = scored && !bot ? getRankStyle(place - 1) : getRankStyle(-1);
     const isTop3 = !bot && scored && place <= 3;
     const score = formatScore(player[scoreKey] !== undefined ? player[scoreKey] : player.score);
@@ -331,6 +425,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
     return (
       <div key={player.name} data-flip-key={player.name} data-me-row={isMe ? '' : undefined} style={{
         position: 'relative',
+        // מי שעלה עובר מעל האחרים בזמן שהוא מטפס, ולא מתחתם
+        zIndex: moved && moved.move > 0 ? 2 : undefined,
         overflow: 'hidden',
         display: 'flex',
         alignItems: 'center',
@@ -343,7 +439,9 @@ function Leaderboard({ leaderboard, user, active = true }) {
         borderRadius: isTop3 ? '12px' : '8px',
         border: isMe ? '1px solid rgba(0,0,0,0.1)' : bot ? '1px dashed var(--bot-border, #c9a46a)' : (isTop3 ? `1px solid ${rank.border}` : '1px solid #f0f0f0'),
         boxShadow: isMe ? '0 3px 12px rgba(0,0,0,0.18)' : rank.shadow,
-        animation: `slideUp 0.25s ease ${animDelay}s both`,
+        // אחרי ההצגה החוזרת לא מנגנים שוב את הכניסה: ההשהיה שלה תלויה במקום
+        // בשורה, ושינוי שלה היה מעלים את השורות לרגע באמצע התנועה
+        animation: change?.fresh && !replaying ? 'none' : `slideUp 0.25s ease ${animDelay}s both`,
         transition: 'all 0.2s ease'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0, flex: 1 }}>
@@ -373,6 +471,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
               <span style={{ color: rowFg, opacity: 0.75, fontSize: 'var(--fs-xs)', marginRight: '3px', fontWeight: '600' }}> (אני)</span>
             )}
             {player.boostGain > 0 && <BoostTag gain={player.boostGain} />}
+            {moved && moved.move !== 0 && <MoveTag move={moved.move} fresh={change.fresh} />}
           </span>
         </div>
         <span style={{
@@ -386,7 +485,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
           minWidth: '40px',
           textAlign: 'center'
         }}>
-          {score}
+          {old !== undefined ? formatScore(old)
+            : moved && change.fresh && moved.from !== rawScore ? <RollingScore from={moved.from} to={rawScore} /> : score}
         </span>
         {!bot && scored && place === 1 && <span key={shineToken} className="row-shine" aria-hidden="true" />}
       </div>
@@ -509,8 +609,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
             </h2>
             {!loading && monthlyScores.length > 0 && (
               <div ref={monthlyListRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {rankedRows(monthlyScores, (p) => p.monthlyScore).map(({ player, index, place, scored }) =>
-                  renderPlayerRow(player, index, 'monthlyScore', player.name === user.name, index * 0.04, place, scored)
+                {replayRows(rankedRows(monthlyScores, (p) => p.monthlyScore), (p) => p.name).map(({ player, index, place, scored, old }) =>
+                  renderPlayerRow(player, index, 'monthlyScore', player.name === user.name, index * 0.04, place, scored, old)
                 )}
               </div>
             )}
@@ -546,8 +646,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
 
                 {selectedWeekId && selectedWeekScores.length > 0 && (
                   <div ref={weeklyListRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    {rankedRows(selectedWeekScores, (p) => p.score).map(({ player, index, place, scored }) =>
-                      renderPlayerRow(player, index, 'score', player.name === user.name, index * 0.03, place, scored)
+                    {replayRows(rankedRows(selectedWeekScores, (p) => p.score), (p) => p.name).map(({ player, index, place, scored, old }) =>
+                      renderPlayerRow(player, index, 'score', player.name === user.name, index * 0.03, place, scored, old)
                     )}
                   </div>
                 )}
@@ -573,8 +673,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
             </h2>
             {!loading && seasonalScores.length > 0 && (
               <div ref={seasonalListRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {rankedRows(seasonalScores, (p) => p.seasonalScore).map(({ player, index, place, scored }) =>
-                  renderPlayerRow(player, index, 'seasonalScore', player.name === user.name, index * 0.04, place, scored)
+                {replayRows(rankedRows(seasonalScores, (p) => p.seasonalScore), (p) => p.name).map(({ player, index, place, scored, old }) =>
+                  renderPlayerRow(player, index, 'seasonalScore', player.name === user.name, index * 0.04, place, scored, old)
                 )}
               </div>
             )}
@@ -594,10 +694,10 @@ function Leaderboard({ leaderboard, user, active = true }) {
             </h2>
             {leaderboard.length > 0 ? (
               <div ref={generalListRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {rankedRows(leaderboard, (e) => e.totalScore).map(({ player: entry, index, place, scored }) =>
+                {replayRows(rankedRows(leaderboard, (e) => e.totalScore), (e) => e.user?.name).map(({ player: entry, index, place, scored, old }) =>
                   renderPlayerRow(
                     { name: entry.user.name, score: entry.totalScore },
-                    index, 'score', entry.user._id === user.id, index * 0.04, place, scored
+                    index, 'score', entry.user._id === user.id, index * 0.04, place, scored, old
                   )
                 )}
               </div>
