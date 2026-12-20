@@ -4,7 +4,7 @@ import LeagueLogo from '../LeagueLogo';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
 import { formatScore } from '../../services/liveNumbers';
-import { SkeletonCards } from '../Skeleton';
+import { SkeletonBetCards } from '../Skeleton';
 import { placesFor, anyScored } from '../../services/ranking';
 import { API_URL } from '../../config';
 import { Medal } from '../Motifs';
@@ -122,7 +122,7 @@ function WeekDetails({ week, user }) {
   };
 
 
-  if (loading) return <SkeletonCards cards={3} label="טוען את השבוע..." />;
+  if (loading) return <SkeletonBetCards cards={3} finished label="טוען את השבוע..." />;
 
   const hasAnyResult = historyData.matches.some((m) => m.result?.team1Goals !== undefined);
   const board = hasAnyResult ? getScoreboardData() : [];

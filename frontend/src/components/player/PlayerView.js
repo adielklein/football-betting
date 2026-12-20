@@ -36,6 +36,7 @@ import { useWeekRules } from './Boost';
 import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 import { WARM_REFRESH } from '../../services/warmStart';
 import { readResume, saveResume } from '../../services/resumeState';
+import { SkeletonBetCards } from '../Skeleton';
 
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
 // שסיור שהתעדכן משמעותית יוכל להיפתח שוב
@@ -434,7 +435,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   if (loading) {
     return (
       <div style={{
-        padding: '2rem',
+        padding: '1.5rem 6px',
         textAlign: 'center',
         minHeight: '50vh',
         display: 'flex',
@@ -444,7 +445,11 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       }}>
         {/* גולי מתגלגל בזמן הטעינה */}
         <div style={{ marginBottom: '0.6rem' }}><GoliSprite mood="loading" talk={false} size={72} /></div>
-        <h2 style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-md)', fontWeight: '500' }}>טוען נתונים...</h2>
+        <h2 style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-md)', fontWeight: '500', marginBottom: '1rem' }}>טוען נתונים...</h2>
+        {/* שלד בצורת כרטיסי המשחק, כדי שהמסך לא יקפוץ כשהם מגיעים */}
+        <div style={{ width: '100%', maxWidth: 560, textAlign: 'initial' }}>
+          <SkeletonBetCards cards={3} ball={false} />
+        </div>
       </div>
     );
   }

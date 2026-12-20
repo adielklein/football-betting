@@ -1502,3 +1502,7 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
 @media (prefers-reduced-motion: reduce) {
   .bul-tag { animation: none; transform: rotate(-4deg); }
 }
+
+/* שלד כרטיסי משחק: נכנסים אחד אחרי השני, כמו הכרטיסים האמיתיים */
+.skeleton-card { animation: slideUp .3s ease both; }
+@media (prefers-reduced-motion: reduce) { .skeleton-card { animation: none; } }

@@ -13,7 +13,7 @@ import GoalFlash from './GoalFlash';
 import useLiveScores from '../../services/useLiveScores';
 import useReturnRefresh from '../../services/useReturnRefresh';
 import { confettiFrom, once } from '../../services/motion';
-import { SkeletonCards } from '../Skeleton';
+import { SkeletonBetCards } from '../Skeleton';
 import { showsLiveBadge } from '../../services/liveBetStatus';
 import MatchInsightsModal from './MatchInsightsModal';
 import Score from '../Score';
@@ -367,7 +367,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                   padding: '0.65rem',
                   position: 'relative',
                   marginTop: goldExact ? '8px' : undefined,
-                  animation: `slideUp 0.25s ease ${matchIndex * 0.04}s both`,
+                  animation: `slideUp 0.3s ease ${Math.min(matchIndex, 7) * 0.08}s both`,
                   // המשחק שהגענו אליו מהתראה, כדי שיהיה ברור לאן נחתנו
                   // בזמן משחק: מסגרת לפי ההימור שלי (ירוק בול, צהוב כיוון)
                   boxShadow: focusMatchId === match._id
@@ -742,7 +742,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
           <p style={{ color: 'var(--text-3, #888)', fontSize: 'var(--fs-sm)', margin: 0 }}>בחר שבוע מהרשימה למעלה</p>
         </div>
       ) : loading ? (
-        <SkeletonCards cards={4} label="טוען הימורים..." />
+        <SkeletonBetCards cards={3} finished label="טוען הימורים..." />
       ) : (
         <div>
           <div className="pitch-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>

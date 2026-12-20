@@ -37,22 +37,42 @@ export function SkeletonRows({ rows = 6, label = 'טוען...' }) {
   );
 }
 
-/** כרטיסי משחק (כל ההימורים) */
-export function SkeletonCards({ cards = 4, label = 'טוען...' }) {
+/** כרטיסי הימור, באותה צורה בדיוק כמו כרטיס משחק אמיתי: ליגה ותאריך למעלה,
+    שתי קבוצות בקצוות ושתי תיבות ניחוש באמצע, וכפתור "נתונים" מתחת.
+    finished: במקום תיבות - תוצאה ותג "שלך" (כמו במשחקים שהסתיימו) */
+export function SkeletonBetCards({ cards = 3, finished = false, label = 'טוען משחקים...', ball = true }) {
   return (
     <div role="status" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      <LoaderBall />
+      {ball && <LoaderBall />}
       {Array.from({ length: cards }, (_, i) => (
-        <div key={i} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '0.75rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <SkeletonBar height={16} width="30%" />
-            <SkeletonBar height={14} width="22%" />
+        <div key={i} className="card skeleton-card" style={{
+          padding: '0.7rem', borderRadius: 14, display: 'flex', flexDirection: 'column', gap: 10,
+          animationDelay: `${i * 0.08}s`
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <SkeletonBar height={12} width="18px" radius={4} />
+              <SkeletonBar height={20} width="64px" radius={6} />
+            </div>
+            <SkeletonBar height={12} width="74px" radius={6} />
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ flex: 1 }}><SkeletonBar height={16} /></div>
-            <SkeletonBar height={16} width="24px" />
-            <div style={{ flex: 1 }}><SkeletonBar height={16} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'center' }}><SkeletonBar height={16} width={`${68 - (i % 3) * 10}%`} /></div>
+            {finished ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <SkeletonBar height={30} width="78px" radius={8} />
+                <SkeletonBar height={18} width="64px" radius={9} />
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <SkeletonBar height={46} width="46px" radius={12} />
+                <SkeletonBar height={10} width="4px" radius={2} />
+                <SkeletonBar height={46} width="46px" radius={12} />
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'center' }}><SkeletonBar height={16} width={`${56 + (i % 2) * 14}%`} /></div>
           </div>
+          <div style={{ display: 'flex', justifyContent: 'center' }}><SkeletonBar height={26} width="80px" radius={13} /></div>
         </div>
       ))}
     </div>

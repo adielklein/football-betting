@@ -649,7 +649,8 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
               boxShadow: justSaved
                 ? '0 0 0 3px rgba(40,167,69,0.15), 0 4px 12px rgba(40,167,69,0.1)'
                 : (isSaved ? '0 2px 8px rgba(0,0,0,0.04)' : '0 1px 4px rgba(0,0,0,0.06)'),
-              animation: `slideUp 0.3s ease ${index * 0.03}s both`
+              // נכנסים אחד אחרי השני, כמו השלד שהיה לפניהם
+              animation: `slideUp 0.3s ease ${Math.min(index, 7) * 0.08}s both`
             }}>
               <GoalFlash at={goalAtByMatchId[match._id]} radius="14px" />
               {/* שורה עליונה: מספר + ליגה + תאריך */}
