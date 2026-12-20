@@ -239,26 +239,24 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
     if (!weekId) { setMatches([]); setAllBets([]); setUsers([]); return; }
     try {
       if (!silent) setLoading(true);
-      const [matchesResponse, betsResponse, usersResponse] = await Promise.all([
-        fetch(`${API_URL}/matches/week/${weekId}`),
-        fetch(`${API_URL}/bets/week/${weekId}`),
-        fetch(`${API_URL}/auth/users`)
-      ]);
-      const matchesData = await matchesResponse.json();
-      const betsData = await betsResponse.json();
-      const usersData = await usersResponse.json();
-
-      // Fetch excluded users - get month/season from the selected week
-      let excludedIds = [];
+      // השחקנים המוחרגים - במקביל לשאר, לא אחריהם
       const weekData = weeks?.find(w => w._id === weekId);
       const weekMonth = weekData?.month || selectedMonth;
       const weekSeason = weekData?.season || selectedSeason || '2025-26';
-      if (weekMonth && weekSeason) {
-        try {
-          const exclResponse = await fetch(`${API_URL}/exclusions?month=${weekMonth}&season=${weekSeason}`);
-          if (exclResponse.ok) excludedIds = await exclResponse.json();
-        } catch (e) { /* ignore */ }
-      }
+      const exclusions = weekMonth && weekSeason
+        ? fetch(`${API_URL}/exclusions?month=${weekMonth}&season=${weekSeason}`)
+          .then((r) => (r.ok ? r.json() : [])).catch(() => [])
+        : Promise.resolve([]);
+      const [matchesResponse, betsResponse, usersResponse, excl] = await Promise.all([
+        fetch(`${API_URL}/matches/week/${weekId}`),
+        fetch(`${API_URL}/bets/week/${weekId}`),
+        fetch(`${API_URL}/auth/users`),
+        exclusions
+      ]);
+      const [matchesData, betsData, usersData] = await Promise.all([
+        matchesResponse.json(), betsResponse.json(), usersResponse.json()
+      ]);
+      const excludedIds = Array.isArray(excl) ? excl : [];
 
       if (seq !== loadSeq.current) return; // נטען בינתיים שבוע אחר
       // לפי מועד המשחק, כמו המשחקים הפתוחים מעליהם
@@ -648,6 +646,10 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
   };
 
   if (embedded) {
+    // בטעינה הראשונה של שבוע שכבר יש בו משחקים שהתחילו - שלד במקום חור ריק
+    if (selectedWeek && loadedFor !== selectedWeek._id && weekRevealed(selectedWeek)) {
+      return <div style={{ marginTop: '0.6rem' }}><SkeletonBetCards cards={2} finished label="טוען משחקים שהתחילו..." /></div>;
+    }
     if (!selectedWeek || startedMatches.length === 0) return null;
     const isOtherWeek = currentWeek ? selectedWeek._id !== currentWeek._id : (embeddedTarget && selectedWeek._id !== embeddedTarget._id);
     const summary = (

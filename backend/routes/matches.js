@@ -74,8 +74,10 @@ router.get('/week/:weekId', async (req, res) => {
   try {
     const { weekInScope } = require('../services/leagueScope');
     if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
-    const matches = await Match.find({ weekId: req.params.weekId })
-      .populate('leagueId');
+    // בלי היומן הפנימי של הסריקה החיה - יש לו נתיב משלו למנהל
+    const matches = await Match.find({ weekId: req.params.weekId }, '-liveLog -notifiedEvents')
+      .populate('leagueId')
+      .lean();
 
     // קודם לפי ליגה, ואז לפי מועד - לא לפי סדר ההוספה (utils/matchOrder.js)
     res.json(sortMatches(matches));

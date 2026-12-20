@@ -12,10 +12,17 @@ const router = express.Router();
 
 // הימורים של אחרים על משחק שעוד לא התחיל לא נחשפים (services/betLock.js).
 // מי מבקש - מהטוקן (authenticate רץ על כל בקשה); מנהל רואה הכל
+// המשחק שמוצמד לכל הימור - בלי היומן הפנימי של הסריקה החיה (עד 40 רשומות
+// למשחק) ובלי רשימת ההתראות שנשלחו. הם הוכפלו בכל הימור: בשבוע של 25 שחקנים
+// ו-12 משחקים - 300 עותקים, והתשובה של "כל ההימורים" התנפחה למגה ויותר
+const MATCH_FIELDS = '-liveLog -notifiedEvents';
+
 const redactForViewer = async (req, bets, weekId) => {
-  const week = await Week.findById(weekId).lean();
+  const [week, matches] = await Promise.all([
+    Week.findById(weekId).lean(),
+    Match.find({ weekId }, 'fullDate weekId').lean()
+  ]);
   if (!week) return bets;
-  const matches = await Match.find({ weekId }, 'fullDate weekId').lean();
   return redactBets(bets, {
     week,
     matchesById: new Map(matches.map((m) => [String(m._id), m])),
@@ -38,12 +45,12 @@ const closedReason = async (week, match) => {
 router.get('/user/:userId/week/:weekId', async (req, res) => {
   try {
     if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
-    const bets = await Bet.find({ 
-      userId: req.params.userId, 
-      weekId: req.params.weekId 
-    }).populate('matchId');
     const { boostKeys, markBoosts } = require('../services/leagueRules');
-    res.json(await redactForViewer(req, markBoosts(bets, await boostKeys(req.params.weekId)), req.params.weekId));
+    const [bets, keys] = await Promise.all([
+      Bet.find({ userId: req.params.userId, weekId: req.params.weekId }).populate('matchId', MATCH_FIELDS).lean(),
+      boostKeys(req.params.weekId)
+    ]);
+    res.json(await redactForViewer(req, markBoosts(bets, keys), req.params.weekId));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -53,11 +60,15 @@ router.get('/user/:userId/week/:weekId', async (req, res) => {
 router.get('/week/:weekId', async (req, res) => {
   try {
     if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json([]);
-    const bets = await Bet.find({ weekId: req.params.weekId })
-      .populate('userId', 'name email role')
-      .populate('matchId');
     const { boostKeys, markBoosts } = require('../services/leagueRules');
-    res.json(await redactForViewer(req, markBoosts(bets, await boostKeys(req.params.weekId)), req.params.weekId));
+    const [bets, keys] = await Promise.all([
+      Bet.find({ weekId: req.params.weekId })
+        .populate('userId', 'name email role')
+        .populate('matchId', MATCH_FIELDS)
+        .lean(),
+      boostKeys(req.params.weekId)
+    ]);
+    res.json(await redactForViewer(req, markBoosts(bets, keys), req.params.weekId));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -88,7 +99,7 @@ const findImportable = async (user, week) => {
   // ההימורים שלי בליגות האחרות, על משחקים באותם ימים
   const otherWeeks = await Week.find({ privateLeagueId: { $in: otherLeagues } }, '_id privateLeagueId').lean();
   const weekLeague = new Map(otherWeeks.map((w) => [String(w._id), String(w.privateLeagueId)]));
-  const myBets = await Bet.find({ userId: user._id, weekId: { $in: otherWeeks.map((w) => w._id) } }).populate('matchId').lean();
+  const myBets = await Bet.find({ userId: user._id, weekId: { $in: otherWeeks.map((w) => w._id) } }).populate('matchId', MATCH_FIELDS).lean();
   const leagues = await PrivateLeague.find({ _id: { $in: otherLeagues } }, 'name emoji').lean();
   const lgBy = new Map(leagues.map((l) => [String(l._id), l]));
 

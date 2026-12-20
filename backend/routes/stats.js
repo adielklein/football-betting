@@ -62,7 +62,7 @@ router.get('/user/:userId', async (req, res) => {
     const inLeague = scopedLeague ? { weekId: { $in: lgWeekIds } } : {};
 
     // שליפת כל ההימורים של המשתמש עם פרטי משחק
-    const bets = await Bet.find({ userId, ...inLeague }).populate('matchId').populate('weekId');
+    const bets = await Bet.find({ userId, ...inLeague }).populate('matchId', '-liveLog -notifiedEvents').populate('weekId');
     const scores = await Score.find({ userId, ...inLeague }).populate('weekId');
 
     // סינון הימורים עם משחקים שיש להם תוצאות
@@ -425,7 +425,7 @@ router.get('/admin', requireAdmin, async (req, res) => {
       User.find(usersQ).lean(),
       Week.find(lf).sort({ createdAt: 1 }).lean(),
       Match.find(inWeeks).lean(),
-      Bet.find(inWeeks).populate('matchId').populate('weekId').lean(),
+      Bet.find(inWeeks).populate('matchId', '-liveLog -notifiedEvents').populate('weekId').lean(),
       Score.find(inWeeks).populate('weekId').populate('userId').lean(),
       MonthExclusion.find(lf, 'userId month season').lean(),
     ]);
