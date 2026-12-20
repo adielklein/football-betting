@@ -37,6 +37,7 @@ import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 import { WARM_REFRESH } from '../../services/warmStart';
 import { readResume, saveResume } from '../../services/resumeState';
 import { SkeletonBetCards } from '../Skeleton';
+import GoliPullRefresh from '../GoliPullRefresh';
 
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
 // שסיור שהתעדכן משמעותית יוכל להיפתח שוב
@@ -256,6 +257,16 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
     return () => window.removeEventListener(SCORES_UPDATED, onScores);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // משיכה למטה לרענון: כל המסכים מתרעננים בשקט (אותו אירוע של "הניקוד
+  // השתנה" - useReturnRefresh, הכותרת, התוצאות החיות), ובנוסף המחזורים,
+  // ההימורים והליגות. גולי ממשיך להתגלגל עד שהנתונים חזרו
+  const contentRef = useRef(null);
+  const pullRefresh = async () => {
+    window.dispatchEvent(new CustomEvent(SCORES_UPDATED, { detail: { source: 'pull' } }));
+    loadLeagues();
+    await loadData({ silent: true });
+  };
+
   // פתיחה חמה: המסך עלה מהנתונים השמורים, והשרת החזיר משהו אחר - מרעננים
   // בשקט את המחזורים, ההימורים והליגות (services/warmStart.js)
   useEffect(() => {
@@ -472,7 +483,8 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
         settingsOpen={activeTab === 'settings'}
       />
 
-      <div className="container">
+      <GoliPullRefresh contentRef={contentRef} onRefresh={pullRefresh} enabled={!tourOpen} />
+      <div className="container" ref={contentRef}>
         <div
           {...swipe}
           /* אין כאן touchAction בכוונה. ההחלקה נמדדת מהתחלה לסוף בלבד

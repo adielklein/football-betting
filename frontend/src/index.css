@@ -1506,3 +1506,10 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
 /* שלד כרטיסי משחק: נכנסים אחד אחרי השני, כמו הכרטיסים האמיתיים */
 .skeleton-card { animation: slideUp .3s ease both; }
 @media (prefers-reduced-motion: reduce) { .skeleton-card { animation: none; } }
+
+/* משיכה לרענון עם גולי (components/GoliPullRefresh.js) */
+.ptr { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.ptr__canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ptr__goli { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.ptr-spark { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fde047; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
