@@ -352,21 +352,35 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
     return { bg: '#e3f2fd', color: '#1565c0', text: `✅ +${points}` };
   };
 
-  const renderMatch = (match, matchIndex) => (
-                <div key={match._id} id={`match-${match._id}`} className="card" style={{
+  // משחק שנגמר והניחוש שלי בו היה בול: מסגרת זהב ותג "בול!" בפינה
+  const isFinishedExact = (match) => {
+    if (!match.result || match.result.team1Goals === undefined) return false;
+    if (showsLiveBadge(liveByMatchId[match._id], match.result)) return false;
+    const p = getBetForUserAndMatch(user.id, match._id)?.prediction;
+    return !!p && p.team1Goals === match.result.team1Goals && p.team2Goals === match.result.team2Goals;
+  };
+
+  const renderMatch = (match, matchIndex) => {
+    const goldExact = isFinishedExact(match);
+    return (
+                <div key={match._id} id={`match-${match._id}`} className={goldExact ? 'card card--bul' : 'card'} style={{
                   padding: '0.65rem',
                   position: 'relative',
+                  marginTop: goldExact ? '8px' : undefined,
                   animation: `slideUp 0.25s ease ${matchIndex * 0.04}s both`,
                   // המשחק שהגענו אליו מהתראה, כדי שיהיה ברור לאן נחתנו
                   // בזמן משחק: מסגרת לפי ההימור שלי (ירוק בול, צהוב כיוון)
                   boxShadow: focusMatchId === match._id
                     ? '0 0 0 2px var(--theme-primary, #007bff)'
+                    : goldExact
+                    ? '0 0 0 2px #facc15, 0 0 22px rgba(250,204,21,.5)'
                     : (() => {
                       const myB = getBetForUserAndMatch(user.id, match._id);
                       const lm = liveMineFor(match, liveByMatchId[match._id], myB?.prediction, { rules: weekRules, boost: !!myB?.boost });
                       return lm ? LIVE_TONE[lm.status].glow : undefined;
                     })()
                 }}>
+                  {goldExact && <span className="bul-tag" aria-label="ניחוש מדויק">🎯 בול!</span>}
                   <GoalFlash at={goalAtByMatchId[match._id]} />
                   {/* כותרת משחק - לחיץ */}
                   {(() => {
@@ -631,6 +645,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                   </div>)}
                 </div>
   );
+  };
 
   if (embedded) {
     if (!selectedWeek || startedMatches.length === 0) return null;

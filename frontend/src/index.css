@@ -1485,3 +1485,20 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
   border-radius: 10px; padding: 0.45rem 0.8rem; font-weight: 700; font-family: inherit; cursor: pointer; margin-inline-end: 0.6rem;
 }
 .admin-root .card { border-radius: 18px; }
+
+/* משחק שנגמר בבול: תג זהב בפינת הכרטיס */
+.bul-tag {
+  position: absolute; top: -9px; left: 10px; z-index: 3;
+  padding: 1px 9px; border-radius: 999px;
+  background: #facc15; color: #713f12;
+  font-size: var(--fs-xs); font-weight: 800; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(202,138,4,.45);
+  animation: bulTagIn .45s cubic-bezier(.2,1.4,.4,1) .15s both;
+}
+@keyframes bulTagIn {
+  from { opacity: 0; transform: scale(.4) rotate(-12deg); }
+  to   { opacity: 1; transform: scale(1) rotate(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bul-tag { animation: none; transform: rotate(-4deg); }
+}
