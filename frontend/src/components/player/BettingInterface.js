@@ -18,7 +18,7 @@ import { formatCountdown, formatLockMoment } from '../../services/countdown';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
 import { API_URL as API_BASE } from '../../config';
-import { CountdownRing, GoalNetShot, LockSnap } from '../Motifs';
+import { CountdownRing, GoalNetShot, LockSnap, ScoreboardClock } from '../Motifs';
 import { lockModeOf, isMatchLocked, nextLockAt, byKickoff } from '../../services/betLock';
 import GoliSprite from '../GoliSprite';
 import BetSection, { useSectionOpen } from './BetSection';
@@ -582,33 +582,32 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
         {timeLeft && (() => {
           const urgent = timeLeft.total < 3600000;
           const today = timeLeft.total < 86400000;
-          const fg = urgent ? 'var(--bad-fg, #a81f17)' : today ? 'var(--warn-fg, #7c5306)' : 'var(--info-fg, #1560ad)';
+          // עשר הדקות האחרונות: כל הכרטיס אדום ופועם, ומי שעוד לא הימר רואה את זה
+          const final = timeLeft.total < 600000;
+          const fg = final ? '#fff' : urgent ? 'var(--bad-fg, #a81f17)' : today ? 'var(--warn-fg, #7c5306)' : 'var(--info-fg, #1560ad)';
           const cd = formatCountdown(timeLeft);
           return (
-            <div role="timer" aria-live="off" data-tour="countdown" style={{
+            <div role="timer" aria-live="off" data-tour="countdown" className={final ? 'cd-final' : undefined} style={{
               marginTop: '0.5rem', padding: '0.5rem 0.7rem', borderRadius: '12px', textAlign: 'center',
-              background: urgent ? 'var(--bad-bg, #fef2f2)' : today ? 'var(--warn-bg, #fffbeb)' : 'var(--info-bg, #eff6ff)',
-              border: `1px solid ${urgent ? '#fca5a5' : today ? '#fde68a' : '#bfdbfe'}`
+              background: final ? 'linear-gradient(135deg, #b91c1c, #7f1d1d)' : urgent ? 'var(--bad-bg, #fef2f2)' : today ? 'var(--warn-bg, #fffbeb)' : 'var(--info-bg, #eff6ff)',
+              border: `1px solid ${final ? '#7f1d1d' : urgent ? '#fca5a5' : today ? '#fde68a' : '#bfdbfe'}`
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: fg }}>
                 {/* בשעה האחרונה: טבעת שמתרוקנת, מכתום לאדום */}
                 {urgent
                   ? <CountdownRing fraction={timeLeft.total / 3600000} />
                   : <span aria-hidden="true" style={{ fontSize: 'var(--fs-sm)' }}>{today ? '⏳' : '⏰'}</span>}
-                <span style={{ fontSize: 'var(--fs-sm)', fontWeight: 600 }}>{perMatch ? 'המשחק הבא נסגר בעוד' : 'נסגר בעוד'}</span>
-                <span dir={cd.clock ? 'ltr' : undefined} style={{
-                  fontSize: 'var(--fs-md)', fontWeight: 800, fontVariantNumeric: 'tabular-nums',
-                  // הדופק רק בשעה האחרונה, כשזה באמת דחוף
-                  animation: urgent ? 'pulse 1s ease infinite' : undefined
-                }}>
-                  {cd.text}
-                </span>
+                <span style={{ fontSize: 'var(--fs-sm)', fontWeight: final ? 800 : 600 }}>{final ? 'פחות מ-10 דקות!' : perMatch ? 'המשחק הבא נסגר בעוד' : 'נסגר בעוד'}</span>
+                {/* ביום האחרון: לוח תוצאות שהספרות בו מתהפכות. מעל יום - משפט */}
+                {cd.clock
+                  ? <ScoreboardClock text={cd.text} urgent={urgent} />
+                  : <span style={{ fontSize: 'var(--fs-md)', fontWeight: 800 }}>{cd.text}</span>}
               </div>
-              <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: '2px' }}>
-                {formatLockMoment(lockTarget)}
+              <div style={{ fontSize: 'var(--fs-xs)', color: final ? 'rgba(255,255,255,0.85)' : 'var(--text-3, #5f6670)', marginTop: '2px' }}>
+                {final && !perMatch ? 'מי שלא הימר - עכשיו · ' : ''}{formatLockMoment(lockTarget)}
               </div>
               {perMatch && (
-                <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: '2px' }}>
+                <div style={{ fontSize: 'var(--fs-xs)', color: final ? "rgba(255,255,255,0.85)" : "var(--text-3, #5f6670)", marginTop: '2px' }}>
                   כל משחק נסגר כשהוא מתחיל
                 </div>
               )}

@@ -1323,6 +1323,29 @@ body:has(.pitch-stripes)::before { opacity: 0.35; }
 
 /* טבעת הספירה לאחור: בחמש הדקות האחרונות היא פועמת */
 .countdown-ring { flex-shrink: 0; }
+
+/* ספירה לאחור: לוח תוצאות (Motifs.js ScoreboardClock) */
+.sb-clock { display: inline-flex; align-items: center; gap: 2px; direction: ltr; }
+.sb-digit {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 1.25em; height: 1.7em; border-radius: 5px; overflow: hidden;
+  background: linear-gradient(#111827 50%, #0b0f14 50%); color: #fde047;
+  font: 800 var(--fs-md)/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  text-shadow: 0 0 8px rgba(253, 224, 71, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.sb-digit::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0, 0, 0, 0.55); }
+.sb-colon { font: 800 var(--fs-md)/1 ui-monospace, monospace; color: inherit; padding: 0 1px; }
+.sb-clock.is-urgent .sb-digit { background: linear-gradient(#991b1b 50%, #7f1d1d 50%); color: #fff; text-shadow: 0 0 8px rgba(255, 255, 255, 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+  .sb-digit { animation: sbFlip 0.32s ease-out; }
+  .sb-colon { animation: sbBlink 1s steps(2) infinite; }
+  .cd-final { animation: cdBeat 1s ease-in-out infinite; }
+}
+@keyframes sbFlip { 0% { transform: rotateX(80deg); opacity: 0.3; } 100% { transform: rotateX(0); opacity: 1; } }
+@keyframes sbBlink { 50% { opacity: 0.25; } }
+/* עשר הדקות האחרונות: כל הכרטיס אדום ופועם */
+@keyframes cdBeat { 0%, 100% { box-shadow: 0 4px 14px rgba(185, 28, 28, 0.3); } 50% { box-shadow: 0 4px 22px rgba(239, 68, 68, 0.75), 0 0 0 4px rgba(239, 68, 68, 0.2); } }
 @media (prefers-reduced-motion: no-preference) {
   .countdown-ring.is-final { animation: pulse 1s ease infinite; }
 }

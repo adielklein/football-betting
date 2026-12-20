@@ -285,6 +285,20 @@ export function CountdownRing({ fraction, size = 24 }) {
   );
 }
 
+// ---------- שעון בסגנון לוח תוצאות באצטדיון ----------
+// הספירה לאחור ביום האחרון. כל ספרה באריח משלה, ומתהפכת כשהיא משתנה (המפתח
+// כולל את הספרה, אז אריח שהשתנה נבנה מחדש והאנימציה שלו רצה פעם אחת).
+// urgent - בשעה האחרונה הספרות לבנות על אדום
+export function ScoreboardClock({ text, urgent = false }) {
+  return (
+    <span className={urgent ? 'sb-clock is-urgent' : 'sb-clock'} dir="ltr" aria-label={text}>
+      {String(text).split('').map((ch, i) => (ch === ':'
+        ? <span key={`c${i}`} className="sb-colon" aria-hidden="true">:</span>
+        : <span key={`${i}-${ch}`} className="sb-digit" aria-hidden="true">{ch}</span>))}
+    </span>
+  );
+}
+
 // ---------- מנעול שנסגר ("ההימורים נסגרו") ----------
 export function LockSnap({ size = 44 }) {
   return (
