@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import readyImg from '../assets/goli/ready.webp';
 import strainImg from '../assets/goli/strain.webp';
 import caughtImg from '../assets/goli/caught.webp';
@@ -95,6 +96,9 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
         ball: null, snapAt: 0, releasedAt: 0, refreshed: false, doneAt: 0,
       };
       setFace('ready');
+      // השכבה צמודה לדף ולא למסך (position: absolute בתוך body): מי שגולל
+      // בזמן הטעינה - גולי, החוט והתווית נגללים יחד עם הדף
+      root.style.height = `${H}px`;
       root.style.display = 'block';
       goli.style.opacity = '1';
       label.style.opacity = '0';
@@ -303,7 +307,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
         if (!el) { detach(); return; }
         track.pulling = true;
         track.y = tch.clientY;
-        start(el.getBoundingClientRect().top);
+        start(el.getBoundingClientRect().top + (window.scrollY || 0));
       }
       if (e.cancelable) e.preventDefault();
       if (s && (s.phase === 'pull' || s.phase === 'snapped')) s.target = rubber(tch.clientY - track.y);
@@ -332,7 +336,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
     };
   }, [contentRef]);
 
-  return (
+  return createPortal(
     <>
     <div ref={rootRef} className="ptr" aria-hidden="true" style={{ display: 'none' }}>
       <canvas ref={canvasRef} className="ptr__canvas" aria-hidden="true" />
@@ -348,6 +352,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
       </div>
     </div>
     <div ref={statusRef} role="status" className="sr-only" />
-    </>
+    </>,
+    document.body
   );
 }
