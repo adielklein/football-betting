@@ -501,7 +501,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
   ];
 
   return (
-    <div>
+    // רווח מתחת לכותרת, כמו בשאר המסכים
+    <div style={{ paddingTop: '0.75rem' }}>
       {/* הטבלה החיה מציגה את עצמה רק כשבאמת יש משחק שמתנהל, ולכן היא
           יושבת מעל הכל - ברגע שהיא מופיעה היא הדבר שרוצים לראות. */}
       <LiveTable weekId={selectedWeekId} meUserId={user?.id || user?._id} scope={liveScope()} />
