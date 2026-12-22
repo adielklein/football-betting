@@ -21,6 +21,13 @@ const userSchema = new mongoose.Schema({
   // הדמות שהשחקן בחר (מזהה מתוך frontend/src/avatars.js). ריק = האות הראשונה
   avatar: { type: String, default: '' },
 
+  // מה המשתמש אמר לרובוגול שמעניין אותו (קבוצות ותחרויות) - לשאלות כמו
+  // "איזה משחקים מעניינים יש השבוע" (services/matchInterest.js)
+  matchPrefs: {
+    like: { type: [String], default: undefined },
+    dislike: { type: [String], default: undefined }
+  },
+
   linkedAccounts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
   // עותק קריא של הסיסמה, כדי שמנהל יוכל לעזור למי ששכח.

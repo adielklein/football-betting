@@ -75,7 +75,7 @@ async function warmFixtures() {
   await Promise.all(naming.windows(naming.israelToday()).slice(0, 2).map((w) => upcoming(competitions, w.from, w.to)));
 }
 
-async function buildSnapshot({ leagueId, role }) {
+async function buildSnapshot({ leagueId, role, userId = null }) {
   const Week = require('../models/Week');
   const Match = require('../models/Match');
   const Bet = require('../models/Bet');
@@ -216,6 +216,11 @@ async function buildSnapshot({ leagueId, role }) {
     lines.push('דמויות גולי קיימות: ' + [...byCat.values()].map((l) => l.join(', ')).join(' | '));
   }
 
+  // מה המשתמש אמר שמעניין אותו (set_match_preferences)
+  const prefs = cleanPrefs((userId ? await require('../models/User').findById(userId, 'matchPrefs').lean() : null)?.matchPrefs || {});
+  lines.push('');
+  lines.push(`העדפות המשחקים ששמרת: אוהב - ${prefs.like.join(', ') || 'לא נאמר'}; פחות מעניין - ${prefs.dislike.join(', ') || 'לא נאמר'}`);
+
   // פרטים מזהים לכל שבוע, לכרטיסים (toActions -> describeWeek)
   const info = {};
   for (const w of weeks) {
@@ -237,7 +242,35 @@ async function buildSnapshot({ leagueId, role }) {
     lines.push(require('./agentData').schemaText());
   }
 
-  return { text: lines.join('\n'), refs, info, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
+  return { text: lines.join('\n'), refs, info, prefs, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
+}
+
+// הכלי upcoming_matches: מדורג ב-matchInterest.js. כל משחק שחוזר מקבל כינוי F
+// (או את הכינוי שכבר יש לו), כדי שאפשר יהיה לייבא אותו באותה תשובה
+function upcomingMatches(args, snap, userId) {
+  const F = snap.refs.F;
+  const refFor = (f) => {
+    const known = Object.keys(F).find((k) => F[k].externalId === f.apiId);
+    if (known) return known;
+    const comp = Object.values(snap.refs.C).find((c) => Number(c.scores365CompetitionId) === f.competitionId);
+    const ref = 'F' + (Object.keys(F).length + 1);
+    F[ref] = {
+      ...stamp(f.kickoffIso), team1: f.home.name, team2: f.away.name, team1En: f.home.name, team2En: f.away.name,
+      externalId: f.apiId, externalProvider: '365scores', round: f.round || null, leagueId: String(comp?._id || ''),
+      team1LogoUrl: f.team1LogoUrl, team2LogoUrl: f.team2LogoUrl,
+      team1ExternalId: String(f.home.id), team2ExternalId: String(f.away.id),
+      team1Color: f.team1Color, team2Color: f.team2Color
+    };
+    return ref;
+  };
+  return require('./matchInterest').upcomingMatches(args, { leagueId: snap.leagueId, userId, competitions: Object.values(snap.refs.C), refFor });
+}
+
+// רשימות ההעדפות: טקסט קצר, בלי כפולים; מה שבשתיהן - נשאר רק ב"אוהב"
+const prefList = (v) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').map((x) => cleanText(x, 40)).filter(Boolean))].slice(0, 30);
+function cleanPrefs({ like, dislike } = {}) {
+  const l = prefList(like);
+  return { like: l, dislike: prefList(dislike).filter((x) => !l.some((y) => normName(y) === normName(x))) };
 }
 
 // ── כלים ─────────────────────────────────────────────────────────
@@ -247,6 +280,17 @@ const fn = (name, description, properties, required = []) => ({ name, descriptio
 const WEEK = S('כינוי השבוע מתמונת המצב (W1...), או "new" לשבוע שמוצע לפתוח באותה תשובה');
 
 const MANAGER_TOOLS = [
+  fn('upcoming_matches', 'המשחקים הקרובים מ-365, מדורגים: הכי מעניינים בכלל (topGeneral) והכי מתאימים להעדפות של המנהל (topForYou), עם הסיבות, הטבלה, היחסים והערוץ. לכל שאלה על משחקים קרובים: "מה מעניין השבוע", "מה יש מחר", "מתי ארסנל משחקת".', {
+    days: N('כמה ימים קדימה (ברירת מחדל 7, עד 21)'),
+    from: S('מתאריך YYYY-MM-DD (לא חובה; ברירת מחדל: היום)'), to: S('עד תאריך YYYY-MM-DD, כולל (לא חובה)'),
+    team: S('רק משחקים של הקבוצה הזו, שם מלא בעברית (לא חובה)'),
+    competition: S('רק מהתחרות הזו, שם כמו ברשימת התחרויות (לא חובה)')
+  }),
+  fn('set_match_preferences', 'שמירת ההעדפות של המנהל עצמו: אילו קבוצות ותחרויות מעניינות אותו ואילו פחות. רק כשהוא אומר זאת ("אני אוהד X", "Y לא מעניין אותי", "תשכח את Z").', {
+    like: { type: 'ARRAY', items: S('שם קבוצה או תחרות, מלא בעברית'), description: 'להוסיף למה שהוא אוהב' },
+    dislike: { type: 'ARRAY', items: S('שם קבוצה או תחרות, מלא בעברית'), description: 'להוסיף למה שפחות מעניין אותו' },
+    forget: { type: 'ARRAY', items: S('שם כפי ששמור'), description: 'להסיר משתי הרשימות' }
+  }),
   fn('create_week', 'פתיחת שבוע חדש (טיוטה, בלי משחקים). אחר כך אפשר לייבא אליו משחקים.', {
     name: S('שם השבוע'), month: N('חודש 1-12 (ברירת מחדל: החודש של החלון)')
   }, ['name']),
@@ -302,7 +346,7 @@ const MANAGER_TOOLS = [
   })
 ];
 // כלי קריאה: רצים מיד בשרת, והתוצאה חוזרת למודל באותה תשובה (routes/agent.js)
-const READ_TOOLS = new Set(['query_data', 'server_logs']);
+const READ_TOOLS = new Set(['query_data', 'server_logs', 'upcoming_matches']);
 const USERS = { type: 'ARRAY', items: S('כינוי משתמש U...'), description: 'המשתמשים' };
 const ADMIN_ONLY_TOOLS = [
   fn('push_all', 'הודעת פוש לכל המשתמשים באפליקציה (רק למנהל הראשי)', {
@@ -382,15 +426,25 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 אתה עוזר ל${snap.role === 'admin' ? 'מנהל הראשי של האפליקציה' : 'מנהל הליגה הפרטית'} "${snap.leagueName}" לנהל אותה: לענות על שאלות לפי תמונת המצב, ולהציע פעולות.
 
 כללים:
+- הטקסט מוצג כמו שהוא: בלי Markdown (בלי ** ובלי #). לרשימה - שורות שמתחילות ב-•.
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
 - השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4, X1). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
 - הכינויים (W1, M3, C2, F7, U4, X1) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
 - ${snap.role === 'admin' ? 'משתמשים: אתה יכול להציע שינוי ערכת נושא (set_user_theme), גולי (set_user_avatar), שם תצוגה (rename_user) ונעילת שם (lock_user_name), לפי רשימת המשתמשים. זהה את המשתמש לפי השם שמופיע ברשימה (שם תצוגה, לא שם המשתמש באנגלית). שאלה או פעולה על הליגה הזו - קודם חברי הליגה (★). אם אף שם ברשימה לא מתאים - אמור שלא מצאת שחקן בשם הזה בליגה, ואל תמציא שם ואל תצמיד שם פרטי לשם משפחה של מישהו אחר; אפשר להציע שמות קרובים מהרשימה, כמו שהם כתובים. כתיב שגוי סביר רק בהודעה קולית. אם יש כמה מתאימים - שאל ביניהם בלבד. "ערכה של X" / "קבוצה" / "צבעים" = ערכת נושא; "דמות" / "גולי" = set_user_avatar. בחר שם מהרשימות הקיימות בלבד. גם: הימור של שחקן (set_bet - לפי המשחק M), משתמש חדש (create_user - שם משתמש באנגלית; סיסמה רק אם נאמרה), החרגה מהטבלה החודשית והחזרה (exclude_player). סיסמאות של קיימים, תפקידים, מחיקת משתמשים וניהול ליגות אחרות - לא בידיים שלך, אפשר במסכי הניהול.' : 'אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.'}
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז ייבוא משחקים עם week "new". אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
 - "המשחקים של סופ"ש X" / "כמו בליגה הראשית" / "אותם משחקים כמו אצל המנהל הראשי": אם יש שבוע כזה ברשימת "שבועות בליגה הראשית" - copy_main_week מהשבוע הזה (ואם צריך, קודם create_week עם אותו שם ואז week "new"). אל תבחר משחקים בעצמך במקרה כזה. אם השבוע המבוקש לא ברשימה - אמור זאת ושאל.
-- לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
+- לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב, ומה שחזר מ-upcoming_matches. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
 - לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה.
 - "המשחקים הגדולים": קודם משחקים בין שתי קבוצות גדולות ודרבים, ואחריהם משחקים של קבוצה גדולה. גדולות באירופה: ריאל מדריד, ברצלונה, אתלטיקו, באיירן, דורטמונד, לייפציג, לברקוזן, ליברפול, מנצ'סטר סיטי, מנצ'סטר יונייטד, ארסנל, צ'לסי, טוטנהאם, אינטר, מילאן, יובנטוס, נאפולי, רומא, PSG. בליגת העל: מכבי תל אביב, מכבי חיפה, הפועל באר שבע, בית"ר ירושלים, הפועל תל אביב. עדיף לגוון בין הליגות.
+- "איזה משחקים מעניינים יש?" / "מה יש השבוע?" / "מה לראות?" / "מתי X משחקת?": תמיד upcoming_matches (ברירת מחדל 7 ימים), ולא הרשימות שבתמונת המצב - הן מכסות רק חלק מהימים. התשובה:
+  1. משפט פתיחה אחד על השבוע. אם חזר mustMention - חובה לכתוב אותו מיד אחריו, עם כל התחרויות שבו.
+  2. "🔥 הכי מעניינים" - 4 עד 6 משחקים מ-topGeneral, לפי הסדר שחזר. דלג על "שגרתי" אם יש מספיק אחרים.
+  3. "⭐ בשבילך" - 3 עד 5 משחקים מ-topForYou, לפי הסדר. משחק שכבר הופיע למעלה (alsoInGeneral) - לא שורה מלאה, רק הזכר אותו בסוף הסעיף עם הסיבה (לפי forYou).
+  כל משחק ב-2 שורות: "• ראשון 27.12 20:00 · הקבוצות (תחרות) 📺 ערוץ" (הערוץ רק אם חזר tv), ומתחתיה הסיבה במשפט קצר.
+  הסיבה - רק ממה שחזר: why, forYou, table, odds, round. אסור להוסיף ידע משלך: לא "האלופה", לא שמות אצטדיונים, לא מאמנים, פציעות, כושר או היסטוריה, ולא מספר סיבוב שלא חזר. חסרה סיבה - כתוב את המקומות בטבלה.
+  4. שורה אחרונה: הצע לייבא מהם לשבוע (בלי להציע כרטיס עד שביקשו). אם saidLikes ריק - הוסף שהוא יכול לספר לך אילו קבוצות הוא אוהב ותזכור.
+  שאלה ממוקדת ("מה מחר", "מתי ארסנל") - תשובה קצרה, בלי שני הסעיפים. משחקים שחזרו מהכלי אפשר לייבא ב-import_fixtures לפי ref; אם הם כבר לא ברשימה (הודעה מאוחרת יותר) - import_listed_matches עם התאריכים.
+- "אני אוהד X" / "X לא מעניין אותי" / "תזכור שאני אוהב...": set_match_preferences. זו שמירה של ההעדפות שלו בלבד.
 - צילום מסך: לצד התמונה תקבל "הטקסט שבצילום המסך, כפי שהועתק מילה במילה". הרשימה היא בדיוק מה שכתוב שם - אל תוסיף משחק שלא כתוב, ואל תחליף משחק שכתוב במשחק אחר. אם בצ'אט מישהו פוסל משחק ("ממש לא X") - השמט אותו וציין זאת. אם משהו לא ברור - ציין אותו ושאל.
 - רשימת משחקים שהמנהל נתן (בטקסט, בתמונה כמו צילום מוואטסאפ, או בהקלטה): אם כל המשחקים מהרשימה מופיעים ב"משחקים ב-365" - השתמש ב-import_fixtures עם הכינויים שלהם (התאם קיצורים: "סיטי" = מנצ'סטר סיטי, "ב"ש" = הפועל באר שבע). אחרת קרא את כל המשחקים מהרשימה והשתמש ב-import_listed_matches. אם צריך גם לפתוח שבוע - קודם create_week ואז week "new". אם לא נכתבו תאריכים - אל תמציא; השרת מחפש בחלון הקרוב. אם התמונה לא קריאה או שאין בה משחקים - אמור זאת.
 - הודעה קולית: השורה הראשונה בתשובה היא בדיוק "שמעתי: " ואחריה מה שהמנהל אמר, בקצרה ובמדויק. אחר כך ענה ופעל לפי מה שנאמר, כמו בהודעה כתובה. אם לא שומעים או לא מבינים - אמור זאת.
@@ -502,6 +556,18 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
         const season = naming.seasonOf(naming.israelToday());
         newWeekProposed = title;
         out.push({ type: name, title: `פתיחת שבוע "${title}"`, detail: `${MONTHS[month]} · עונת ${season}`, steps: [{ method: 'POST', path: '/weeks', body: { name: title, month, season }, saveAs: 'newWeek' }] });
+      } else if (name === 'set_match_preferences') {
+        const now = cleanPrefs(snap.prefs || {});
+        const add = cleanPrefs({ like: args.like, dislike: args.dislike });
+        const gone = new Set([...prefList(args.forget), ...add.like, ...add.dislike].map(normName));
+        const keep = (l) => l.filter((x) => !gone.has(normName(x)));
+        const next = cleanPrefs({ like: [...keep(now.like), ...add.like], dislike: [...keep(now.dislike), ...add.dislike] });
+        if (JSON.stringify(next) === JSON.stringify(now)) throw new Error('no change');
+        out.push({
+          type: name, title: 'לזכור את העדפות המשחקים שלך',
+          detail: `❤️ אוהב: ${next.like.join(', ') || '-'}\n🙈 פחות מעניין: ${next.dislike.join(', ') || '-'}`,
+          steps: [{ method: 'PUT', path: '/agent/preferences', body: next }]
+        });
       } else if (name === 'rename_week') {
         const w = week(args.week); const title = cleanName(args.name);
         if (!w || w.isNew || !title) throw new Error('bad week');
@@ -755,12 +821,12 @@ const copyOf = (m) => {
 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא),
 // עם שמות באנגלית ותאריך מלא (ymd) לחיפוש. כמה תחרויות במקביל
+const stamp = (iso) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}`, ymd: `${p.year}-${p.month}-${p.day}` };
+};
 async function defaultFixtures(comps, from, to) {
   const { fetchUpcomingFixtures } = require('./scores365Api');
-  const fmt = (iso) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-    return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}`, ymd: `${p.year}-${p.month}-${p.day}` };
-  };
   const all = [];
   const queue = [...comps];
   const worker = async () => {
@@ -771,7 +837,7 @@ async function defaultFixtures(comps, from, to) {
       for (const f of list) {
         if (!f.kickoffIso || new Date(f.kickoffIso).getTime() <= Date.now()) continue;
         all.push({
-          ...fmt(f.kickoffIso), kickoffIso: f.kickoffIso,
+          ...stamp(f.kickoffIso), kickoffIso: f.kickoffIso,
           team1: f.team1He || f.team1En,
           team2: f.team2He || f.team2En,
           team1En: f.team1En, team2En: f.team2En,
@@ -788,4 +854,7 @@ async function defaultFixtures(comps, from, to) {
   return all.map(({ kickoffIso, ...m }) => m);
 }
 
-module.exports = { cleanName, findTheme, findAvatar, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, READ_TOOLS, NEW_WEEK, chartOf };
+// הבועה בצ'אט מציגה טקסט רגיל: סימני Markdown שהמודל הוסיף בכל זאת יורדים
+const plainText = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/^(\s*)[*-]\s+/gm, '$1• ');
+
+module.exports = { plainText, cleanName, cleanPrefs, upcomingMatches, findTheme, findAvatar, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, READ_TOOLS, NEW_WEEK, chartOf };

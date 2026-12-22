@@ -140,6 +140,15 @@ router.post('/jobs/:rid/cancel', (req, res) => {
   res.json({ ok: !!(req.authUser && jobs.cancel(req.params.rid, req.authUser._id)) });
 });
 
+// העדפות המשחקים של המשתמש עצמו, אחרי שאישר את הכרטיס (set_match_preferences)
+router.put('/preferences', async (req, res) => {
+  const scope = await scopeOf(req);
+  if (!scope) return res.status(403).json({ message: 'אין גישה' });
+  const matchPrefs = agent.cleanPrefs(req.body || {});
+  await require('../models/User').updateOne({ _id: req.authUser._id }, { $set: { matchPrefs } });
+  res.json({ ok: true, matchPrefs });
+});
+
 router.get('/status', async (req, res) => {
   const scope = await scopeOf(req);
   if (scope && gemini.isEnabled()) agent.warmFixtures().catch(() => {});
@@ -213,7 +222,7 @@ router.post('/chat', async (req, res) => {
     if (audio) emit('step', 'מקשיב להודעה הקולית');
     emit('step', 'אוסף את נתוני הליגה');
     const [snap, seen] = await Promise.all([
-      agent.buildSnapshot(scope),
+      agent.buildSnapshot({ ...scope, userId: req.authUser._id }),
       image ? require('../services/imageText').readImage({ mime: image.mime, data: image.data.replace(/^data:[^,]*,/, '') }) : null
     ]);
     if (seen) {
@@ -241,7 +250,7 @@ router.post('/chat', async (req, res) => {
       onFallback
     });
 
-    // כלי קריאה (query_data, server_logs - רק למנהל הראשי): רצים כאן מיד,
+    // כלי קריאה (upcoming_matches; query_data, server_logs - רק למנהל הראשי): רצים כאן מיד,
     // והתוצאות חוזרות למודל בסבב נוסף, עד שהוא עונה או מציע. ההצעות והגרפים
     // מכל הסבבים נאספים יחד
     const allCalls = [];
@@ -251,12 +260,15 @@ router.post('/chat', async (req, res) => {
       if (stopped() || Date.now() - started > READ_BUDGET_MS) break;
       const answers = [];
       for (const c of result.calls) {
-        if (agent.READ_TOOLS.has(c.name) && scope.role === 'admin') {
+        if (agent.READ_TOOLS.has(c.name) && (scope.role === 'admin' || c.name === 'upcoming_matches')) {
           emit('step', progress.readStep(c));
           let data;
-          try { data = c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {}); } catch (e) { data = { error: e.message }; }
+          try {
+            data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
+              : c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {});
+          } catch (e) { data = { error: e.message }; }
           emit('step', progress.readDone(data));
-          reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count });
+          reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count ?? data.total });
           answers.push({ functionResponse: { name: c.name, response: { result: data } } });
         } else {
           allCalls.push(c);
@@ -300,7 +312,7 @@ router.post('/chat', async (req, res) => {
     let uploaded = null;
     const upload = image ? () => (uploaded = uploaded || require('../services/pushNotifications').uploadImageToImgBB(image.data).catch((e) => { console.warn('🤖 [agent] העלאת תמונה נכשלה:', e.message); return null; })) : null;
     // בהודעה קולית המודל פותח ב"שמעתי: ..." - זה עובר לבועה של המנהל
-    let reply = (result.text || '').trim();
+    let reply = agent.plainText(result.text).trim();
     let heard = null;
     if (audio) {
       const m = reply.match(HEARD);

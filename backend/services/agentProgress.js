@@ -18,6 +18,7 @@ const MAX_THOUGHTS = 8;
 function readStep(call) {
   const a = (call && call.args) || {};
   if (call.name === 'server_logs') return `קורא את לוגי השרת${a.search ? ` (מחפש "${String(a.search).slice(0, 40)}")` : ''}`;
+  if (call.name === 'upcoming_matches') return `סורק את לוח המשחקים${a.team || a.competition ? ` של ${String(a.team || a.competition).slice(0, 30)}` : ''} ובודק טבלאות, ערוצים וההעדפות שלך`;
   const where = NAMES[a.collection] || a.collection || 'הנתונים';
   const how = a.op === 'count' ? 'סופר' : a.op === 'aggregate' ? 'מסכם' : a.op === 'distinct' ? 'אוסף ערכים' : 'בודק';
   return `${how} ב${where}`;
@@ -27,6 +28,7 @@ function readStep(call) {
 function readDone(data) {
   if (!data) return 'לא חזר כלום';
   if (data.error) return `השאילתה נכשלה (${String(data.error).slice(0, 80)}), מנסה אחרת`;
+  if (typeof data.total === 'number') return data.total ? `עברתי על ${data.total} משחקים ודירגתי אותם` : 'אין משחקים בתאריכים האלה';
   if (typeof data.count === 'number' && !data.rows) return `התוצאה: ${data.count}`;
   const n = Array.isArray(data.rows) ? data.rows.length : Array.isArray(data.lines) ? data.lines.length : null;
   if (n === 0) return 'לא נמצאו שורות';

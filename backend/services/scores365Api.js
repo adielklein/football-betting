@@ -83,6 +83,10 @@ const toApiDate = (ymd) => {
   return y && m && d ? `${d}/${m}/${y}` : '';
 };
 
+// סמל הקבוצה לפי competitor.id
+const competitorImg = (id) =>
+  id ? `https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco,dpr_2,d_Competitors:default1.png/v9/Competitors/${id}` : null;
+
 const fetchUpcomingFixtures = async ({ scores365CompetitionId, fromDate, toDate, refresh = false, includePast = false }) => {
   if (!scores365CompetitionId) throw new Error('scores365CompetitionId is required');
 
@@ -177,10 +181,6 @@ const fetchUpcomingFixtures = async ({ scores365CompetitionId, fromDate, toDate,
   const fromTs = new Date(fromDate + 'T00:00:00Z').getTime();
   const toTs = new Date(toDate + 'T23:59:59Z').getTime();
 
-  // מפת לוגואים של קבוצות לפי competitor.id
-  const competitorImg = (id) =>
-    id ? `https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco,dpr_2,d_Competitors:default1.png/v9/Competitors/${id}` : null;
-
   const fixtures = games
     .map((g) => {
       const ts = new Date(g.startTime).getTime();
@@ -233,6 +233,28 @@ const fetchUpcomingFixtures = async ({ scores365CompetitionId, fromDate, toDate,
   return fixtures;
 };
 
+// יחסי 1X2 מתוך אובייקט המשחק של 365: { homeWin, draw, awayWin } או null
+const parseOdds = (game) => {
+  const lines = game?.bestOdds || [];
+
+  // מחפשים את קו ה"תוצאת סיום" (1X2, lineTypeId=1); מעדיפים את ווינר (bookmakerId=1)
+  const fullTimeLines = lines.filter((l) => l.lineTypeId === 1 && Array.isArray(l.options));
+  const line =
+    fullTimeLines.find((l) => l.bookmakerId === 1 || l.bookmaker?.name === 'ווינר') ||
+    fullTimeLines[0];
+  if (!line) return null;
+
+  const round = (v) => (Number.isFinite(v) && v >= 1 ? Math.round(v * 10) / 10 : undefined);
+  const result = {};
+  for (const opt of line.options) {
+    const rate = opt.rate?.decimal;
+    if (opt.name === '1') result.homeWin = round(rate);
+    else if (opt.name === 'X') result.draw = round(rate);
+    else if (opt.name === '2') result.awayWin = round(rate);
+  }
+  return result.homeWin || result.draw || result.awayWin ? result : null;
+};
+
 // יחסי ווינר (Winner) למשחק עתידי - מקבל apiId בפורמט "365_12345"
 // מחזיר { homeWin, draw, awayWin } מעוגל לעשירית, או null אם אין יחסים
 const fetchOddsForFixture = async (externalId, refresh = false) => {
@@ -246,28 +268,7 @@ const fetchOddsForFixture = async (externalId, refresh = false) => {
   try {
     const json = await apiGet(`/game/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&gameId=${id}`);
     const game = json.game;
-    const lines = game?.bestOdds || [];
-
-    // מחפשים את קו ה"תוצאת סיום" (1X2, lineTypeId=1); מעדיפים את ווינר (bookmakerId=1)
-    const fullTimeLines = lines.filter((l) => l.lineTypeId === 1 && Array.isArray(l.options));
-    const line =
-      fullTimeLines.find((l) => l.bookmakerId === 1 || l.bookmaker?.name === 'ווינר') ||
-      fullTimeLines[0];
-    if (!line) {
-      cacheSet(cacheKey, null);
-      return null;
-    }
-
-    const round = (v) => (Number.isFinite(v) && v >= 1 ? Math.round(v * 10) / 10 : undefined);
-    const result = {};
-    for (const opt of line.options) {
-      const rate = opt.rate?.decimal;
-      if (opt.name === '1') result.homeWin = round(rate);
-      else if (opt.name === 'X') result.draw = round(rate);
-      else if (opt.name === '2') result.awayWin = round(rate);
-    }
-
-    const parsed = result.homeWin || result.draw || result.awayWin ? result : null;
+    const parsed = parseOdds(game);
     cacheSet(cacheKey, parsed);
     return parsed;
   } catch (err) {
@@ -985,7 +986,68 @@ const fetchTvChannels = async (externalId) => {
   return pickIsraeliChannels(json?.game);
 };
 
+// כל המשחקים של כמה תחרויות בטווח, בבקשה אחת, כולל מה שצריך כדי לדרג אותם
+// (services/matchInterest.js): פופולריות הקבוצות, הליגה שלהן והשלב
+const fetchSchedule = async ({ competitionIds, fromDate, toDate }) => {
+  const cacheKey = `365_sched_${competitionIds.join(',')}_${fromDate}_${toDate}`;
+  const hit = cacheGet(cacheKey);
+  if (hit) return hit;
+  const wanted = new Set(competitionIds.map(Number));
+  const json = await apiGet(`/games/allscores/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&competitions=${competitionIds.join(',')}&startDate=${toApiDate(fromDate)}&endDate=${toApiDate(toDate)}`);
+  const team = (c) => ({
+    id: Number(c?.id), name: c?.name || 'לא ידוע', popularity: Number(c?.popularityRank) || 0,
+    countryId: c?.countryId ?? null, mainCompetitionId: c?.mainCompetitionId ?? null
+  });
+  const list = (Array.isArray(json?.games) ? json.games : [])
+    // המסנן של הספק לא תמיד מכובד (ראה fetchUpcomingFixtures)
+    .filter((g) => wanted.has(Number(g?.competitionId)) && Number.isFinite(Date.parse(g.startTime)))
+    .map((g) => {
+      const { homeColor, awayColor } = pickKitColors(g.homeCompetitor, g.awayCompetitor);
+      return {
+        apiId: `365_${g.id}`, competitionId: Number(g.competitionId),
+        kickoffIso: new Date(g.startTime).toISOString(),
+        leagueName: g.competitionDisplayName || null,
+        stage: g.stageName || null,
+        round: (g.roundName && g.roundNum != null && !/\d/.test(g.roundName) ? `${g.roundName} ${g.roundNum}` : g.stageName || g.roundName) || g.groupName || null,
+        home: team(g.homeCompetitor), away: team(g.awayCompetitor),
+        team1LogoUrl: competitorImg(g.homeCompetitor?.id), team2LogoUrl: competitorImg(g.awayCompetitor?.id),
+        team1Color: homeColor, team2Color: awayColor
+      };
+    });
+  if (list.length > 0) cacheSet(cacheKey, list);
+  return list;
+};
+
+// טבלת תחרות: Map(מזהה קבוצה -> { position, points, played, size })
+const fetchStandings = async (competitionId) => {
+  const json = await apiGet(`/standings/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&competitions=${competitionId}`);
+  const table = new Map();
+  for (const s of json?.standings || []) {
+    const rows = s.rows || [];
+    for (const r of rows) {
+      if (r.competitor?.id == null || table.has(r.competitor.id)) continue;
+      table.set(r.competitor.id, { position: r.position, points: r.points, played: r.gamePlayed || 0, size: rows.length });
+    }
+  }
+  return table;
+};
+
+// ערוצים ויחסי 1X2 של משחק אחד, מאותה בקשה
+const fetchGameBrief = async (externalId) => {
+  const cacheKey = `365_brief_${externalId}`;
+  const hit = cacheGet(cacheKey);
+  if (hit) return hit;
+  const id = String(externalId).replace(/^365_/, '');
+  const json = await apiGet(`/game/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&gameId=${id}`);
+  const brief = { channels: pickIsraeliChannels(json?.game).map((c) => c.name), odds: parseOdds(json?.game) };
+  cacheSet(cacheKey, brief);
+  return brief;
+};
+
 module.exports = {
+  fetchSchedule,
+  fetchStandings,
+  fetchGameBrief,
   pickIsraeliChannels,
   pickKitColors,
   kitColorsForMatch,
