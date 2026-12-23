@@ -240,14 +240,15 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     if (digits) pop(document.getElementById(`bet-${matchId}-${field === 'team1Goals' ? 1 : 2}`));
   };
 
-  // ספרה בקובייה הראשונה מעבירה מיד לקובייה של היריבה, וכל ספרה נוספת
-  // מחליפה את מה שיש בקובייה. ראה nextSingleDigit ב-services/scoreInput.js.
+  // ספרה בקובייה מעבירה מיד לקובייה השנייה, לשני הכיוונים, כל עוד השנייה
+  // ריקה. כשהיא כבר מלאה הסמן נשאר, וכל ספרה נוספת מחליפה את מה שיש בקובייה. ראה nextSingleDigit ב-services/scoreInput.js.
   // המעבר קורה בתוך אירוע ההקלדה, כדי שהמקלדת באייפון תישאר פתוחה
   const handleScoreInput = (e, matchId, field) => {
     const el = e.target;
     const { value, typed } = nextSingleDigit({ prev: localBets[matchId]?.[field], raw: el.value, caret: el.selectionStart });
     handleBetChange(matchId, field, value);
-    if (typed && field === 'team1Goals') document.getElementById(`bet-${matchId}-2`)?.focus({ preventScroll: true });
+    const [other, n] = field === 'team1Goals' ? ['team2Goals', 2] : ['team1Goals', 1];
+    if (typed && (localBets[matchId]?.[other] ?? '') === '') document.getElementById(`bet-${matchId}-${n}`)?.focus({ preventScroll: true });
   };
 
   // שמירה של משחק אחד. נקראת אוטומטית אחרי הקלדה, ומכפתור "נסה שוב".
