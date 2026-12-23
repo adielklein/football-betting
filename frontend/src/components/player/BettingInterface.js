@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { nextScoreValue } from '../../services/scoreInput';
+import { nextSingleDigit } from '../../services/scoreInput';
 import TeamLogo from '../TeamLogo';
 import TeamShirt, { resultState } from '../TeamShirt';
 import { shirtsForMatch } from '../../data/kits';
@@ -222,11 +222,11 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     prevBetsRef.current = bets;
   }, [bets]);
 
-  // הקלט מוגבל לספרות בלבד ולשתי תווים. עם inputMode מספרי הדפדפן פותח
+  // הקלט מוגבל לספרה אחת. עם inputMode מספרי הדפדפן פותח
   // מקלדת ספרות במקום מקלדת מלאה, וזה חוסך את רוב החיכוך במילוי שלושה-עשר
   // משחקים - בלי לקחת מקום מהפריסה, שאין בה מקום לתת.
   const handleBetChange = (matchId, field, value) => {
-    const digits = String(value).replace(/\D/g, '').slice(0, 2);
+    const digits = String(value).replace(/\D/g, '').slice(0, 1);
 
     setLocalBets(prev => ({
       ...prev,
@@ -238,25 +238,16 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
     // שינוי אחרי כישלון הוא ניסיון חדש
     setSaveStatus((prev) => (prev[matchId] === 'error' ? { ...prev, [matchId]: undefined } : prev));
     if (digits) pop(document.getElementById(`bet-${matchId}-${field === 'team1Goals' ? 1 : 2}`));
-
-    // אין כאן מעבר אוטומטי לשדה השני בכוונה. ניסיתי, וזה חוסך הקשה אחת
-    // אבל מזיז את הסמן מתחת לאצבע: מי שמקליד תוצאה דו-ספרתית מקבל ספרה
-    // בכל שדה, ומי שמתקן הימור קיים מגלה שהמיקוד קפץ. שני שחקנים דיווחו
-    // באותו ערב שההימורים התהפכו - לא הצלחתי להוכיח קשר, אבל חיסכון של
-    // הקשה אחת לא שווה ספק כזה.
   };
 
-  // ההקשה הראשונה אחרי כניסה לשדה מחליפה את הספרה שבו. פעם זה נעשה
-  // בסימון התוכן, אבל באנדרואיד סימון מקפיץ תפריט Cut/Copy/Share. ראה
-  // services/scoreInput.js
-  const freshFieldRef = useRef(null);
-  const markFresh = (e) => { freshFieldRef.current = e.target.id; };
+  // ספרה בקובייה הראשונה מעבירה מיד לקובייה של היריבה, וכל ספרה נוספת
+  // מחליפה את מה שיש בקובייה. ראה nextSingleDigit ב-services/scoreInput.js.
+  // המעבר קורה בתוך אירוע ההקלדה, כדי שהמקלדת באייפון תישאר פתוחה
   const handleScoreInput = (e, matchId, field) => {
     const el = e.target;
-    const fresh = freshFieldRef.current === el.id;
-    freshFieldRef.current = null;
-    const prev = localBets[matchId]?.[field] ?? '';
-    handleBetChange(matchId, field, nextScoreValue({ prev, raw: el.value, caret: el.selectionStart, fresh }));
+    const { value, typed } = nextSingleDigit({ prev: localBets[matchId]?.[field], raw: el.value, caret: el.selectionStart });
+    handleBetChange(matchId, field, value);
+    if (typed && field === 'team1Goals') document.getElementById(`bet-${matchId}-2`)?.focus({ preventScroll: true });
   };
 
   // שמירה של משחק אחד. נקראת אוטומטית אחרי הקלדה, ומכפתור "נסה שוב".
@@ -758,7 +749,6 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                     value={currentBet.team1Goals || ''}
                     disabled={closed}
                     aria-disabled={closed}
-                    onFocus={markFresh}
                     onChange={(e) => handleScoreInput(e, match._id, 'team1Goals')}
                     className="score-tile"
                     data-filled={currentBet.team1Goals !== '' && currentBet.team1Goals !== undefined ? '1' : '0'}
@@ -779,7 +769,6 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                     value={currentBet.team2Goals || ''}
                     disabled={closed}
                     aria-disabled={closed}
-                    onFocus={markFresh}
                     onChange={(e) => handleScoreInput(e, match._id, 'team2Goals')}
                     className="score-tile"
                     data-filled={currentBet.team2Goals !== '' && currentBet.team2Goals !== undefined ? '1' : '0'}

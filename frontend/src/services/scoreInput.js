@@ -21,7 +21,20 @@ export const nextScoreValue = ({ prev = '', raw = '', caret = null, fresh = fals
   return rawStr.replace(/\D/g, '').slice(0, 2);
 };
 
-// אותה התנהגות לשדות במסכי האדמין, שאין להם מצב משלהם לדגל "הקשה ראשונה":
+// הקוביות של השחקן: ספרה אחת בלבד. כל ספרה שמקלידים מחליפה את מה שהיה
+// בקובייה, ולכן אין תוצאה דו-ספרתית.
+// typed - הוקלדה עכשיו ספרה (הסמן עובר לקובייה השנייה); מחיקה או תו כמו *
+// לא מזיזים את הסמן.
+export const nextSingleDigit = ({ prev = '', raw = '', caret = null }) => {
+  const prevStr = String(prev ?? '');
+  const rawStr = String(raw ?? '');
+  if (rawStr.length < prevStr.length) return { value: rawStr.replace(/\D/g, '').slice(0, 1), typed: false };
+  const at = caret == null ? rawStr.length : caret;
+  const digit = rawStr.slice(Math.max(0, at - 1), at).replace(/\D/g, '');
+  return digit ? { value: digit, typed: true } : { value: prevStr, typed: false };
+};
+
+// ההתנהגות של nextScoreValue לשדות במסכי האדמין, שאין להם מצב משלהם לדגל "הקשה ראשונה":
 // הדגל נשמר על השדה עצמו. onValue מקבל את הערך החדש; בלעדיו (שדה לא
 // מבוקר) הערך נכתב ישירות לשדה.
 export const scoreFieldProps = (onValue) => ({
