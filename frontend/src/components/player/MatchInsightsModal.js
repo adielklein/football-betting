@@ -335,6 +335,8 @@ function MatchInsightsModal({ match, onClose }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
         style={{
           width: '100%', maxWidth: '460px', maxHeight: '92vh',
           background: 'var(--surface, #fff)', borderRadius: '20px 20px 0 0',

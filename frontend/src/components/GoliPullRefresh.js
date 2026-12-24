@@ -39,6 +39,15 @@ const LOAD = 74;                // הרווח שנשאר פתוח בזמן הט�
 const MIN_LOADING = 900;        // מהשחרור: שגולי יספיק לנחות ולהתגלגל גם ברענון מהיר
 
 const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
+// מגע בתוך חלון שצף מעל המסך (גיליון "נתונים", יומן וכו'): שכבה קבועה עם
+// z-index גבוה. גם חלון שלא סומן aria-modal לא יפעיל ריענון של המסך שמתחתיו
+const inOverlay = (el) => {
+  for (let n = el; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+    const cs = window.getComputedStyle(n);
+    if (cs.position === 'fixed' && (parseInt(cs.zIndex, 10) || 0) >= 1000) return true;
+  }
+  return false;
+};
 const atTop = () => (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
 
 export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true }) {
@@ -287,6 +296,7 @@ export default function GoliPullRefresh({ contentRef, onRefresh, enabled = true 
       detach();
       if (s || !enabledRef.current || e.touches.length !== 1 || !atTop() || modalOpen()) return;
       if (e.target.closest && e.target.closest('[data-no-ptr]')) return;
+      if (inOverlay(e.target)) return;
       const tch = e.touches[0];
       track = { x: tch.clientX, y: tch.clientY, pulling: false, el: e.target };
       track.el.addEventListener('touchmove', onMove, { passive: false });
