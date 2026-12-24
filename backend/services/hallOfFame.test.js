@@ -30,7 +30,7 @@ test('מוחרג מחודש לא נספר, תיקו = שני אלופים', () =
   assert.strictEqual(h.months[0].gap, null);
 });
 
-test('שיאים: שבוע, בולים, רצף, הבול הכי שווה', () => {
+test('שיאים: שבוע, בולים, רצף', () => {
   const weeks = [wk('w1', '2026-27', 9, '2026-09-01'), wk('w2', '2026-27', 10, '2026-10-01')];
   const m = (h, a, d) => ({ team1: 'X', team2: 'Y', result: { team1Goals: h, team2Goals: a }, fullDate: new Date(d) });
   const bet = (userId, weekId, p1, p2, match, points) => ({ userId, weekId, prediction: { team1Goals: p1, team2Goals: p2 }, points, match });
@@ -46,7 +46,7 @@ test('שיאים: שבוע, בולים, רצף, הבול הכי שווה', () =>
   assert.strictEqual(r.weekExact.value, 2);
   assert.strictEqual(r.hitStreak.value, 3);
   assert.strictEqual(r.exactStreak.value, 2);
-  assert.strictEqual(r.bestExact.value, 4.2);
+  assert.strictEqual(r.bestExact, undefined);
   assert.strictEqual(r.monthPoints.value, 8.2);
 });
 

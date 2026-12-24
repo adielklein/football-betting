@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import Avatar, { useAvatarMap } from '../Avatar';
 import GoliSprite from '../GoliSprite';
 import { SkeletonRows } from '../Skeleton';
-import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import { API_URL } from '../../config';
 
 // 🏛️ היכל התהילה - לשונית חמישית בטבלה. אלופי העונות והחודשים, ארון
@@ -11,7 +10,6 @@ import { API_URL } from '../../config';
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const seasonLabel = (s) => String(s || '').replace('-', '/');
 const fmt = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(1));
-const team = (t) => getHebrewNameByEnglish(t) || t;
 
 const RECORDS = {
   weekPoints: { icon: '🔥', title: 'השבוע הכי חזק', unit: 'נק׳', ctx: (r) => `${r.week} · ${seasonLabel(r.season)}` },
@@ -19,7 +17,6 @@ const RECORDS = {
   monthPoints: { icon: '📅', title: 'החודש הכי חזק', unit: 'נק׳', ctx: (r) => `${MONTHS[r.month - 1]} · ${seasonLabel(r.season)}` },
   hitStreak: { icon: '⚡', title: 'רצף פגיעות הכי ארוך', unit: 'משחקים', ctx: () => 'בול או כיוון נכון, משחק אחרי משחק' },
   exactStreak: { icon: '🎯', title: 'בולים ברצף', unit: 'ברצף', ctx: () => 'תוצאה מדויקת, משחק אחרי משחק' },
-  bestExact: { icon: '💎', title: 'הבול הכי שווה', unit: 'נק׳', ctx: (r) => (r.match ? `${team(r.match.team1)} ${r.match.team1Goals}:${r.match.team2Goals} ${team(r.match.team2)}` : '') },
   seasonExact: { icon: '📈', title: 'הכי הרבה בולים בעונה', unit: 'בולים', ctx: (r) => `עונת ${seasonLabel(r.season)}` }
 };
 

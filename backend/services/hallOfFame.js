@@ -106,10 +106,9 @@ function buildHall({ weeks = [], scores = [], exclusions = [], players = new Set
 
   push('weekPoints', best(weekRows.map((r) => ({ userId: r.userId, value: r.value, at: weekAt(r.week), week: r.week.name, season: seasonOf(r.week) }))));
 
-  // בולים: לשבוע, לעונה, הבול הכי שווה, ורצפים
+  // בולים: לשבוע, לעונה, ורצפים
   const exactWeek = new Map();
   const exactSeason = new Map();
-  const exactBets = [];
   const byUser = new Map();
   for (const b of bets) {
     const uid = String(b.userId);
@@ -129,7 +128,6 @@ function buildHall({ weeks = [], scores = [], exclusions = [], players = new Set
     const sk = `${uid}|${seasonOf(w)}`;
     const es = exactSeason.get(sk) || { userId: uid, value: 0, at, season: seasonOf(w) };
     es.value++; if (new Date(at) > new Date(es.at || 0)) es.at = at; exactSeason.set(sk, es);
-    exactBets.push({ userId: uid, value: round1(b.points), at, week: w.name, season: seasonOf(w), match: { team1: m.team1, team2: m.team2, team1Goals: r.team1Goals, team2Goals: r.team2Goals } });
   }
   push('weekExact', best([...exactWeek.values()]));
 
@@ -158,7 +156,6 @@ function buildHall({ weeks = [], scores = [], exclusions = [], players = new Set
   push('hitStreak', best(hitRows));
   const exRun = best(exactRunRows);
   if (exRun && exRun.value >= 2) push('exactStreak', exRun);
-  push('bestExact', best(exactBets));
   push('seasonExact', best([...exactSeason.values()]));
 
   return { current: cur, seasons, months, titles, records };
