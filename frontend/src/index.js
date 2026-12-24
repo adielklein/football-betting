@@ -4,6 +4,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './services/colorScheme';
 import './services/attachUserHeader';
+import { installGlobalErrorReporting } from './services/errorReport';
 import './index.css';
 import App from './App';
 import { resumeHash, storedUserId } from './services/resumeState';
@@ -15,6 +16,8 @@ try {
   if (back) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + back);
 } catch (e) { /* פתיחה רגילה */ }
 import reportWebVitals from './reportWebVitals';
+
+installGlobalErrorReporting();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

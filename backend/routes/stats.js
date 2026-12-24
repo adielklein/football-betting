@@ -44,6 +44,19 @@ router.get('/wrapped/:userId', async (req, res) => {
   }
 });
 
+// GET /api/stats/hall-of-fame - 🏛️ אלופים ושיאים של הליגה (services/hallOfFame.js)
+router.get('/hall-of-fame', async (req, res) => {
+  try {
+    const { loadHall } = require('../services/hallOfFame');
+    const { leagueFilter } = require('../services/leagueScope');
+    const weekFilter = leagueFilter(req);
+    const data = await loadHall({ cacheKey: weekFilter.privateLeagueId || 'all', weekFilter });
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // GET /api/stats/user/:userId - סטטיסטיקות של שחקן
 router.get('/user/:userId', async (req, res) => {
   try {

@@ -8,7 +8,7 @@ const MonthExclusion = require('../models/MonthExclusion');
 const { sendNotificationToUsers } = require('../services/pushNotifications');
 const { logAdminAction } = require('../services/auditService');
 const { requireAdmin } = require('../middleware/requireAdmin');
-const { calculateBetPoints } = require('../services/scoring');
+const { calculateBetPoints, loneWolfKeys } = require('../services/scoring');
 const { rulesOfWeek, boostKeys, keyOf, markBoosts } = require('../services/leagueRules');
 const { describeEvent, eventKey, selectMatchEndRecipients } = require('../services/matchEvents');
 const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
@@ -67,6 +67,10 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
     const weeklyByUser = new Map();
     const exactByUser = new Map();
     const userById = new Map(users.map((u) => [u._id.toString(), u]));
+    // 🐺 נגד הזרם - מי היה היחיד על קבוצה (בלי מנהלים ובוט)
+    const wolves = rules?.contrarian
+      ? loneWolfKeys(bets, (uid) => { const u = userById.get(uid); return !!u && u.role !== 'admin' && u.role !== 'bot'; })
+      : new Set();
 
     // מועמדים להתראת סוף משחק, ומי שקלע בול באותו משחק.
     // הזיווג הוא לפי משתמש *ומשחק* ולא לפי משתמש בלבד: מי שקלע בול במשחק
@@ -80,7 +84,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
 
       // משחק בלי תוצאה מאפס את הנקודות, כמו קודם
       const points = hasResult(match)
-        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: boosts.has(keyOf(bet)) })
+        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: boosts.has(keyOf(bet)), loneWolf: wolves.has(keyOf(bet)) })
         : 0;
 
       if (bet.points !== points) {

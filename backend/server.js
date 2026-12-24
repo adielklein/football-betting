@@ -155,7 +155,38 @@ app.post('/api/logs/client', requireUser, (req, res) => {
   const { screen, message, stack, url } = req.body || {};
   const clip = (v, n) => String(v || '').slice(0, n);
   console.error(`💥 [UI] ${req.authUser?.name || '?'} · ${clip(screen, 60)} · ${clip(url, screen === 'push-subscribe' ? 400 : 80)}: ${clip(message, 300)}${stack ? `\n${clip(stack, 600)}` : ''}`);
+  // 🐞 נשמר גם במסד, מקובץ, ללשונית "תקלות" (services/clientErrors.js)
+  require('./services/clientErrors').record(req.body || {}, req.authUser, { ua: req.headers['user-agent'] })
+    .catch((e) => console.warn('🐞 [errors] שמירה נכשלה:', e.message));
   res.json({ ok: true });
+});
+
+// 🐞 תקלות אצל משתמשים - למנהל הראשי. status: open (ברירת מחדל) / resolved / all
+app.get('/api/logs/client-errors', requireAdmin, async (req, res) => {
+  try {
+    const ClientError = require('./models/ClientError');
+    const { titleOf } = require('./services/clientErrors');
+    const status = req.query.status || 'open';
+    const q = status === 'open' ? { resolvedAt: null } : status === 'resolved' ? { resolvedAt: { $ne: null } } : {};
+    const [list, open] = await Promise.all([
+      ClientError.find(q).sort({ lastAt: -1 }).limit(100).lean(),
+      ClientError.countDocuments({ resolvedAt: null })
+    ]);
+    res.json({ open, items: list.map((e) => ({ ...e, title: titleOf(e) })) });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/logs/client-errors/:id/resolve', requireAdmin, async (req, res) => {
+  try {
+    const ClientError = require('./models/ClientError');
+    const resolved = req.body?.resolved !== false;
+    await ClientError.updateOne({ _id: req.params.id }, { $set: { resolvedAt: resolved ? new Date() : null } });
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
 });
 
 // בדיקה יזומה: קריאה אחת ל-365 עכשיו, והתשובה כפי שהיא

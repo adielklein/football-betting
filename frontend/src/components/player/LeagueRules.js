@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-// כללי ליגה מיוחדים (backend/services/leagueRules.js): משחק בוסט, ובול במשחק
-// שערים. כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם.
+// כללי ליגה מיוחדים (backend/services/leagueRules.js): משחק בוסט, בול במשחק
+// שערים, ונגד הזרם. כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם.
 
 const muted = { fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' };
 const sub = { margin: '2px 0 6px', padding: '0.5rem 0.6rem', background: 'var(--surface-2, #f8f9fc)', borderRadius: 10, fontSize: 'var(--fs-sm)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
@@ -31,15 +31,15 @@ function Stepper({ value, min, max, onChange, label }) {
 }
 
 // הכרטיס בהגדרות הליגה. patch(body, toast) - כמו בשאר ההגדרות
-const EMPTY = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
+const EMPTY = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 } };
 
 export function RulesCard({ rules, patch, cardStyle }) {
   // המסך מתעדכן מיד, והשמירה רצה ברקע: בשרת איטי כל לחיצה על +/− חיכתה
   // לתשובה. ב-+/− שומרים פעם אחת, חצי שנייה אחרי הלחיצה האחרונה
-  const [r, setR] = useState(rules || EMPTY);
+  const [r, setR] = useState({ ...EMPTY, ...(rules || {}) });
   const timer = useRef(null);
   const pending = useRef({});
-  useEffect(() => { if (!timer.current) setR(rules || EMPTY); }, [rules]);
+  useEffect(() => { if (!timer.current) setR({ ...EMPTY, ...(rules || {}) }); }, [rules]);
   useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); patch({ rules: pending.current }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const apply = (key, change) => setR((cur) => ({ ...cur, [key]: { ...cur[key], ...change } }));
   const save = (key, change, msg) => { apply(key, change); patch({ rules: { [key]: change } }, msg); };
@@ -49,7 +49,7 @@ export function RulesCard({ rules, patch, cardStyle }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => { const body = pending.current; pending.current = {}; timer.current = null; patch({ rules: body }); }, 600);
   };
-  const anyOn = r.boost.enabled || r.bigExact.enabled;
+  const anyOn = r.boost.enabled || r.bigExact.enabled || r.contrarian.enabled;
   const turnOn = (key, on, msg) => save(key, { enabled: on }, msg);
   return (
     <div style={cardStyle} data-tour="manage-rules">
@@ -81,6 +81,18 @@ export function RulesCard({ rules, patch, cardStyle }) {
           <div style={{ ...muted, width: '100%' }}>בליגה עם יחסים הכלל הזה לא חל - שם הבול כבר תלוי ביחס</div>
         </div>
       )}
+      <div style={{ borderTop: '1px solid var(--border, #eef0f3)', margin: '4px 0' }} />
+
+      <Switch on={r.contrarian.enabled} onChange={(v) => turnOn('contrarian', v, v ? '🐺 נגד הזרם הודלק' : 'נגד הזרם כובה')}
+        label="🐺 נגד הזרם" hint="היחיד שהימר על ניצחון של קבוצה, כשכל השאר הימרו נגדה, וצדק - מקבל בונוס" />
+      {r.contrarian.enabled && (
+        <div style={sub}>
+          בונוס של
+          <Stepper value={r.contrarian.points} min={1} max={3} label="נקודות" onChange={(v) => saveLater('contrarian', { points: v })} />
+          {r.contrarian.points === 1 ? 'נקודה' : 'נק׳'}
+          <div style={{ ...muted, width: '100%' }}>רק במשחק שהימרו עליו לפחות 4. מספיק לצדוק בכיוון (הקבוצה ניצחה), והבונוס בא על הנקודות הרגילות</div>
+        </div>
+      )}
 
       {anyOn && (
         <div style={{ fontSize: 'var(--fs-xs)', borderRadius: 10, padding: '0.5rem 0.6rem', marginTop: 8, background: 'var(--info-bg, #eaf1fd)', color: 'var(--info-fg, #1560ad)' }}>
@@ -97,5 +109,6 @@ export function rulesLines(rules) {
   const out = [];
   if (rules.bigExact) out.push(`🎯 בול במשחק עם ${rules.bigExact.minGoals}+ שערים = ${rules.bigExact.points} נק׳`);
   if (rules.boost) out.push(`🚀 משחק בוסט אחד בשבוע = הנקודות ×${rules.boost.multiplier}`);
+  if (rules.contrarian) out.push(`🐺 נגד הזרם: היחיד שהימר על קבוצה שניצחה = +${rules.contrarian.points} ${rules.contrarian.points === 1 ? 'נקודה' : 'נק׳'}`);
   return out;
 }

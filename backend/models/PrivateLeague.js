@@ -23,7 +23,9 @@ const privateLeagueSchema = new mongoose.Schema({
   // כבויים כברירת מחדל, וחלים מרגע שמדליקים אותם
   rules: {
     boost: { enabled: { type: Boolean, default: false }, multiplier: { type: Number, default: 2 } },
-    bigExact: { enabled: { type: Boolean, default: false }, minGoals: { type: Number, default: 5 }, points: { type: Number, default: 4 } }
+    bigExact: { enabled: { type: Boolean, default: false }, minGoals: { type: Number, default: 5 }, points: { type: Number, default: 4 } },
+    // 🐺 נגד הזרם: היחיד שהימר על ניצחון של קבוצה כשכל השאר הימרו נגדה, וצדק
+    contrarian: { enabled: { type: Boolean, default: false }, points: { type: Number, default: 1 } }
   },
   // הצטרפות בקישור הזמנה. קוד חדש מבטל את הקודם
   inviteCode: { type: String, default: null },

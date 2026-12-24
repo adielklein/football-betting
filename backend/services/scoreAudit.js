@@ -8,7 +8,7 @@
 // באמצע) ונתונים שגויים סביבו - לא באג בכלל הניקוד עצמו. את הכלל עצמו
 // בודקים services/scoring.test.js.
 
-const { calculateBetPoints, outcomeOf } = require('./scoring');
+const { calculateBetPoints, loneWolfKeys, outcomeOf } = require('./scoring');
 
 const round1 = (n) => Math.round((n || 0) * 10) / 10;
 const id = (v) => (v && v._id ? String(v._id) : v == null ? '' : String(v));
@@ -97,6 +97,9 @@ function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], use
     if (ws) { ws.matches++; if (hasResult(m)) ws.withResult++; }
   }
 
+  // 🐺 נגד הזרם - כמו בחישוב עצמו (routes/scores.js)
+  const wolves = loneWolfKeys(bets, (uid) => { const u = userById.get(uid); return !!u && u.role !== 'admin' && u.role !== 'bot'; });
+
   let checked = 0;
   for (const b of bets) {
     const m = matchById.get(id(b.matchId));
@@ -109,7 +112,7 @@ function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], use
     if (ws) ws.bets++;
 
     // כמו החישוב עצמו: משחק בלי תוצאה = 0
-    const expected = hasResult(m) ? calculateBetPoints(b.prediction, m.result, m.odds, { rules: rulesByWeek.get(id(m.weekId)) || null, boost: b.boost }) : 0;
+    const expected = hasResult(m) ? calculateBetPoints(b.prediction, m.result, m.odds, { rules: rulesByWeek.get(id(m.weekId)) || null, boost: b.boost, loneWolf: wolves.has(`${uid}:${id(b.matchId)}`) }) : 0;
     const stored = b.points || 0;
     checked++;
 

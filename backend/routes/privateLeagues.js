@@ -331,6 +331,15 @@ router.delete('/:id/image', manager, async (req, res) => {
   }
 });
 
+// 📊 מצב הליגה למנהל (services/leagueStatus.js)
+router.get('/:id/status', manager, async (req, res) => {
+  try {
+    res.json(await require('../services/leagueStatus').loadStatus(req.params.id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 // ── ליגה אחת: צפייה ועריכה (מנהל הליגה) ───────────────────────────
 router.get('/:id', manager, async (req, res) => {
   try {

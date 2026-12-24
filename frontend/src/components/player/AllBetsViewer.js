@@ -1,6 +1,6 @@
 import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
-import { BoostTag, BigExactTag, bigExactHit, useWeekRules } from './Boost';
+import { BoostTag, BigExactTag, bigExactHit, useWeekRules, loneWolfSet, loneWolfShown, LoneWolfTag } from './Boost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
 import TeamShirt, { resultState } from '../TeamShirt';
@@ -316,6 +316,10 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
   const getBetForUserAndMatch = (userId, matchId) => {
     return allBets.find(bet => bet.userId && bet.userId._id === userId && bet.matchId && bet.matchId._id === matchId);
   };
+  // 🐺 נגד הזרם - בלי מנהלים ובוט, כמו בשרת
+  const wolves = weekRules?.contrarian ? loneWolfSet(allBets, (uid, b) => !['admin', 'bot'].includes(b.userId?.role)) : new Set();
+  const isWolf = (userId, matchId) => wolves.has(`${userId}:${matchId}`);
+  const hasRes = (m) => m.result && m.result.team1Goals != null;
   const myBoostId = (allBets.find((b) => b.boost && b.userId && b.userId._id === user.id && b.matchId) || {}).matchId?._id || null;
 
   const calculateMatchPoints = (prediction, result, odds) => {
@@ -407,6 +411,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                         {myBet && myBet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
                         {myBet && bigExactHit(weekRules, myBet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} />}
+                        {myBet && isWolf(user.id, match._id) && loneWolfShown(weekRules, myBet.prediction, match.result) && <LoneWolfTag rules={weekRules} won={hasRes(match)} />}
                         {myBet && match.result && match.result.team1Goals !== undefined && (
                           <span
                             id={myExact ? `exact-badge-${match._id}` : undefined}
@@ -586,6 +591,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                             ) : null}
                             {bet && bet.prediction && !bet.hidden && bet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
                             {bet && !bet.hidden && bigExactHit(weekRules, bet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} short />}
+                            {bet && !bet.hidden && isWolf(player._id, match._id) && loneWolfShown(weekRules, bet.prediction, match.result) && <LoneWolfTag rules={weekRules} short won={hasRes(match)} />}
                             {!(bet && (bet.hidden || bet.prediction)) && (
                               <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>אין הימור</span>
                             )}

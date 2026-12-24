@@ -86,3 +86,42 @@ export function BigExactTag({ rules, short }) {
     </span>
   );
 }
+
+// 🐺 נגד הזרם (כלל ליגה): היחיד שהימר על ניצחון של קבוצה, כשלפחות 3 אחרים
+// הימרו נגדה. אותו חישוב כמו loneWolfKeys בשרת (backend/services/scoring.js).
+// מחזיר Set של "userId:matchId"
+const sideOf = (p) => (p.team1Goals > p.team2Goals ? 'home' : p.team1Goals < p.team2Goals ? 'away' : 'draw');
+export const loneWolfSet = (bets, counted = () => true) => {
+  const byMatch = new Map();
+  for (const b of bets || []) {
+    const p = b && !b.hidden && b.prediction;
+    if (!p || p.team1Goals == null || p.team2Goals == null) continue;
+    const uid = String(b.userId?._id || b.userId);
+    if (!counted(uid, b)) continue;
+    const mid = String(b.matchId?._id || b.matchId);
+    if (!byMatch.has(mid)) byMatch.set(mid, []);
+    byMatch.get(mid).push({ uid, side: sideOf({ team1Goals: Number(p.team1Goals), team2Goals: Number(p.team2Goals) }) });
+  }
+  const out = new Set();
+  for (const [mid, list] of byMatch) {
+    if (list.length < 4) continue;
+    for (const side of ['home', 'away']) {
+      const w = list.filter((x) => x.side === side);
+      if (w.length === 1) out.add(`${w[0].uid}:${mid}`);
+    }
+  }
+  return out;
+};
+// התגית: לפני תוצאה - "היחיד על הקבוצה"; אחרי - רק אם הקבוצה ניצחה (+בונוס)
+export const loneWolfShown = (rules, prediction, result) => {
+  if (!rules?.contrarian || !prediction) return false;
+  if (!result || result.team1Goals == null || result.team1Goals === undefined) return true;
+  return sideOf(prediction) === sideOf(result);
+};
+export function LoneWolfTag({ rules, short, won }) {
+  return (
+    <span title={`נגד הזרם: היחיד שהימר על הקבוצה הזו${won ? ` · +${rules.contrarian.points}` : ''}`} style={tag('#e8f0ff', '#1f4fa8')}>
+      🐺{short ? (won ? ` +${rules.contrarian.points}` : '') : ` נגד הזרם${won ? ` +${rules.contrarian.points}` : ''}`}
+    </span>
+  );
+}

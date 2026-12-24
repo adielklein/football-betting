@@ -15,6 +15,7 @@ import { groupLeagues } from '../../utils/leagueGroups';
 import { resizeImage } from '../../services/imageResize';
 import { PaymentsPanel } from './Payments';
 import { isViewingAs } from '../../services/viewAs';
+import ManageStatus from './ManageStatus';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
 // שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
@@ -659,13 +660,13 @@ const manageTour = (league) => [
 ];
 
 export default function ManageView({ league, onLeagueChanged }) {
-  const [tab, setTab] = useState('weeks');
+  const [tab, setTab] = useState('status');
   const introKey = league ? `manage_intro:${league._id}` : '';
   const [intro, setIntro] = useState(() => {
     try { return !!league && !isViewingAs() && !localStorage.getItem(introKey); } catch (e) { return false; }
   });
   const closeIntro = () => { try { localStorage.setItem(introKey, '1'); } catch (e) { /* כלום */ } setIntro(false); };
-  const tabs = useMemo(() => [['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['push', '🔔 התראות'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
+  const tabs = useMemo(() => [['status', '📊 מצב'], ['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['push', '🔔 התראות'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
   if (!league) return null;
   return (
     <div>
@@ -687,6 +688,7 @@ export default function ManageView({ league, onLeagueChanged }) {
           }}>{label}</button>
         ))}
       </div>
+      {tab === 'status' && <ManageStatus league={league} onTab={setTab} />}
       {tab === 'weeks' && <WeeksTab league={league} />}
       {tab === 'members' && <MembersTab league={league} />}
       {tab === 'push' && <><ManagerAlertSettings /><SentPushList /></>}

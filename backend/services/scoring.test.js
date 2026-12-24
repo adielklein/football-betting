@@ -154,3 +154,18 @@ test('מרחק 0 קורה אך ורק בבול', () => {
     assert.strictEqual(goalDistance(bet(p1, p2), res(r1, r2)) === 0, isExact);
   }
 });
+
+test('🐺 נגד הזרם: היחיד על קבוצה שניצחה מקבל בונוס', () => {
+  const { loneWolfKeys, calculateBetPoints } = require('./scoring');
+  const b = (u, h, a) => ({ userId: u, matchId: 'm', prediction: { team1Goals: h, team2Goals: a } });
+  const bets = [b('a', 2, 1), b('b', 0, 1), b('c', 1, 1), b('d', 0, 2), b('bot', 3, 0)];
+  const keys = loneWolfKeys(bets, (u) => u !== 'bot');
+  assert.deepStrictEqual([...keys], ['a:m']);
+  const rules = { contrarian: { points: 1 } };
+  assert.strictEqual(calculateBetPoints({ team1Goals: 2, team2Goals: 1 }, { team1Goals: 3, team2Goals: 1 }, null, { rules, loneWolf: true }), 2);
+  assert.strictEqual(calculateBetPoints({ team1Goals: 2, team2Goals: 1 }, { team1Goals: 1, team2Goals: 1 }, null, { rules, loneWolf: true }), 0);
+  // פחות מ-4 מהמרים - אין "זרם"
+  assert.strictEqual(loneWolfKeys(bets.slice(0, 3)).size, 0);
+  // שניים על אותה קבוצה - אף אחד לא יחיד
+  assert.strictEqual(loneWolfKeys([...bets, b('e', 1, 0)], (u) => u !== 'bot').size, 0);
+});

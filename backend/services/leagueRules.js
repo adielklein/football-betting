@@ -1,7 +1,7 @@
-// כללי ליגה מיוחדים (PrivateLeague.rules): משחק בוסט ובול במשחק שערים.
+// כללי ליגה מיוחדים (PrivateLeague.rules): משחק בוסט, בול במשחק שערים, ונגד הזרם.
 // כבויים כברירת מחדל; כלל שהודלק חל מיד, על כל שבוע שהניקוד שלו מחושב מעכשיו.
 
-const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 } };
+const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 } };
 
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -15,22 +15,28 @@ const normalize = (r = {}) => ({
     enabled: !!r.bigExact?.enabled,
     minGoals: clampInt(r.bigExact?.minGoals, 2, 12, DEFAULTS.bigExact.minGoals),
     points: clampInt(r.bigExact?.points, 4, 10, DEFAULTS.bigExact.points)
+  },
+  contrarian: {
+    enabled: !!r.contrarian?.enabled,
+    points: clampInt(r.contrarian?.points, 1, 3, DEFAULTS.contrarian.points)
   }
 });
 
 // מה שהלקוח שלח לעדכון - רק השדות שהגיעו, מעל מה ששמור
 const merge = (saved, patch = {}) => normalize({
   boost: { ...normalize(saved).boost, ...(patch.boost || {}) },
-  bigExact: { ...normalize(saved).bigExact, ...(patch.bigExact || {}) }
+  bigExact: { ...normalize(saved).bigExact, ...(patch.bigExact || {}) },
+  contrarian: { ...normalize(saved).contrarian, ...(patch.contrarian || {}) }
 });
 
 // הכללים שבתוקף, בצורה ש-calculateBetPoints מקבל. null = אין
 const effective = (rules) => {
   const r = normalize(rules || {});
-  if (!r.boost.enabled && !r.bigExact.enabled) return null;
+  if (!r.boost.enabled && !r.bigExact.enabled && !r.contrarian.enabled) return null;
   return {
     boost: r.boost.enabled ? { multiplier: r.boost.multiplier } : null,
-    bigExact: r.bigExact.enabled ? { minGoals: r.bigExact.minGoals, points: r.bigExact.points } : null
+    bigExact: r.bigExact.enabled ? { minGoals: r.bigExact.minGoals, points: r.bigExact.points } : null,
+    contrarian: r.contrarian.enabled ? { points: r.contrarian.points } : null
   };
 };
 

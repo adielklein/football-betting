@@ -140,6 +140,7 @@ function NotificationSettings({ user, embedded = false }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          kind: 'push',
           screen: 'push-subscribe',
           message: `הפעלת התראות נכשלה בשלב ${step}: ${err?.message || err}`,
           url: `${navigator.userAgent} | standalone=${window.matchMedia?.('(display-mode: standalone)').matches} | perm=${typeof Notification !== 'undefined' ? Notification.permission : 'none'}`

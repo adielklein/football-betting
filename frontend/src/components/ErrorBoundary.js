@@ -1,8 +1,6 @@
 import React from 'react';
 import GoliSprite from './GoliSprite';
-import { API_URL as API_BASE } from '../config';
-
-const API_URL = API_BASE;
+import { reportError } from '../services/errorReport';
 
 // תקלה במסך אחד לא מפילה את כל האפליקציה.
 //
@@ -11,23 +9,8 @@ const API_URL = API_BASE;
 // החלק התקול מוחלף בהודעה, והשגיאה נשלחת ללוג של השרת (לשונית "לוגים"),
 // כי למכשיר של השחקן אין לנו גישה.
 
-// דיווח לשרת - במאמץ מינימלי, ולעולם לא זורק
-const report = (screen, error) => {
-  try {
-    fetch(`${API_URL}/logs/client`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        screen,
-        message: String(error?.message || error).slice(0, 300),
-        stack: String(error?.stack || '').split('\n').slice(0, 4).join('\n').slice(0, 600),
-        url: window.location.hash
-      })
-    }).catch(() => {});
-  } catch {
-    // אין רשת / אין טוקן - ההודעה במסך עדיין מוצגת
-  }
-};
+// דיווח לשרת (services/errorReport.js) - ללשונית "תקלות" של המנהל
+const report = (screen, error) => reportError({ kind: 'crash', screen, message: String(error?.message || error), stack: error?.stack });
 
 class ErrorBoundary extends React.Component {
   constructor(props) {

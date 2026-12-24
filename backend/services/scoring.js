@@ -72,7 +72,9 @@ const nearMiss = (prediction, result, odds) => {
 // bigExact - בול במשחק שהובקעו בו minGoals שערים או יותר שווה points במקום 3.
 //   רק בלי יחסים: ביחסים הבול כבר תלוי ביחס.
 // boost - משחק הבוסט של השחקן: הנקודות כפול multiplier (אחרי bigExact).
-function calculateBetPoints(prediction, result, odds, { rules = null, boost = false } = {}) {
+// contrarian - 🐺 נגד הזרם: ההימור הוא היחיד על ניצחון של קבוצה (loneWolfKeys),
+//   והקבוצה ניצחה - points נוספות, מעל הכל (לא מוכפלות בבוסט).
+function calculateBetPoints(prediction, result, odds, { rules = null, boost = false, loneWolf = false } = {}) {
   let pts = calculateMatchPoints(prediction, result, odds);
   if (!rules) return pts;
   const hasOdds = !!(odds && (odds.homeWin || odds.draw || odds.awayWin));
@@ -80,7 +82,37 @@ function calculateBetPoints(prediction, result, odds, { rules = null, boost = fa
   const goals = Number(result.team1Goals) + Number(result.team2Goals);
   if (rules.bigExact && exact && !hasOdds && goals >= rules.bigExact.minGoals) pts = rules.bigExact.points;
   if (rules.boost && boost) pts = roundToTenth(pts * rules.boost.multiplier);
+  if (rules.contrarian && loneWolf && outcomeOf(prediction.team1Goals, prediction.team2Goals) === outcomeOf(result.team1Goals, result.team2Goals)) {
+    pts = roundToTenth(pts + rules.contrarian.points);
+  }
   return pts;
 }
 
-module.exports = { calculateMatchPoints, calculateBetPoints, outcomeOf, goalDistance, nearMiss };
+// 🐺 נגד הזרם: במשחק שהימרו עליו לפחות 1 + LONE_WOLF_MIN_OTHERS שחקנים, מי
+// שהיה היחיד שהימר על ניצחון של קבוצה (כל השאר - ניצחון של השנייה או
+// תיקו). תיקו לא נחשב "קבוצה". counted(userId) - מי נספר: בלי מנהלים ובוט.
+// מחזיר Set של "userId:matchId" (keyOf). הבונוס עצמו רק אם הקבוצה ניצחה.
+const LONE_WOLF_MIN_OTHERS = 3;
+function loneWolfKeys(bets, counted = () => true) {
+  const byMatch = new Map();
+  for (const b of bets || []) {
+    const p = b && b.prediction;
+    if (!p || p.team1Goals == null || p.team2Goals == null) continue;
+    const uid = String(b.userId?._id || b.userId);
+    if (!counted(uid)) continue;
+    const mid = String(b.matchId?._id || b.matchId);
+    if (!byMatch.has(mid)) byMatch.set(mid, []);
+    byMatch.get(mid).push({ uid, side: outcomeOf(p.team1Goals, p.team2Goals) });
+  }
+  const out = new Set();
+  for (const [mid, list] of byMatch) {
+    if (list.length < 1 + LONE_WOLF_MIN_OTHERS) continue;
+    for (const side of ['home', 'away']) {
+      const wolves = list.filter((x) => x.side === side);
+      if (wolves.length === 1) out.add(`${wolves[0].uid}:${mid}`);
+    }
+  }
+  return out;
+}
+
+module.exports = { calculateMatchPoints, calculateBetPoints, loneWolfKeys, LONE_WOLF_MIN_OTHERS, outcomeOf, goalDistance, nearMiss };

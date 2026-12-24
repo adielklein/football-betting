@@ -10,7 +10,7 @@
 //
 // ההפרש בין הדירוגים הוא מה שמעניין.
 
-const { calculateBetPoints } = require('./scoring');
+const { calculateBetPoints, loneWolfKeys } = require('./scoring');
 
 const rankOf = (score, others) => others.filter((s) => s > score).length + 1;
 
@@ -44,6 +44,9 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
   const confirmed = new Map(players.map((p) => [String(p._id), 0]));
   const withLive = new Map(players.map((p) => [String(p._id), 0]));
   const liveGains = new Map(players.map((p) => [String(p._id), []]));
+  // 🐺 נגד הזרם - בין השחקנים בטבלה
+  const wolves = rules?.contrarian ? loneWolfKeys(bets, (uid) => confirmed.has(uid)) : new Set();
+  const wolfOf = (bet) => wolves.has(`${String(bet.userId)}:${String(bet.matchId)}`);
 
   for (const bet of bets) {
     const uid = String(bet.userId);
@@ -52,7 +55,7 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
     if (!match || !bet.prediction) continue;
 
     if (hasSaved(match)) {
-      const pts = calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost });
+      const pts = calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet) });
       confirmed.set(uid, confirmed.get(uid) + pts);
       withLive.set(uid, withLive.get(uid) + pts);
       continue;
@@ -61,7 +64,7 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
     const l = liveResultFor(match);
     if (!l) continue;
 
-    const pts = calculateBetPoints(bet.prediction, l.result, match.odds, { rules, boost: bet.boost });
+    const pts = calculateBetPoints(bet.prediction, l.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet) });
     withLive.set(uid, withLive.get(uid) + pts);
     if (pts > 0) {
       liveGains.get(uid).push({

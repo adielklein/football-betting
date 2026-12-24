@@ -26,6 +26,7 @@ import { LeagueBadge } from '../player/LeagueSheets';
 import useTabRoute from '../../services/useTabRoute';
 import { syncPushSubscription } from '../../services/pushSync';
 import { API_URL as API_BASE } from '../../config';
+import ClientErrors from './ClientErrors';
 import { getLeague, setViewLeague } from '../../services/leagueStore';
 
 const WEEK_KEY = 'admin_selected_week';
@@ -75,6 +76,8 @@ function AdminView({ user, onLogout }) {
   const [tour, setTour] = useState(() => { try { return !localStorage.getItem(TOUR_KEY); } catch (e) { return false; } });
   const closeTour = () => { try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* כלום */ } setTour(false); };
   const [auditCount, setAuditCount] = useState(0);
+  // 🐞 תקלות פתוחות אצל משתמשים - מספר על הלשונית
+  const [errorCount, setErrorCount] = useState(0);
 
   const API_URL = API_BASE;
 
@@ -152,8 +155,13 @@ function AdminView({ user, onLogout }) {
       } catch (e) { /* ignore */ }
     };
 
+    // 🐞 תקלות פתוחות - לתג על הלשונית
+    const checkErrors = () => fetch(`${API_URL}/logs/client-errors?status=open`)
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setErrorCount(d.open || 0); }).catch(() => {});
+
     checkAudit();
-    const interval = setInterval(checkAudit, 30000);
+    checkErrors();
+    const interval = setInterval(() => { checkAudit(); checkErrors(); }, 30000);
     return () => clearInterval(interval);
   }, [isPrimaryAdmin, API_URL]);
 
@@ -277,6 +285,7 @@ function AdminView({ user, onLogout }) {
   const systemTabs = [
     { key: 'push', label: 'התראות', icon: '📢' },
     ...(isPrimaryAdmin ? [
+      { key: 'errors', label: 'תקלות', icon: '🐞', badge: errorCount },
       { key: 'logs', label: 'לוגים', icon: '📜' },
       { key: 'audit', label: 'פעולות', icon: '🔍', badge: auditCount },
       { key: 'ai', label: 'רובוגול', icon: '🤖' },
@@ -389,6 +398,7 @@ function AdminView({ user, onLogout }) {
               {(sub) => (
                 <>
                   {sub === 'push' && <PushManagement />}
+                  {sub === 'errors' && isPrimaryAdmin && <ClientErrors onCount={setErrorCount} />}
                   {sub === 'logs' && isPrimaryAdmin && <ServerLogs />}
                   {sub === 'audit' && isPrimaryAdmin && <AuditLog />}
                   {sub === 'ai' && isPrimaryAdmin && <AgentLog />}

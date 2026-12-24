@@ -197,6 +197,7 @@ const rulesStep = (rules) => ({
     <>
       {rules.boost && <>🚀 <B>משחק בוסט:</B> לוחצים על <B>🚀 בוסט</B> במשחק אחד בשבוע, והנקודות בו <B>×{rules.boost.multiplier}</B>. אפשר לבחור מראש ולהעביר עד שמשחק הבוסט מתחיל.<br /></>}
       {rules.bigExact && <>🎯 <B>בול במשחק שערים:</B> בול במשחק עם {rules.bigExact.minGoals} שערים ומעלה שווה <B>{rules.bigExact.points} נקודות</B> במקום 3.<br /></>}
+      {rules.contrarian && <>🐺 <B>נגד הזרם:</B> מי שהימר לבד על ניצחון של קבוצה, כשכל השאר הימרו נגדה, ובסוף צדק - מקבל <B>+{rules.contrarian.points}</B>.<br /></>}
       <B>ⓘ חוקים</B> בפס הזה מזכיר הכל.
     </>
   )
@@ -204,7 +205,7 @@ const rulesStep = (rules) => ({
 
 // סיור קצר כשהודלקו כללים מיוחדים בליגה (גם למי שכבר עשה את הסיור המלא).
 // המפתח תלוי בכללים, כדי שכלל שנוסף אחר כך יוצג שוב
-export const rulesTourKey = (rules) => (rules ? `rules_tour_v1:${rules.boost ? 'b' : ''}${rules.bigExact ? 'e' : ''}` : null);
+export const rulesTourKey = (rules) => (rules ? `rules_tour_v1:${rules.boost ? 'b' : ''}${rules.bigExact ? 'e' : ''}${rules.contrarian ? 'c' : ''}` : null);
 export const buildRulesSteps = (rules) => [
   { id: 'rules-intro', tab: 'betting', title: 'יש כללים חדשים בליגה! 🎲', body: <>מנהל הליגה הדליק כללים מיוחדים שיכולים להקפיץ לך את הניקוד. חצי דקה ואתה בפנים.</>, cta: 'יאללה' },
   rulesStep(rules),

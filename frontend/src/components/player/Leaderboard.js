@@ -12,6 +12,7 @@ import { API_URL as API_BASE } from '../../config';
 import { readResume, saveResume } from '../../services/resumeState';
 import { Medal } from '../Motifs';
 import { BoostTag } from './Boost';
+import HallOfFame from './HallOfFame';
 
 // השורה שלי: צבע ערכת הנושא, עם הדגשה עדינה מעליו
 const ME_ROW_BG = 'linear-gradient(100deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%, rgba(0,0,0,0.12)), var(--theme-tile, #3b5bdb)';
@@ -62,7 +63,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
   // תצוגת הטבלה (חודשית / עונתית / מחזור) חוזרת כמו שהייתה אחרי ש-iOS סגר
   // את האפליקציה ברקע (services/resumeState.js)
   const resumeUid = user?._id || user?.id;
-  const [activeTab, setActiveTab] = useState(() => { const t = readResume(resumeUid)?.lbTab; return ['monthly', 'weekly', 'seasonal', 'general'].includes(t) ? t : 'monthly'; });
+  const [activeTab, setActiveTab] = useState(() => { const t = readResume(resumeUid)?.lbTab; return ['monthly', 'weekly', 'seasonal', 'general', 'hall'].includes(t) ? t : 'monthly'; });
   useEffect(() => { saveResume(resumeUid, { lbTab: activeTab }); }, [activeTab, resumeUid]);
 
   const API_URL = API_BASE;
@@ -349,7 +350,9 @@ function Leaderboard({ leaderboard, user, active = true }) {
       ? { scope: `w:${selectedWeekId}`, list: selectedWeekId ? selectedWeekScores : [], scoreOf: (p) => p.score, nameOf: (p) => p.name }
       : activeTab === 'seasonal'
         ? { scope: `s:${selectedSeason}`, list: seasonalScores, scoreOf: (p) => p.seasonalScore, nameOf: (p) => p.name }
-        : { scope: 'g', list: leaderboard, scoreOf: (e) => e.totalScore, nameOf: (e) => e.user?.name };
+        : activeTab === 'hall'
+          ? { scope: 'h', list: [], scoreOf: () => 0, nameOf: () => '' }
+          : { scope: 'g', list: leaderboard, scoreOf: (e) => e.totalScore, nameOf: (e) => e.user?.name };
   const currentRows = rankedRows(current.list || [], current.scoreOf)
     .map(({ player, place, scored }) => ({ name: current.nameOf(player), place: scored ? place : null, score: Number(current.scoreOf(player)) || 0 }));
   const rowsSig = currentRows.map((r) => `${r.name}|${r.place}|${r.score}`).join(';');
@@ -497,7 +500,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
     { key: 'monthly', label: 'חודשי', icon: '🏅' },
     { key: 'weekly', label: 'שבועי', icon: '📊' },
     { key: 'seasonal', label: 'עונתי', icon: '📅' },
-    { key: 'general', label: 'כללי', icon: '🏆' }
+    { key: 'general', label: 'כללי', icon: '🏆' },
+    { key: 'hall', label: 'היכל', icon: '🏛️' }
   ];
 
   return (
@@ -505,12 +509,12 @@ function Leaderboard({ leaderboard, user, active = true }) {
     <div style={{ paddingTop: '0.75rem' }}>
       {/* הטבלה החיה מציגה את עצמה רק כשבאמת יש משחק שמתנהל, ולכן היא
           יושבת מעל הכל - ברגע שהיא מופיעה היא הדבר שרוצים לראות. */}
-      <LiveTable weekId={selectedWeekId} meUserId={user?.id || user?._id} scope={liveScope()} />
+      {activeTab !== 'hall' && <LiveTable weekId={selectedWeekId} meUserId={user?.id || user?._id} scope={liveScope()} />}
 
       {/* Tab bar */}
       <div data-tour="lb-tabs" style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
+        gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
         gap: '3px',
         marginBottom: '0.75rem',
         padding: '3px',
@@ -598,7 +602,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
         </div>
       )}
 
-      {loading && <SkeletonRows rows={8} label="טוען טבלה..." />}
+      {activeTab === 'hall' && <HallOfFame user={user} />}
+      {loading && activeTab !== 'hall' && <SkeletonRows rows={8} label="טוען טבלה..." />}
 
       {/* בזמן הטעינה הראשונה השלד מחליף את הכרטיס, ולא יושב מעל כרטיס ריק */}
       <div style={{ animation: 'scaleIn 0.2s ease', display: loading ? 'none' : undefined }}>

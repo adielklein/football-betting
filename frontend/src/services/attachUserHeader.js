@@ -11,6 +11,7 @@ import { getToken, setToken, signalExpired } from './authSession';
 import { reportOffline, reportOnline } from './connectivity';
 import { getRequestLeague } from './leagueStore';
 import { tryWarm } from './warmStart';
+import { reportError } from './errorReport';
 
 const originalFetch = window.fetch.bind(window);
 
@@ -57,14 +58,14 @@ window.fetch = async (input, init = {}) => {
   // פתיחה חמה: בשניות הראשונות אחרי פתיחה - הנתונים האחרונים מיד, והבקשה
   // האמיתית ברקע (services/warmStart.js)
   if (typeof input === 'string') {
-    const warm = await tryWarm(input, { ...request, method }, () => send(input, request, url));
+    const warm = await tryWarm(input, { ...request, method }, () => send(input, request, url, method));
     if (warm) return warm;
   }
 
-  return send(input, request, url);
+  return send(input, request, url, method);
 };
 
-const send = async (input, request, url) => {
+const send = async (input, request, url, method = 'GET') => {
   let response;
   try {
     response = await originalFetch(input, request);
@@ -84,6 +85,14 @@ const send = async (input, request, url) => {
   // השרת דחה את ההזדהות - חזרה למסך הכניסה. לא בכניסה עצמה, שם 401 פירושו
   // סיסמה שגויה
   if (response.status === 403 && response.headers.get('X-View-Only')) viewOnlyNotice();
+
+  // 🐞 שגיאת שרת: 500 בכל בקשה, ובפעולות שמירה גם 504 (נתקע). 502/503 הם
+  // דיפלוי או שרת שמתעורר - חולפים מעצמם ולא תקלה
+  const st = response.status;
+  if ((st === 500 || (st === 504 && method !== 'GET')) && !url.includes('/logs/client')) {
+    const path = url.replace(/^.*\/api/, '/api').split('?')[0];
+    reportError({ kind: 'api', screen: 'api', message: `${method} ${path} → ${st}` });
+  }
 
   const authStatus = response.headers.get('X-Auth-Status');
   if (response.status === 401 && authStatus && !isLogin(url)) {

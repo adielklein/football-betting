@@ -117,7 +117,7 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
   {
     const r = require('./leagueRules').normalize(league?.rules || {});
     lines.push(`הגדרות הליגה: משחק עם הארכה נספר לפי ${league?.scoringMode === 'full' ? 'המשחק המלא (כולל הארכה)' : '90 דקות'} · McCannkey ${league?.mccannkey ? 'משחק' : 'לא משחק'} · הצטרפות בקישור ${league?.inviteOpen === false ? 'סגורה' : 'פתוחה'}` +
-      ` · 🚀 משחק בוסט ${r.boost.enabled ? `דלוק (×${r.boost.multiplier})` : 'כבוי'} · 🎯 בול במשחק שערים ${r.bigExact.enabled ? `דלוק (${r.bigExact.minGoals}+ שערים = ${r.bigExact.points} נק׳)` : 'כבוי'}`);
+      ` · 🚀 משחק בוסט ${r.boost.enabled ? `דלוק (×${r.boost.multiplier})` : 'כבוי'} · 🎯 בול במשחק שערים ${r.bigExact.enabled ? `דלוק (${r.bigExact.minGoals}+ שערים = ${r.bigExact.points} נק׳)` : 'כבוי'} · 🐺 נגד הזרם ${r.contrarian.enabled ? `דלוק (+${r.contrarian.points})` : 'כבוי'}`);
   }
   const wins = await require('./weekNameService').quickNames(leagueId).catch(() => naming.windows(naming.israelToday()));
   lines.push('חלונות לשבוע הבא (הראשון הוא ברירת המחדל):');
