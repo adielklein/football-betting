@@ -527,6 +527,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
           return (
             <button
               key={tab.key}
+              data-tour={`lb-${tab.key}`}
               onClick={() => setActiveTab(tab.key)}
               style={{
                 padding: '0.5rem 0.2rem',

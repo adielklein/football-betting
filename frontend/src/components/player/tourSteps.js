@@ -32,6 +32,15 @@ const allBetsStep = (perMatch) => ({
 });
 
 // שבועות קודמים: מציר הזמן בסטטיסטיקה (פעם - לשונית היסטוריה)
+// 🏛️ היכל התהילה - לשונית בטבלה
+const HALL_STEP = {
+  id: 'hall',
+  tab: 'leaderboard',
+  target: ['lb-hall', 'lb-tabs'],
+  title: '🏛️ היכל התהילה',
+  body: <>אלופי כל עונה וכל חודש, ארון התארים של כל אחד, והשיאים של הליגה מאז ומעולם. שובר שיא? הוא מסומן <B>✨ חדש</B>.</>
+};
+
 const TIMELINE_STEP = {
   id: 'timeline',
   tab: 'stats',
@@ -123,6 +132,7 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange,
         </>
       )
     },
+    HALL_STEP,
     {
       id: 'mystats',
       tab: 'stats',
@@ -212,8 +222,8 @@ export const buildRulesSteps = (rules) => [
   { id: 'rules-done', tab: 'betting', title: 'בהצלחה! 🍀', body: <>את כל הסיור אפשר לראות שוב ב-<B>הגדרות ← חשבון</B>.</>, cta: 'סגור' }
 ];
 
-// "מה חדש" - למי שכבר עשה את הסיור: רק מה שזז ממקומו
-export const WHATS_NEW_ID = 'whatsnew_2026_12';
+// "מה חדש" - למי שכבר עשה את הסיור: רק מה שחדש או זז ממקומו
+export const WHATS_NEW_ID = 'whatsnew_2026_12_hall';
 export const buildWhatsNewSteps = ({ week } = {}) => {
   const perMatch = week ? lockModeOf(week) === 'match' : true;
   return [
@@ -221,12 +231,10 @@ export const buildWhatsNewSteps = ({ week } = {}) => {
       id: 'new-intro',
       tab: 'betting',
       title: 'יש חדש! 👀',
-      body: <>כמה דברים זזו ממקומם. אראה לך בחצי דקה איפה הם עכשיו.</>,
+      body: <>נפתח <B>היכל התהילה</B> של הליגה. אראה לך איפה.</>,
       cta: 'יאללה'
     },
-    SECTIONS_STEP,
-    allBetsStep(perMatch),
-    TIMELINE_STEP,
+    HALL_STEP,
     {
       id: 'new-done',
       tab: 'betting',
