@@ -99,6 +99,9 @@ const cap = (rows) => {
   while (text.length > MAX_CHARS && n > 1) { n = Math.floor(n * 0.7); text = JSON.stringify(rows.slice(0, n)); }
   return { rows: rows.slice(0, n), truncated: n < rows.length };
 };
+// רשימה חלקית חייבת להיראות חלקית: בלי זה המודל סיכם 50 שורות כאילו הן הכל
+const withTotal = (out, total) => (out.rows.length >= total && !out.truncated ? { ...out, matched: total }
+  : { ...out, truncated: true, matched: total, warning: `חלקי: חזרו ${out.rows.length} שורות מתוך ${total}. אסור לספור או לסכם מהרשימה הזו - להשתמש ב-count / aggregate, או ב-compare_player להשוואת שחקנים` });
 
 /**
  * args: { collection, op: 'find'|'count'|'aggregate', filter, fields, sort, limit, pipeline }
@@ -110,7 +113,7 @@ async function runQuery(args = {}) {
     const M = modelOf(name);
     if (!M) return { error: `אין אוסף בשם "${name}". האוספים: ${Object.keys(COLLECTIONS).join(', ')}` };
     const op = ['find', 'count', 'aggregate'].includes(args.op) ? args.op : (args.pipeline ? 'aggregate' : 'find');
-    const limit = Math.min(MAX_ROWS, Math.max(1, Number(args.limit) || 50));
+    const limit = Math.min(MAX_ROWS, Math.max(1, Number(args.limit) || MAX_ROWS));
     if (op === 'count') return { count: await M.countDocuments(parse(args.filter, {})).maxTimeMS(8000) };
     if (op === 'aggregate') {
       const pipeline = parse(args.pipeline, []);
@@ -123,15 +126,19 @@ async function runQuery(args = {}) {
           lk.from = modelOf(target).collection.name;
         }
       }
-      const rows = await M.aggregate([...pipeline, { $limit: limit }]).option({ maxTimeMS: 10000 });
-      return cap(clean(rows));
+      const rows = await M.aggregate([...pipeline, { $limit: limit + 1 }]).option({ maxTimeMS: 10000 });
+      // שורה אחת מעבר למגבלה = יש עוד
+      const out = cap(clean(rows.slice(0, limit)));
+      return rows.length > limit || out.truncated ? withTotal(out, rows.length > limit ? `יותר מ-${limit}` : rows.length) : out;
     }
-    let q = M.find(parse(args.filter, {}));
+    const filter = parse(args.filter, {});
+    let q = M.find(filter);
     if (args.fields) q = q.select(String(args.fields).split(/[\s,]+/).filter((f) => f && !SENSITIVE.test(f.replace(/^-/, ''))).join(' '));
     const sort = parse(args.sort, null);
     if (sort) q = q.sort(sort);
     const rows = await q.limit(limit).lean().maxTimeMS(8000);
-    return cap(clean(rows));
+    const total = rows.length < limit ? rows.length : await M.countDocuments(filter).maxTimeMS(8000);
+    return withTotal(cap(clean(rows)), total);
   } catch (e) {
     return { error: e.message.slice(0, 300) };
   }
@@ -145,4 +152,4 @@ function serverLogs(args = {}) {
   return cap(entries);
 }
 
-module.exports = { COLLECTIONS, schemaText, runQuery, serverLogs, clean, revive };
+module.exports = { COLLECTIONS, withTotal, schemaText, runQuery, serverLogs, clean, revive };

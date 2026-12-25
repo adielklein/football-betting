@@ -18,6 +18,7 @@ const MAX_THOUGHTS = 8;
 function readStep(call) {
   const a = (call && call.args) || {};
   if (call.name === 'server_logs') return `קורא את לוגי השרת${a.search ? ` (מחפש "${String(a.search).slice(0, 40)}")` : ''}`;
+  if (call.name === 'compare_player') return 'משווה את כל ההימורים על אותם משחקים';
   if (call.name === 'upcoming_matches') return `סורק את לוח המשחקים${a.team || a.competition ? ` של ${String(a.team || a.competition).slice(0, 30)}` : ''} ובודק טבלאות, ערוצים וההעדפות שלך`;
   const where = NAMES[a.collection] || a.collection || 'הנתונים';
   const how = a.op === 'count' ? 'סופר' : a.op === 'aggregate' ? 'מסכם' : a.op === 'distinct' ? 'אוסף ערכים' : 'בודק';

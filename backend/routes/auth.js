@@ -66,6 +66,9 @@ const sessionUser = (user) => ({
 });
 
 // Login with username and password
+// ללוג: בלי הסיסמה עצמה
+const logSafe = (b) => (b && b.password ? { ...b, password: '***' } : b);
+
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body;
@@ -225,7 +228,7 @@ router.get('/users', async (req, res) => {
 // Add new user (admin only)
 router.post('/users', requireAdmin, async (req, res) => {
   try {
-    console.log('Creating new user:', req.body);
+    console.log('Creating new user:', logSafe(req.body));
     const { name, password, role = 'player', theme = 'default', adminId } = req.body;
     const username = normalizeUsername(req.body.username);
     
@@ -448,7 +451,7 @@ router.get('/users/:id/password', requireAdmin, async (req, res) => {
 // Update user (admin only)
 router.patch('/users/:id', requireAdmin, async (req, res) => {
   try {
-    console.log(`Updating user ${req.params.id}:`, req.body);
+    console.log(`Updating user ${req.params.id}:`, logSafe(req.body));
     const { name, role, password, theme, adminId, nameLocked } = req.body;
     const username = req.body.username === undefined ? undefined : normalizeUsername(req.body.username);
 

@@ -15,6 +15,7 @@ const MAX_TURNS = 12;
 const MAX_ROUNDS = 6;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
+const playerCompare = require('../services/playerCompare');
 const progress = require('../services/agentProgress');
 const jobs = require('../services/agentJobs');
 // צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
@@ -265,9 +266,12 @@ router.post('/chat', async (req, res) => {
           let data;
           try {
             data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
+              : c.name === 'compare_player' ? await playerCompare.comparePlayer(c.args || {}, { leagueId: snap.leagueId, leagueName: snap.leagueName, refs: snap.refs.U })
               : c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {});
           } catch (e) { data = { error: e.message }; }
           emit('step', progress.readDone(data));
+          // הטבלה של ההשוואה נבנית מהנתונים עצמם, לא ממה שהמודל מעתיק
+          if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) allCalls.push({ name: 'show_chart', args });
           reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count ?? data.total });
           answers.push({ functionResponse: { name: c.name, response: { result: data } } });
         } else {
