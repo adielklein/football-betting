@@ -26,6 +26,8 @@ import CalendarSheet from './CalendarSheet';
 import GoliHome, { SleepyGoli } from './GoliHome';
 import ImportBetsBanner from './ImportBetsBanner';
 import { goliPop } from '../../services/goliPop';
+import ExtraTimeBet from './ExtraTimeBet';
+import { etOffered } from '../../services/extraTime';
 import { RulesStrip, BoostPill, BOOST, useWeekRules } from './Boost';
 
 // קבוצה לחיצה - פותחת את חלון הנתונים. חולצה ומתחתיה השם, באותם גדלים
@@ -785,6 +787,12 @@ function BettingInterface({ selectedWeek, matches, bets, user, onBetUpdate, onBe
                   jumpAt={goalByMatchId[match._id]?.side === 2 ? goalByMatchId[match._id].at : 0}
                 />
               </div>
+
+              {/* ⏳ הימור הארכה: רק כשהכלל דלוק, במשחק נוקאאוט עם הארכה, ואחרי שנשמר תיקו */}
+              {!closed && !hasChanges && etOffered(rules, match, existingBet) && (
+                <ExtraTimeBet match={match} bet={existingBet} points={rules.extraTime.points}
+                  onSaved={(id, extraTime) => onBetSaved && onBetSaved(id, { extraTime: extraTime || undefined })} />
+              )}
 
               {/* שורה תחתונה: כפתור הנתונים, ולידו מצב השמירה */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>

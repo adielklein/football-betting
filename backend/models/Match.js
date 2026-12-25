@@ -112,6 +112,8 @@ const matchSchema = new mongoose.Schema({
   result: {
     team1Goals: { type: Number },
     team2Goals: { type: Number },
+    // תוצאת 90 הדקות שהגיעה מהספק לא ודאית - המנהל צריך לבדוק
+    check90: { type: Boolean },
     // תוצאה סופית כולל הארכה/פנדלים (רק אם המשחק עבר ל-ET)
     // התוצאה הראשית (team1Goals/team2Goals) היא תמיד ה-90 דקות
     finalScore: {
@@ -122,6 +124,15 @@ const matchSchema = new mongoose.Schema({
         team2: { type: Number }
       }
     }
+  },
+
+  // ⏳ האם תיקו אחרי 90 דקות מוביל להארכה (services/extraTime.js). auto - לפי
+  // 365 (null = לא ידוע), override - מה שהמנהל קבע ידנית
+  et: {
+    auto: { type: Boolean, default: null },
+    reason: { type: String, default: null },
+    override: { type: Boolean, default: null },
+    checkedAt: { type: Date, default: null }
   },
 
   // 🆕 יחסים (Odds) - אופציונלי

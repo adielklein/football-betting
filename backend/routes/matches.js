@@ -392,6 +392,8 @@ router.patch('/:id', requireLeagueManager(fromMatchParam('id')), async (req, res
     if (team2 !== undefined) updateData.team2 = team2;
     if (date !== undefined) updateData.date = date;
     if (time !== undefined) updateData.time = time;
+    // ⏳ המנהל קובע אם יש הארכה בתיקו: true / false / null (לפי 365)
+    if (req.body.etOverride !== undefined) updateData['et.override'] = typeof req.body.etOverride === 'boolean' ? req.body.etOverride : null;
     
     // 🆕 עדכון יחסים
     let unsetOdds = false;
@@ -463,14 +465,23 @@ router.patch('/:id/result', requireLeagueManager(fromMatchParam('id')), async (r
   try {
     const { team1Goals, team2Goals, adminId } = req.body;
 
+    // התוצאה בסוף ההארכה: מה שהמנהל הזין, ואם לא הזין - מה שכבר היה. ידני =
+    // הסנכרון האוטומטי לא ידרוס את התיקון
+    const result = { team1Goals: parseInt(team1Goals), team2Goals: parseInt(team2Goals) };
+    const goal = (v) => (/^\d{1,2}$/.test(String(v ?? '')) ? Number(v) : null);
+    const f = req.body.finalScore;
+    if (f && goal(f.team1Goals) != null && goal(f.team2Goals) != null) {
+      if (goal(f.team1Goals) < result.team1Goals || goal(f.team2Goals) < result.team2Goals) {
+        return res.status(400).json({ message: 'התוצאה בסוף ההארכה לא יכולה להיות נמוכה מתוצאת 90 הדקות' });
+      }
+      result.finalScore = { team1Goals: goal(f.team1Goals), team2Goals: goal(f.team2Goals) };
+    } else if (f === undefined) {
+      const prev = (await Match.findById(req.params.id, 'result').lean())?.result?.finalScore;
+      if (prev && prev.team1Goals >= result.team1Goals && prev.team2Goals >= result.team2Goals) result.finalScore = prev;
+    }
     const match = await Match.findByIdAndUpdate(
       req.params.id,
-      {
-        result: {
-          team1Goals: parseInt(team1Goals),
-          team2Goals: parseInt(team2Goals)
-        }
-      },
+      { $set: { result, resultSource: 'manual', resultUpdatedAt: new Date() } },
       { new: true }
     ).populate('leagueId');
 

@@ -23,6 +23,7 @@ const forget = () => cache.clear();
 const scoringResult = (result, mode) => {
   const out = { team1Goals: result.team1Goals, team2Goals: result.team2Goals };
   if (result.finalScore) out.finalScore = result.finalScore;
+  if (result.check90 && mode !== 'full') out.check90 = true;
   const fs = result.finalScore;
   if (mode === 'full' && fs && fs.team1Goals != null && fs.team2Goals != null) {
     out.regulation = { team1Goals: result.team1Goals, team2Goals: result.team2Goals };

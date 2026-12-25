@@ -37,6 +37,7 @@ import { startScoresWatch, SCORES_UPDATED } from '../../services/scoresVersion';
 import { WARM_REFRESH } from '../../services/warmStart';
 import { readResume, saveResume } from '../../services/resumeState';
 import { SkeletonBetCards } from '../Skeleton';
+import { validGuess } from '../../services/extraTime';
 import GoliPullRefresh from '../GoliPullRefresh';
 
 // הסיור המודרך נפתח לבד פעם אחת לכל משתמש במכשיר. גרסה בשם המפתח, כדי
@@ -223,7 +224,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
       if (Array.isArray(betsData)) {
         betsData.forEach(bet => {
           if (bet && bet.matchId && bet.matchId._id) {
-            betsObj[bet.matchId._id] = bet.prediction;
+            betsObj[bet.matchId._id] = bet.extraTime ? { ...bet.prediction, extraTime: bet.extraTime } : bet.prediction;
           }
         });
       }
@@ -285,7 +286,12 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
   // שמירה אוטומטית של הימור: מעדכנים רק אותו במקום לטעון את כל השבוע
   // והטבלה מחדש אחרי כל הקלדה. הניקוד לא משתנה מהימור, רק מתוצאה.
   const handleBetSaved = (matchId, prediction) => {
-    setBets((prev) => ({ ...prev, [matchId]: { ...(prev[matchId] || {}), ...prediction } }));
+    setBets((prev) => {
+      const next = { ...(prev[matchId] || {}), ...prediction };
+      // ניחוש ההארכה נמחק בשרת כשההימור החדש כבר לא מתאים לו
+      if (next.extraTime && !validGuess(next, next.extraTime)) delete next.extraTime;
+      return { ...prev, [matchId]: next };
+    });
   };
 
   // === לשוניות שנשארות טעונות ===

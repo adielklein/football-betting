@@ -369,12 +369,14 @@ router.patch('/:id', manager, async (req, res) => {
       if (link === null) return res.status(400).json({ message: 'הקישור לא תקין (צריך להתחיל ב-https://)' });
       set.payLink = link;
     }
-    if (b.scoringMode !== undefined) { set.scoringMode = b.scoringMode === 'full' ? 'full' : '90'; require('../services/scoringMode').forget(); }
+    if (b.scoringMode !== undefined) { set.scoringMode = b.scoringMode === 'full' ? 'full' : '90'; require('../services/scoringMode').forget(); require('../services/leagueRules').forget(); }
     if (b.rules !== undefined && typeof b.rules === 'object') {
       const cur = await PrivateLeague.findById(req.params.id, 'rules').lean();
       const LR = require('../services/leagueRules');
       set.rules = LR.merge(cur?.rules || {}, b.rules);
       LR.forget();
+      // הודלק הימור הארכה - בודקים מיד אילו מהמשחקים הקרובים מתאימים
+      if (b.rules.extraTime?.enabled) require('../services/tvChannels').syncUpcomingTv().catch((e) => console.warn('⏳ [ET] sync failed:', e.message));
     }
     // השהיה - רק המנהל הראשי
     if (b.active !== undefined && req.authUser.role === 'admin') set.active = !!b.active;

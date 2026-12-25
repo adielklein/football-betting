@@ -1,5 +1,6 @@
 import Avatar, { useAvatarMap } from '../Avatar';
 import React, { useState, useEffect, useRef } from 'react';
+import { ExtraTimeTag } from './ExtraTimeBet';
 import { BoostTag, BigExactTag, bigExactHit, useWeekRules, loneWolfSet, loneWolfShown, LoneWolfTag } from './Boost';
 import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
@@ -378,7 +379,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                     ? '0 0 0 2px #facc15, 0 0 22px rgba(250,204,21,.5)'
                     : (() => {
                       const myB = getBetForUserAndMatch(user.id, match._id);
-                      const lm = liveMineFor(match, liveByMatchId[match._id], myB?.prediction, { rules: weekRules, boost: !!myB?.boost });
+                      const lm = liveMineFor(match, liveByMatchId[match._id], myB?.prediction, { rules: weekRules, boost: !!myB?.boost, extraTime: myB?.extraTime });
                       return lm ? LIVE_TONE[lm.status].glow : undefined;
                     })()
                 }}>
@@ -412,6 +413,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                         {myBet && myBet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
                         {myBet && bigExactHit(weekRules, myBet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} />}
                         {myBet && isWolf(user.id, match._id) && loneWolfShown(weekRules, myBet.prediction, match.result) && <LoneWolfTag rules={weekRules} won={hasRes(match)} />}
+                        {myBet && <ExtraTimeTag rules={weekRules} bet={myBet} result={match.result} />}
                         {myBet && match.result && match.result.team1Goals !== undefined && (
                           <span
                             id={myExact ? `exact-badge-${match._id}` : undefined}
@@ -592,6 +594,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                             {bet && bet.prediction && !bet.hidden && bet.boost && weekRules?.boost && <BoostTag multiplier={weekRules.boost.multiplier} />}
                             {bet && !bet.hidden && bigExactHit(weekRules, bet.prediction, match.result, match.odds) && <BigExactTag rules={weekRules} short />}
                             {bet && !bet.hidden && isWolf(player._id, match._id) && loneWolfShown(weekRules, bet.prediction, match.result) && <LoneWolfTag rules={weekRules} short won={hasRes(match)} />}
+                            {bet && !bet.hidden && <ExtraTimeTag rules={weekRules} bet={bet} result={match.result} />}
                             {!(bet && (bet.hidden || bet.prediction)) && (
                               <span style={{ color: isMe ? 'var(--theme-tile-fg, #fff)' : 'var(--text-4, #ccc)', opacity: isMe ? 0.8 : 1, fontSize: 'var(--fs-xs)' }}>אין הימור</span>
                             )}
@@ -661,7 +664,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
     const summary = (
       <LiveSummary
         weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
-        myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
+        myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))} myExtraTime={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.extraTime]))}
         liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId} rules={weekRules} boostMatchId={myBoostId}
       />
     );
@@ -776,7 +779,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <LiveSummary
                 weekId={selectedWeek._id} matches={startedMatches} userId={user.id} active={active} anyLive={anyLive}
-                myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))}
+                myPredictions={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.prediction]))} myExtraTime={Object.fromEntries(startedMatches.map((m) => [m._id, getBetForUserAndMatch(user.id, m._id)?.extraTime]))}
                 liveByMatchId={liveByMatchId} goalByMatchId={goalByMatchId} rules={weekRules} boostMatchId={myBoostId}
               />
               {startedMatches.map(renderMatch)}

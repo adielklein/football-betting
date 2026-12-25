@@ -74,6 +74,7 @@ const redactBets = (bets, { week, matchesById, viewerId, isAdmin, now = Date.now
     if (match && isMatchLocked(week, match, weekMatches, now)) return b;
     const copy = typeof b.toObject === 'function' ? b.toObject() : { ...b };
     delete copy.prediction;
+    delete copy.extraTime;
     delete copy.boost; // גם הבוסט נחשף רק כשהמשחק נעול
     copy.hidden = true;
     return copy;

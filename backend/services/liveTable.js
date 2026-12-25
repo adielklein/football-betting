@@ -36,7 +36,8 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
     const l = liveById.get(String(m._id));
     if (!l || l.team1Goals == null || l.team2Goals == null) return null;
     if (l.status !== 'live' && l.status !== 'finished') return null;
-    return { result: { team1Goals: l.team1Goals, team2Goals: l.team2Goals }, info: l };
+    // בהארכה: l הוא תוצאת 90 הדקות, ו-actual התוצאה כרגע (services/scoringMode.js)
+    return { result: { team1Goals: l.team1Goals, team2Goals: l.team2Goals, ...(l.actual ? { finalScore: l.actual } : {}) }, info: l };
   };
 
   const matchById = new Map(matches.map((m) => [String(m._id), m]));
@@ -55,7 +56,7 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
     if (!match || !bet.prediction) continue;
 
     if (hasSaved(match)) {
-      const pts = calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet) });
+      const pts = calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet), extraTime: bet.extraTime });
       confirmed.set(uid, confirmed.get(uid) + pts);
       withLive.set(uid, withLive.get(uid) + pts);
       continue;
@@ -64,7 +65,7 @@ const buildLiveTable = (players, matches, bets, live = [], rules = null) => {
     const l = liveResultFor(match);
     if (!l) continue;
 
-    const pts = calculateBetPoints(bet.prediction, l.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet) });
+    const pts = calculateBetPoints(bet.prediction, l.result, match.odds, { rules, boost: bet.boost, loneWolf: wolfOf(bet), extraTime: bet.extraTime });
     withLive.set(uid, withLive.get(uid) + pts);
     if (pts > 0) {
       liveGains.get(uid).push({

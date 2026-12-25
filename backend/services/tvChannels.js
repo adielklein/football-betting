@@ -19,7 +19,7 @@ const syncTvForMatches = async (matches) => {
   for (const m of matches) {
     summary.checked++;
     try {
-      const { channels, colors } = await fetchGameExtras(m.externalId, m.team1ExternalId);
+      const { channels, colors, et } = await fetchGameExtras(m.externalId, m.team1ExternalId);
       const keep = channels.length === 0 && (m.tvChannels || []).length > 0;
       const next = keep ? m.tvChannels : channels;
       if (next.length > 0) summary.withTv++;
@@ -31,6 +31,8 @@ const syncTvForMatches = async (matches) => {
       // צבעי החולצות מגיעים באותה בקשה - משלימים למשחקים שיובאו לפניהם
       if (colors.team1Color && colors.team1Color !== m.team1Color) set.team1Color = colors.team1Color;
       if (colors.team2Color && colors.team2Color !== m.team2Color) set.team2Color = colors.team2Color;
+      // ⏳ האם תיקו אחרי 90 דקות מוביל להארכה (services/extraTime.js)
+      if (et) { set['et.auto'] = et.auto; set['et.reason'] = et.reason; set['et.checkedAt'] = new Date(); }
       await Match.updateOne({ _id: m._id }, { $set: set });
     } catch (err) {
       summary.failed++;
@@ -51,7 +53,9 @@ const syncUpcomingTv = async ({ days = 10, maxAgeHours = 2.5 } = {}) => {
       { tvCheckedAt: null },
       { tvCheckedAt: { $lt: new Date(now - maxAgeHours * 3600e3) } },
       // משחק שעוד אין לו צבעי חולצות נבדק בסבב הקרוב גם אם הערוץ נבדק לאחרונה
-      { team1Color: null }
+      { team1Color: null },
+      // או שעוד לא נבדק אם יש בו הארכה
+      { 'et.checkedAt': null }
     ]
   }, 'externalId team1 team2 tvChannels team1ExternalId team1Color team2Color').lean();
   if (matches.length === 0) return { checked: 0, withTv: 0, updated: 0, failed: 0 };

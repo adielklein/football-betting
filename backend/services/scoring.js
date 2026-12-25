@@ -74,7 +74,14 @@ const nearMiss = (prediction, result, odds) => {
 // boost - משחק הבוסט של השחקן: הנקודות כפול multiplier (אחרי bigExact).
 // contrarian - 🐺 נגד הזרם: ההימור הוא היחיד על ניצחון של קבוצה (loneWolfKeys),
 //   והקבוצה ניצחה - points נוספות, מעל הכל (לא מוכפלות בבוסט).
-function calculateBetPoints(prediction, result, odds, { rules = null, boost = false, loneWolf = false } = {}) {
+// extraTime - ⏳ הימור הארכה: מי שהימר תיקו וניחש בדיוק את התוצאה בסוף ההארכה
+//   (בלי פנדלים) - points נוספות, גם אם לא דייק ב-90. לא מוכפלות בבוסט.
+const extraTimeHit = (prediction, guess, final) => !!guess && !!final
+  && final.team1Goals != null && final.team2Goals != null
+  && prediction.team1Goals === prediction.team2Goals
+  && guess.team1Goals === final.team1Goals && guess.team2Goals === final.team2Goals;
+
+function calculateBetPoints(prediction, result, odds, { rules = null, boost = false, loneWolf = false, extraTime = null } = {}) {
   let pts = calculateMatchPoints(prediction, result, odds);
   if (!rules) return pts;
   const hasOdds = !!(odds && (odds.homeWin || odds.draw || odds.awayWin));
@@ -85,6 +92,7 @@ function calculateBetPoints(prediction, result, odds, { rules = null, boost = fa
   if (rules.contrarian && loneWolf && outcomeOf(prediction.team1Goals, prediction.team2Goals) === outcomeOf(result.team1Goals, result.team2Goals)) {
     pts = roundToTenth(pts + rules.contrarian.points);
   }
+  if (rules.extraTime && extraTimeHit(prediction, extraTime, result.finalScore)) pts = roundToTenth(pts + rules.extraTime.points);
   return pts;
 }
 

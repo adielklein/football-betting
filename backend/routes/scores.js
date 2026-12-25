@@ -84,7 +84,7 @@ router.post('/calculate/:weekId', requireLeagueManager(fromWeekParam('weekId')),
 
       // משחק בלי תוצאה מאפס את הנקודות, כמו קודם
       const points = hasResult(match)
-        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: boosts.has(keyOf(bet)), loneWolf: wolves.has(keyOf(bet)) })
+        ? calculateBetPoints(bet.prediction, match.result, match.odds, { rules, boost: boosts.has(keyOf(bet)), loneWolf: wolves.has(keyOf(bet)), extraTime: bet.extraTime })
         : 0;
 
       if (bet.points !== points) {

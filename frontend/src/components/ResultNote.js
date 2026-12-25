@@ -1,4 +1,5 @@
 import React from 'react';
+import Score from './Score';
 
 // הערה על תוצאה שהוכרעה מעבר ל-90 דקות.
 //
@@ -13,9 +14,11 @@ function ResultNote({ result, style }) {
   if (!final || final.team1Goals == null || final.team2Goals == null) return null;
 
   const pens = final.penalties;
+  // Score שומר על הסדר של שאר המסך: הקבוצה הראשונה מימין
+  const end = <Score home={final.team1Goals} away={final.team2Goals} />;
   const text = pens && pens.team1 != null
-    ? `הוכרע בפנדלים ${pens.team1}-${pens.team2} (${final.team1Goals}-${final.team2Goals} בהארכה)`
-    : `הסתיים ${final.team1Goals}-${final.team2Goals} אחרי הארכה`;
+    ? <>הוכרע בפנדלים <Score home={pens.team1} away={pens.team2} /> ({end} בהארכה)</>
+    : <>הסתיים {end} אחרי הארכה</>;
 
   return (
     <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-4, #aaa)', lineHeight: 1.5, ...style }}>

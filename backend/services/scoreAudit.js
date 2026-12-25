@@ -112,7 +112,7 @@ function buildScoreAudit({ weeks = [], matches = [], bets = [], scores = [], use
     if (ws) ws.bets++;
 
     // כמו החישוב עצמו: משחק בלי תוצאה = 0
-    const expected = hasResult(m) ? calculateBetPoints(b.prediction, m.result, m.odds, { rules: rulesByWeek.get(id(m.weekId)) || null, boost: b.boost, loneWolf: wolves.has(`${uid}:${id(b.matchId)}`) }) : 0;
+    const expected = hasResult(m) ? calculateBetPoints(b.prediction, m.result, m.odds, { rules: rulesByWeek.get(id(m.weekId)) || null, boost: b.boost, loneWolf: wolves.has(`${uid}:${id(b.matchId)}`), extraTime: b.extraTime }) : 0;
     const stored = b.points || 0;
     checked++;
 

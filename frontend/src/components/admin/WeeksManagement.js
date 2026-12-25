@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import ExtraTimeManage from '../ExtraTimeManage';
+import { useWeekRules } from '../player/Boost';
 import { scoreFieldProps } from '../../services/scoreInput';
 import { useLocation, useNavigate } from 'react-router-dom';
 import TeamLogo from '../TeamLogo';
@@ -30,6 +32,7 @@ const isGoals = (v) => /^\d{1,2}$/.test(String(v ?? '').trim()) && Number(v) <= 
 function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user }) {
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState(null);
+  const weekRules = useWeekRules(selectedWeek?._id);
   const [matches, setMatches] = useState([]);
   const [newWeek, setNewWeek] = useState({ name: '', month: '', season: '2026-27' });
   // מה הוצע בחלון "שבוע חדש" (WeekNameSuggestions) - נשלח עם היצירה, ללמידה
@@ -1672,6 +1675,8 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
                           <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #666)', fontWeight: 400 }}>חוץ</span>
                         </div>
                       </div>
+
+                      <ExtraTimeManage match={match} rules={weekRules} onSaved={() => loadWeekData(selectedWeek._id)} />
 
                       {/* שורה 3: פעולות. שמירה/מצב התוצאה בהתחלה, עריכה ומחיקה בסוף */}
                       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>

@@ -1,7 +1,7 @@
 // כללי ליגה מיוחדים (PrivateLeague.rules): משחק בוסט, בול במשחק שערים, ונגד הזרם.
 // כבויים כברירת מחדל; כלל שהודלק חל מיד, על כל שבוע שהניקוד שלו מחושב מעכשיו.
 
-const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 } };
+const DEFAULTS = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 }, extraTime: { enabled: false, points: 1 } };
 
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -19,6 +19,10 @@ const normalize = (r = {}) => ({
   contrarian: {
     enabled: !!r.contrarian?.enabled,
     points: clampInt(r.contrarian?.points, 1, 3, DEFAULTS.contrarian.points)
+  },
+  extraTime: {
+    enabled: !!r.extraTime?.enabled,
+    points: clampInt(r.extraTime?.points, 1, 5, DEFAULTS.extraTime.points)
   }
 });
 
@@ -26,17 +30,21 @@ const normalize = (r = {}) => ({
 const merge = (saved, patch = {}) => normalize({
   boost: { ...normalize(saved).boost, ...(patch.boost || {}) },
   bigExact: { ...normalize(saved).bigExact, ...(patch.bigExact || {}) },
-  contrarian: { ...normalize(saved).contrarian, ...(patch.contrarian || {}) }
+  contrarian: { ...normalize(saved).contrarian, ...(patch.contrarian || {}) },
+  extraTime: { ...normalize(saved).extraTime, ...(patch.extraTime || {}) }
 });
 
 // הכללים שבתוקף, בצורה ש-calculateBetPoints מקבל. null = אין
-const effective = (rules) => {
+// הימור הארכה קיים רק בליגה שנספרת לפי 90 דקות
+const effective = (rules, scoringMode = '90') => {
   const r = normalize(rules || {});
-  if (!r.boost.enabled && !r.bigExact.enabled && !r.contrarian.enabled) return null;
+  const et = r.extraTime.enabled && scoringMode !== 'full';
+  if (!r.boost.enabled && !r.bigExact.enabled && !r.contrarian.enabled && !et) return null;
   return {
     boost: r.boost.enabled ? { multiplier: r.boost.multiplier } : null,
     bigExact: r.bigExact.enabled ? { minGoals: r.bigExact.minGoals, points: r.bigExact.points } : null,
-    contrarian: r.contrarian.enabled ? { points: r.contrarian.points } : null
+    contrarian: r.contrarian.enabled ? { points: r.contrarian.points } : null,
+    extraTime: et ? { points: r.extraTime.points } : null
   };
 };
 
@@ -50,8 +58,8 @@ const rulesOfWeek = async (weekOrId) => {
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < 2 * 60e3) return hit.rules;
   const w = weekOrId.privateLeagueId !== undefined ? weekOrId : await Week.findById(id, 'privateLeagueId').lean();
-  const lg = w?.privateLeagueId ? await PrivateLeague.findById(w.privateLeagueId, 'rules').lean() : null;
-  const rules = lg ? effective(lg.rules) : null;
+  const lg = w?.privateLeagueId ? await PrivateLeague.findById(w.privateLeagueId, 'rules scoringMode').lean() : null;
+  const rules = lg ? effective(lg.rules, lg.scoringMode) : null;
   cache.set(id, { rules, at: Date.now() });
   return rules;
 };

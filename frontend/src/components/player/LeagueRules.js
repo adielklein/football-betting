@@ -31,7 +31,7 @@ function Stepper({ value, min, max, onChange, label }) {
 }
 
 // הכרטיס בהגדרות הליגה. patch(body, toast) - כמו בשאר ההגדרות
-const EMPTY = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 } };
+const EMPTY = { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 }, extraTime: { enabled: false, points: 1 } };
 
 export function RulesCard({ rules, patch, cardStyle }) {
   // המסך מתעדכן מיד, והשמירה רצה ברקע: בשרת איטי כל לחיצה על +/− חיכתה
@@ -103,6 +103,31 @@ export function RulesCard({ rules, patch, cardStyle }) {
   );
 }
 
+// ⏳ הימור הארכה - יושב מתחת לבחירה "90 דקות", כי הוא קיים רק בה
+export function ExtraTimeRule({ rules, patch }) {
+  const [r, setR] = useState({ ...EMPTY.extraTime, ...(rules?.extraTime || {}) });
+  const timer = useRef(null);
+  const pending = useRef(null);
+  const flush = () => { clearTimeout(timer.current); timer.current = null; if (pending.current) { const points = pending.current; pending.current = null; patch({ rules: { extraTime: { points } } }); } };
+  useEffect(() => { if (!timer.current) setR({ ...EMPTY.extraTime, ...(rules?.extraTime || {}) }); }, [rules]);
+  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (enabled) => { setR((x) => ({ ...x, enabled })); patch({ rules: { extraTime: { enabled } } }, enabled ? '⏳ הימור הארכה הודלק' : 'הימור הארכה כובה'); };
+  const setPoints = (points) => { setR((x) => ({ ...x, points })); pending.current = points; clearTimeout(timer.current); timer.current = setTimeout(flush, 600); };
+  return (
+    <div style={{ borderTop: '1px solid var(--border, #eef0f3)', marginTop: 10, paddingTop: 4 }}>
+      <Switch on={r.enabled} onChange={toggle} label="⏳ הימור הארכה" hint="מי שהימר תיקו במשחק נוקאאוט עם הארכה יכול לנחש גם את התוצאה בסוף ההארכה" />
+      {r.enabled && (
+        <div style={sub}>
+          בונוס של
+          <Stepper value={r.points} min={1} max={5} label="נקודות" onChange={setPoints} />
+          {r.points === 1 ? 'נקודה' : 'נק׳'}
+          <div style={{ ...muted, width: '100%' }}>רק על תוצאה מדויקת בסוף ההארכה, בלי פנדלים, ובנוסף לנקודות על 90 הדקות. ניחוש לא נכון לא מוריד כלום. המשחקים המתאימים מזוהים לבד, ואפשר לשנות לכל משחק בלשונית שבוע</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // שורות ההסבר לשחקנים. rules - הכללים שבתוקף בשבוע (מהשרת), odds - יש יחסים
 export function rulesLines(rules) {
   if (!rules) return [];
@@ -110,5 +135,6 @@ export function rulesLines(rules) {
   if (rules.bigExact) out.push(`🎯 בול במשחק עם ${rules.bigExact.minGoals}+ שערים = ${rules.bigExact.points} נק׳`);
   if (rules.boost) out.push(`🚀 משחק בוסט אחד בשבוע = הנקודות ×${rules.boost.multiplier}`);
   if (rules.contrarian) out.push(`🐺 נגד הזרם: היחיד שהימר על קבוצה שניצחה = +${rules.contrarian.points} ${rules.contrarian.points === 1 ? 'נקודה' : 'נק׳'}`);
+  if (rules.extraTime) out.push(`⏳ הימור הארכה: הימרת תיקו במשחק נוקאאוט? אפשר לנחש גם את סוף ההארכה. בול = עוד ${rules.extraTime.points === 1 ? 'נקודה' : `${rules.extraTime.points} נק׳`}`);
   return out;
 }

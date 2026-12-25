@@ -2,12 +2,14 @@
 // בלי יחסים: בול = 3, כיוון = 1. עם יחסים: בול = היחס × 2/3, כיוון = היחס / 3
 // (מעוגל לעשירית). היחס הוא של התוצאה שקרתה, לא של מה שנוחש.
 
+import { etHit } from './extraTime.js';
+
 const outcomeOf = (a, b) => (a > b ? 'home' : a < b ? 'away' : 'draw');
 const round1 = (n) => Math.round(n * 10) / 10;
 const num = (v) => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 // rules/boost - כללי ליגה מיוחדים, כמו calculateBetPoints בשרת
-export const matchPoints = (prediction, result, odds, { rules = null, boost = false } = {}) => {
+export const matchPoints = (prediction, result, odds, { rules = null, boost = false, extraTime = null } = {}) => {
   const base = baseMatchPoints(prediction, result, odds);
   if (base === null || !rules) return base;
   let pts = base;
@@ -16,6 +18,8 @@ export const matchPoints = (prediction, result, odds, { rules = null, boost = fa
   const exact = num(prediction.team1Goals) === r1 && num(prediction.team2Goals) === r2;
   if (rules.bigExact && exact && !hasOdds && r1 + r2 >= rules.bigExact.minGoals) pts = rules.bigExact.points;
   if (rules.boost && boost) pts = round1(pts * rules.boost.multiplier);
+  // ⏳ הימור הארכה: בזמן ההארכה actual היא התוצאה כרגע
+  if (rules.extraTime && etHit(prediction, extraTime, result.actual || result.finalScore)) pts = round1(pts + rules.extraTime.points);
   return pts;
 };
 

@@ -9,6 +9,11 @@ const { weekInScope, isMember } = require('../services/leagueScope');
 const { requireUser } = require('../middleware/requireAdmin');
 const { isMatchOpen, redactBets, lockModeOf } = require('../services/betLock');
 const router = express.Router();
+const { isEligible, validGuess } = require('../services/extraTime');
+
+// ההימור השתנה: ניחוש ההארכה נשאר רק אם הוא עוד מתאים (תיקו, ושערים לא יורדים)
+const dropStaleExtraTime = (prevBet, prediction) =>
+  (prevBet?.extraTime && !validGuess(prediction, prevBet.extraTime) ? { $unset: { extraTime: 1 } } : {});
 
 // הימורים של אחרים על משחק שעוד לא התחיל לא נחשפים (services/betLock.js).
 // מי מבקש - מהטוקן (authenticate רץ על כל בקשה); מנהל רואה הכל
@@ -143,7 +148,7 @@ router.post('/import/:weekId', requireUser, async (req, res) => {
       if (it.hasBet && !overwrite) continue;
       await Bet.findOneAndUpdate(
         { userId: req.authUser._id, matchId: it.matchId },
-        { prediction: { team1Goals: it.prediction.team1Goals, team2Goals: it.prediction.team2Goals }, weekId: week._id, updatedAt: new Date() },
+        { $set: { prediction: { team1Goals: it.prediction.team1Goals, team2Goals: it.prediction.team2Goals }, weekId: week._id, updatedAt: new Date() }, $unset: { extraTime: 1 } },
         { upsert: true }
       );
       imported++;
@@ -284,6 +289,42 @@ router.post('/boost', requireUser, async (req, res) => {
   }
 });
 
+// ⏳ הימור הארכה (כלל ליגה): מי שהימר תיקו במשחק נוקאאוט עם הארכה מנחש גם את
+// התוצאה בסוף ההארכה. guess: null - הסרה. אותה נעילה כמו ההימור עצמו
+router.post('/extra-time', requireUser, async (req, res) => {
+  try {
+    const me = req.authUser;
+    const { matchId, guess } = req.body;
+    const match = await Match.findById(matchId).lean();
+    const week = match && await Week.findById(match.weekId);
+    if (!week || (week.privateLeagueId && me.role !== 'admin' && !(await isMember(me._id, week.privateLeagueId)))) {
+      return res.status(404).json({ message: 'המשחק לא נמצא' });
+    }
+    const reason = await closedReason(week, match);
+    if (reason) return res.status(400).json({ message: 'המשחק כבר נסגר להימורים' });
+    const key = { userId: me._id, matchId: match._id };
+    if (guess == null) {
+      await Bet.updateOne(key, { $unset: { extraTime: 1 } });
+      return res.json({ extraTime: null });
+    }
+    const { rulesOfWeek } = require('../services/leagueRules');
+    if (!(await rulesOfWeek(week))?.extraTime || !isEligible(match)) return res.status(400).json({ message: 'אין הימור הארכה במשחק הזה' });
+    const extraTime = { team1Goals: Number(guess.team1Goals), team2Goals: Number(guess.team2Goals) };
+    const bet = await Bet.findOne(key, 'prediction').lean();
+    if (!bet || !validGuess(bet.prediction, extraTime)) {
+      return res.status(400).json({ message: 'הימור הארכה אפשרי רק על תיקו, ועם תוצאה שלא נמוכה ממנו' });
+    }
+    // התנאי על ההימור עצמו: אם הוא השתנה בינתיים, הניחוש לא נשמר עליו
+    const w = await Bet.updateOne({ ...key, 'prediction.team1Goals': bet.prediction.team1Goals, 'prediction.team2Goals': bet.prediction.team2Goals }, { $set: { extraTime } });
+    if (!w.matchedCount) return res.status(409).json({ message: 'ההימור השתנה, צריך לנחש שוב' });
+    logActivity({ user: me, action: 'extra_time', details: `⏳ ${match.team1} ${extraTime.team1Goals} - ${extraTime.team2Goals} ${match.team2} בסוף ההארכה`, matchId: match._id, weekId: week._id });
+    res.json({ extraTime });
+  } catch (error) {
+    console.error('Error in extra-time bet:', error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
 router.post('/', requireUser, async (req, res) => {
   try {
     const { userId, matchId, weekId, team1Goals, team2Goals } = req.body;
@@ -336,12 +377,12 @@ router.post('/', requireUser, async (req, res) => {
     console.log(`✅ Bet allowed for user ${userId} on week ${week.name}${isAdmin ? ` (REQUESTED BY ADMIN: ${requesterUser.name})` : ''}`);
 
     // מה היה קודם - ליומן הפעילות ("מ-1:1 ל-2:1")
-    const prevBet = await Bet.findOne({ userId, matchId }, 'prediction').lean();
+    const prevBet = await Bet.findOne({ userId, matchId }, 'prediction extraTime').lean();
 
     // Update existing bet or create new one
     const bet = await Bet.findOneAndUpdate(
       { userId, matchId },
-      { prediction, weekId: week._id, updatedAt: new Date() },
+      { $set: { prediction, weekId: week._id, updatedAt: new Date() }, ...dropStaleExtraTime(prevBet, prediction) },
       { upsert: true, new: true }
     );
 
@@ -433,10 +474,7 @@ router.patch('/:id', requireUser, async (req, res) => {
     
     const bet = await Bet.findByIdAndUpdate(
       req.params.id,
-      { 
-        prediction,
-        updatedAt: new Date()
-      },
+      { $set: { prediction, updatedAt: new Date() }, ...dropStaleExtraTime(existingBet, prediction) },
       { new: true }
     );
     

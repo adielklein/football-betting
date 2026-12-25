@@ -1,6 +1,7 @@
 // 365scores - חברה ישראלית, מחזירים שמות בעברית, כוללים את כל ליגות ישראל
 const providerHealth = require('./providerHealth');
 const { predictMatch } = require('./matchPredictor');
+const { classify, learnCompetition, isKnockout, withLeg, regulationScore } = require('./extraTime');
 
 const API_BASE = 'https://webws.365scores.com/web';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -300,7 +301,14 @@ const fetchResult = async (externalId) => {
 
     // תוצאה ב-90 דקות
     let team1Goals, team2Goals;
-    if (stage90) {
+    let check90 = false;
+    if (stageET) {
+      // הארכה: לפי השלב של כל שער, כי "סוף 90 דקות" של 365 לא תמיד נכון
+      const reg = regulationScore(game, stage90, stageET);
+      team1Goals = reg.team1Goals ?? stageET.homeCompetitorScore;
+      team2Goals = reg.team2Goals ?? stageET.awayCompetitorScore;
+      check90 = reg.unsure;
+    } else if (stage90) {
       team1Goals = stage90.homeCompetitorScore;
       team2Goals = stage90.awayCompetitorScore;
     } else if (stageCurrent) {
@@ -334,6 +342,7 @@ const fetchResult = async (externalId) => {
       team1Goals: Math.round(team1Goals),
       team2Goals: Math.round(team2Goals),
       finalScore,
+      ...(check90 ? { check90: true } : {}),
       // השמות בסדר של 365 (בית/חוץ) - כדי שהסנכרון יזהה משחק שאצלנו בסדר הפוך
       homeName: game.homeCompetitor?.name || null,
       awayName: game.awayCompetitor?.name || null
@@ -972,11 +981,46 @@ const kitColorsForMatch = (game, team1ExternalId) => {
 };
 
 // ערוצי שידור וצבעי חולצות של משחק אחד - שניהם מאותה בקשה
+// האם בתחרות (ובשלב) יש הארכה - נלמד מתוצאות קודמות, ונשמר לשש שעות
+const competitionHasEt = async (game) => {
+  const key = `365_et_${game.competitionId}_${game.stageName || ''}`;
+  const hit = cacheGet(key);
+  if (hit) return hit.value;
+  const q = 'appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6';
+  const value = await learnCompetition(game.competitionId, game.stageName, {
+    results: async (id) => (await apiGet(`/games/results/?${q}&competitions=${id}`))?.games,
+    stages: async (id) => (await apiGet(`/game/?${q}&gameId=${id}`))?.game?.stages
+  });
+  cacheSet(key, { value });
+  return value;
+};
+
+// המשחקים של התחרות סביב היום: הקרובים והאחרונים
+const competitionGames = async (competitionId) => {
+  const key = `365_comp_games_${competitionId}`;
+  const hit = cacheGet(key);
+  if (hit) return hit;
+  const q = `appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&competitions=${competitionId}`;
+  const [a, b] = await Promise.all([apiGet(`/games/fixtures/?${q}`), apiGet(`/games/results/?${q}`)]);
+  const games = [...(a?.games || []), ...(b?.games || [])];
+  cacheSet(key, games);
+  return games;
+};
+
+// { auto, reason } למשחק שעוד לא התחיל; null = כבר התחיל, לא נוגעים בזיהוי
+const extraTimeInfo = async (game) => {
+  if (!game || (game.homeCompetitor?.score ?? -1) >= 0) return null;
+  const ask = isKnockout(game) && Number(game.legNum) !== 1;
+  if (!ask) return classify(game, null);
+  const full = game.legNum ? game : withLeg(game, await competitionGames(game.competitionId).catch(() => []));
+  return classify(full, await competitionHasEt(game).catch(() => null));
+};
+
 const fetchGameExtras = async (externalId, team1ExternalId = null) => {
   if (!externalId) return { channels: [], colors: { team1Color: null, team2Color: null } };
   const id = String(externalId).startsWith('365_') ? String(externalId).slice(4) : String(externalId);
   const json = await apiGet(`/game/?appTypeId=5&langId=2&timezoneName=Asia/Jerusalem&userCountryId=6&gameId=${id}`);
-  return { channels: pickIsraeliChannels(json?.game), colors: kitColorsForMatch(json?.game, team1ExternalId) };
+  return { channels: pickIsraeliChannels(json?.game), colors: kitColorsForMatch(json?.game, team1ExternalId), et: await extraTimeInfo(json?.game) };
 };
 
 const fetchTvChannels = async (externalId) => {

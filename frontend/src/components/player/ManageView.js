@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RulesCard } from './LeagueRules';
+import { RulesCard, ExtraTimeRule } from './LeagueRules';
+import { useWeekRules } from './Boost';
+import ExtraTimeManage from '../ExtraTimeManage';
 import { SentPushList, ManagerAlertSettings } from '../ManagerPush';
 import { API_URL } from '../../config';
 import { api } from '../../services/api';
@@ -284,6 +286,7 @@ function WeekPanel({ weekId, onBack }) {
   const [matches, setMatches] = useState([]);
   const [busy, setBusy] = useState('');
   const [editing, setEditing] = useState(null); // משחק לעריכה / 'new'
+  const rules = useWeekRules(weekId);
   const load = useCallback(async () => {
     const r = await fetch(`${API_URL}/weeks/${weekId}`).then(json).catch(() => null);
     if (r) { setWeek(r.week); setMatches(r.matches || []); }
@@ -338,7 +341,8 @@ function WeekPanel({ weekId, onBack }) {
       </div>
 
       {matches.map((m) => (
-        <div key={m._id} style={{ ...card, display: 'flex', alignItems: 'center', gap: 8, padding: '0.6rem 0.75rem', marginBottom: '0.45rem' }}>
+        <div key={m._id} style={{ ...card, padding: '0.6rem 0.75rem', marginBottom: '0.45rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <b style={{ fontSize: 'var(--fs-sm)' }}>{m.team1} - {m.team2}</b>
             <span style={{ display: 'block', fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{m.date} {m.time}{m.odds && m.odds.homeWin ? ` · יחסים ${m.odds.homeWin}/${m.odds.draw}/${m.odds.awayWin}` : ''}</span>
@@ -349,6 +353,8 @@ function WeekPanel({ weekId, onBack }) {
             <button type="button" aria-label={`להסיר את ${m.team1} - ${m.team2}`} style={{ ...soft, padding: '0.3rem 0.55rem' }} disabled={!!busy}
               onClick={() => act('rm' + m._id, () => send(`/matches/${m._id}`, 'DELETE'), 'המשחק הוסר')}>✕</button>
           )}
+          </div>
+          <ExtraTimeManage match={m} rules={rules} onSaved={load} />
         </div>
       ))}
       <button type="button" style={{ ...soft, width: '100%', marginBottom: '1rem' }} onClick={() => setEditing('new')}>➕ משחק ידני (שלא מופיע ב-365)</button>
@@ -592,6 +598,7 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
           })}
         </div>
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 6 }}>חל על משחקים שהתוצאה שלהם תתעדכן מעכשיו</div>
+        {(lg.scoringMode || '90') === '90' && <ExtraTimeRule rules={lg.rules} patch={patch} />}
       </div>
 
       <RulesCard rules={lg.rules} patch={patch} cardStyle={card} />
@@ -656,7 +663,7 @@ const manageTour = (league) => [
   { id: 'm-members', tab: 'members', target: 'manage-members', title: 'החברים בליגה', body: <>כאן רואים מי בליגה. <b>המתג של החודש</b> קובע מי נספר בטבלה החודשית, ו-✕ מוציא מהליגה (ההיסטוריה נשמרת).</> },
   { id: 'm-pay', tab: 'pay', target: ['manage-paylink', 'manage-tab-pay'], title: 'תשלום חודשי', body: <>מדביקים כאן קישור לקבוצת הביט. מי שלא שילם רואה פס קטן ולוחץ "שילמתי", ואז מאשרים כאן ברשימה.</> },
   { id: 'm-invite', tab: 'league', target: 'manage-invite', title: 'מזמינים את החבר׳ה', body: <>שולחים את קישור ההזמנה בוואטסאפ, והם מצטרפים לבד. כאן גם שם, תמונה והגדרות הליגה.</> },
-  { id: 'm-rules', tab: 'league', target: 'manage-rules', title: '🎲 כללים מיוחדים', body: <>רוצים קצת פלפל? <b>🚀 משחק בוסט</b> - כל שחקן מכפיל את הנקודות במשחק אחד בשבוע. <b>🎯 בול במשחק שערים</b> - בול במשחק עם הרבה שערים שווה יותר. <b>🐺 נגד הזרם</b> - היחיד שהימר על קבוצה שניצחה מקבל בונוס. הכל כבוי עד שמדליקים, וחל מרגע ההדלקה.</> },
+  { id: 'm-rules', tab: 'league', target: 'manage-rules', title: '🎲 כללים מיוחדים', body: <>רוצים קצת פלפל? <b>🚀 משחק בוסט</b> - כל שחקן מכפיל את הנקודות במשחק אחד בשבוע. <b>🎯 בול במשחק שערים</b> - בול במשחק עם הרבה שערים שווה יותר. <b>🐺 נגד הזרם</b> - היחיד שהימר על קבוצה שניצחה מקבל בונוס. ומתחת ל-90 דקות: <b>⏳ הימור הארכה</b> - מי שהימר תיקו במשחק נוקאאוט מנחש גם את סוף ההארכה. הכל כבוי עד שמדליקים, וחל מרגע ההדלקה.</> },
   { id: 'm-done', tab: 'weeks', target: 'manage-new-week', title: 'וזהו - מתחילים!', body: <>שולחים הזמנה, פותחים שבוע ראשון, והליגה באוויר. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'יאללה, מתחילים!' }
 ];
 

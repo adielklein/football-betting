@@ -37,7 +37,7 @@ test('בוסט כבוי בליגה - ההימור המסומן לא מוכפל',
 });
 
 test('normalize: ברירות מחדל (כבוי) וגבולות', () => {
-  assert.deepStrictEqual(normalize({}), { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 } });
+  assert.deepStrictEqual(normalize({}), { boost: { enabled: false, multiplier: 2 }, bigExact: { enabled: false, minGoals: 5, points: 4 }, contrarian: { enabled: false, points: 1 }, extraTime: { enabled: false, points: 1 } });
   assert.strictEqual(normalize({ contrarian: { enabled: true, points: 9 } }).contrarian.points, 3);
   const n = normalize({ boost: { enabled: true, multiplier: 9 }, bigExact: { enabled: true, minGoals: 0, points: 50 } });
   assert.strictEqual(n.boost.multiplier, 3);
@@ -54,9 +54,9 @@ test('merge: מעדכן רק מה שנשלח', () => {
 });
 
 test('effective: כלל שהודלק חל מיד; הכל כבוי = null', () => {
-  assert.deepStrictEqual(effective({ boost: { enabled: true, multiplier: 2 }, bigExact: { enabled: true, minGoals: 5, points: 4 } }), { ...BOTH, contrarian: null });
-  assert.deepStrictEqual(effective({ boost: { enabled: true } }), { boost: { multiplier: 2 }, bigExact: null, contrarian: null });
-  assert.deepStrictEqual(effective({ contrarian: { enabled: true } }), { boost: null, bigExact: null, contrarian: { points: 1 } });
+  assert.deepStrictEqual(effective({ boost: { enabled: true, multiplier: 2 }, bigExact: { enabled: true, minGoals: 5, points: 4 } }), { ...BOTH, contrarian: null, extraTime: null });
+  assert.deepStrictEqual(effective({ boost: { enabled: true } }), { boost: { multiplier: 2 }, bigExact: null, contrarian: null, extraTime: null });
+  assert.deepStrictEqual(effective({ contrarian: { enabled: true } }), { boost: null, bigExact: null, contrarian: { points: 1 }, extraTime: null });
   assert.strictEqual(effective({}), null);
   assert.strictEqual(effective(null), null);
 });

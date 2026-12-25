@@ -8,6 +8,11 @@ const betSchema = new mongoose.Schema({
     team1Goals: { type: Number, required: true, min: 0, max: 20 },
     team2Goals: { type: Number, required: true, min: 0, max: 20 }
   },
+  // ⏳ הימור הארכה: ניחוש לתוצאה בסוף ההארכה, רק למי שהימר תיקו (כלל ליגה)
+  extraTime: {
+    type: new mongoose.Schema({ team1Goals: { type: Number, min: 0, max: 20 }, team2Goals: { type: Number, min: 0, max: 20 } }, { _id: false }),
+    default: undefined
+  },
   points: { type: Number, default: 0 },
   // תגובות אימוג'י של שחקנים אחרים (services/betReactions.js). notified = כבר
   // נשלחה לבעל ההימור התראה על התגובה של המשתמש הזה, כדי שהחלפה לא תציף
