@@ -104,7 +104,7 @@ export default function ManageStatus({ league, onTab }) {
         sub={`${g.weekName} · ${g.list.slice(0, 2).map((m) => `${getHebrewNameByEnglish(m.team1) || m.team1}–${getHebrewNameByEnglish(m.team2) || m.team2}`).join(', ')}`} />
     )),
     ...(s.pay?.pending?.length ? [(
-      <Todo key="pay" icon="⏳" tone="warn" onClick={() => onTab('pay')} cta="לאישור"
+      <Todo key="pay" icon="⏳" tone="warn" onClick={() => onTab('members')} cta="לאישור"
         title={s.pay.pending.length === 1 ? 'תשלום אחד מחכה לאישור' : `${s.pay.pending.length} תשלומים מחכים לאישור`}
         sub={s.pay.pending.map((p) => p.name).join(', ')} />
     )] : [])
@@ -114,11 +114,9 @@ export default function ManageStatus({ league, onTab }) {
   return (
     <div style={{ animation: 'scaleIn 0.2s ease' }}>
       <div style={card}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: '0.7rem' }}>
-          <b style={{ fontSize: 'var(--fs-md)' }}>📊 מצב הליגה</b>
-          <span style={{ ...muted, marginInlineStart: 'auto', textAlign: 'end' }}>
-            {b ? `${b.weekName}${b.nextLock ? ` · נעילה ${inTime(b.nextLock)}` : ''}` : 'אין שבוע פתוח להימורים'}
-          </span>
+        <div style={{ marginBottom: '0.7rem' }}>
+          <b style={{ fontSize: 'var(--fs-md)', display: 'block' }}>📊 מצב הליגה</b>
+          <span style={muted}>{b ? b.weekName : 'אין שבוע פתוח להימורים'}{b?.nextLock && <b style={{ color: 'var(--text, #23272f)', whiteSpace: 'nowrap' }}> · נעילה {inTime(b.nextLock)}</b>}</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           {b ? (
@@ -129,11 +127,11 @@ export default function ManageStatus({ league, onTab }) {
             <Tile tone="calm" n="–" label="אין שבוע פתוח" foot="לפתיחת שבוע" onClick={() => onTab('weeks')} />
           )}
           {s.pay ? (
-            <Tile tone={s.pay.unpaid.length ? 'warn' : 'good'} n={s.pay.unpaid.length} onClick={() => onTab('pay')}
+            <Tile tone={s.pay.unpaid.length ? 'warn' : 'good'} n={s.pay.unpaid.length} onClick={() => onTab('members')}
               label={s.pay.unpaid.length ? `לא שילמו ב${monthName}` : `כולם שילמו ב${monthName}`}
               chips={s.pay.unpaid.map((p) => p.name)} />
           ) : (
-            <Tile tone="calm" n="–" label="אין קישור תשלום" foot="להגדרה" onClick={() => onTab('pay')} />
+            <Tile tone="calm" n="–" label="אין קישור תשלום" foot="להגדרה" onClick={() => onTab('settings:pay')} />
           )}
           <Tile tone={s.idle.length ? 'warn' : 'good'} n={s.idle.length} onClick={() => onTab('members')}
             label={s.idle.length ? `לא נכנסו ${s.idleDays}+ ימים` : 'כולם פעילים'}

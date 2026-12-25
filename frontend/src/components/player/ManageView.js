@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RulesCard, ExtraTimeRule } from './LeagueRules';
 import { useWeekRules } from './Boost';
 import ExtraTimeManage from '../ExtraTimeManage';
@@ -18,11 +18,13 @@ import { resizeImage } from '../../services/imageResize';
 import { PaymentsPanel } from './Payments';
 import { isViewingAs } from '../../services/viewAs';
 import ManageStatus from './ManageStatus';
+import ManageMembers from './ManageMembers';
 
 // 🛠 ניהול הליגה - למנהל הזוטר, בתוך האפליקציה הרגילה ובאותו עיצוב.
-// שלוש לשוניות: שבוע (אשף שבוע חדש, משחקים, הפעלה), חברים (הוצאה, משתתפים
-// חודשיים), ליגה (שם, תמונה, הזמנה, McCannkey). אין כאן שליחת התראות,
-// איפוס סיסמאות או יומן פעילות - אלה של המנהל הראשי.
+// ארבע לשוניות: מצב, שבועות (אשף שבוע חדש, משחקים, הפעלה), חברים (ManageMembers:
+// הזמנה, משתתפי החודש ותשלומים) והגדרות - כל מה שמגדירים פעם אחת, כרשימה
+// שכל שורה בה פותחת מסך קטן. אין כאן איפוס סיסמאות או יומן פעילות - אלה של
+// המנהל הראשי.
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -474,64 +476,10 @@ function MatchEditor({ weekId, match, onClose, onSaved }) {
   );
 }
 
-// ── לשונית חברים ───────────────────────────────────────────────────
-function MembersTab({ league }) {
-  const [members, setMembers] = useState(null);
-  const [excluded, setExcluded] = useState(new Set());
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const season = seasonOf(now);
-
-  const load = useCallback(async () => {
-    const [m, ex] = await Promise.all([
-      fetch(`${API_URL}/private-leagues/${league._id}/members`).then(json).catch(() => []),
-      fetch(`${API_URL}/exclusions?month=${month}&season=${season}`).then((r) => r.json()).catch(() => [])
-    ]);
-    setMembers((Array.isArray(m) ? m : []).filter((x) => x.active));
-    setExcluded(new Set(Array.isArray(ex) ? ex.map(String) : []));
-  }, [league._id, month, season]);
-  useEffect(() => { load(); }, [load]);
-
-  const toggleMonth = async (userId, play) => {
-    try {
-      await send('/exclusions', play ? 'DELETE' : 'POST', { userId, month, season });
-      setExcluded((s) => { const n = new Set(s); if (play) n.delete(String(userId)); else n.add(String(userId)); return n; });
-    } catch (e) { toast.error(e.message); }
-  };
-  const remove = async (m) => {
-    if (!window.confirm(`להוציא את ${m.name} מהליגה? ההיסטוריה נשמרת`)) return;
-    try { await send(`/private-leagues/${league._id}/members/${m.userId}`, 'DELETE'); toast.success('הוצא מהליגה'); load(); } catch (e) { toast.error(e.message); }
-  };
-
-  return (
-    <div>
-      <GoliTip>{`משתתפים ב${MONTHS[month - 1]}: מי שהמתג שלו כבוי לא נספר בטבלה החודשית`}</GoliTip>
-      <div style={card} data-tour="manage-members">
-        {members === null && <div style={{ textAlign: 'center', color: 'var(--text-3, #5f6670)' }}>טוען...</div>}
-        {(members || []).map((m) => {
-          const plays = !excluded.has(String(m.userId));
-          return (
-            <div key={m.userId} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.5rem 0', borderTop: '1px solid var(--border, #eceef1)' }}>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <b style={{ fontSize: 'var(--fs-sm)' }}>{m.name}</b>
-                {m.role === 'manager' && <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}> · 🛠 מנהל</span>}
-              </span>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-xs)', fontWeight: 700 }}>
-                {MONTHS[month - 1]}
-                <input type="checkbox" checked={plays} onChange={(e) => toggleMonth(m.userId, e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--theme-primary, #a50044)' }} />
-              </label>
-              {m.role !== 'manager' && <button type="button" aria-label={`להוציא את ${m.name}`} onClick={() => remove(m)} style={{ ...soft, padding: '0.25rem 0.5rem' }}>✕</button>}
-            </div>
-          );
-        })}
-        {members && members.length === 0 && <div style={{ color: 'var(--text-3, #5f6670)' }}>עוד אין חברים. שולחים להם את קישור ההזמנה מלשונית "ליגה"</div>}
-      </div>
-    </div>
-  );
-}
-
-// ── לשונית ליגה ────────────────────────────────────────────────────
-export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
+// ── הגדרות הליגה ───────────────────────────────────────────────────
+// part: 'details' (שם, תמונה, הזמנה) או 'rules' (ניקוד וכללים) - מסך אחד מתוך
+// ההגדרות. בלי part - הכל יחד, כמו אצל המנהל הראשי
+export function LeagueTab({ league: initial, onChanged, hideDelete = false, part = null }) {
   const [lg, setLg] = useState(null);
   const [name, setName] = useState(initial.name);
   useEffect(() => { fetch(`${API_URL}/private-leagues/${initial._id}`).then(json).then((x) => { setLg(x); setName(x.name); }).catch(() => setLg(initial)); }, [initial]);
@@ -547,9 +495,11 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
     } catch (e) { toast.error(e.message || 'העלאת התמונה נכשלה'); }
   };
   if (!lg) return null;
+  const details = !part || part === 'details';
+  const rules = !part || part === 'rules';
   return (
     <div>
-      <div style={{ ...card, textAlign: 'center' }}>
+      {details && <div style={{ ...card, textAlign: 'center' }}>
         <label style={{ cursor: 'pointer', display: 'inline-block', position: 'relative' }} aria-label="החלפת תמונת הליגה">
           <LeagueBadge league={lg} size={92} />
           <span style={{ position: 'absolute', bottom: 0, left: 0, background: 'var(--surface, #fff)', borderRadius: '50%', width: 30, height: 30, display: 'grid', placeItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>📷</span>
@@ -568,20 +518,20 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} style={inputStyle} aria-label="שם הליגה" />
           <button type="button" style={soft} disabled={name.trim().length < 2 || name.trim() === lg.name} onClick={() => patch({ name }, 'השם נשמר')}>שמירה</button>
         </div>
-      </div>
+      </div>}
 
-      <div style={card} data-tour="manage-invite">
+      {details && <div style={card} data-tour="manage-invite">
         <b style={{ fontSize: 'var(--fs-md)' }}>🔗 הזמנת חברים</b>
         <InviteShare league={lg} />
         <div style={{ display: 'flex', gap: 8, marginTop: '0.5rem' }}>
           <button type="button" style={soft} onClick={async () => { if (!window.confirm('ליצור קישור חדש? הקישור הקודם יפסיק לעבוד')) return; try { const x = await send(`/private-leagues/${initial._id}/invite`, 'POST'); setLg(x); toast.success('נוצר קישור חדש'); } catch (e) { toast.error(e.message); } }}>♻️ קישור חדש</button>
         </div>
         <Toggle on={lg.inviteOpen} onChange={(v) => patch({ inviteOpen: v }, v ? 'ההצטרפות פתוחה' : 'ההצטרפות נסגרה')} label="הצטרפות בקישור פתוחה" sub="כשכבוי - הקישור לא עובד, גם למי שכבר קיבל אותו" />
-      </div>
+      </div>}
 
       {/* משחק שהגיע להארכה: לפי 90 הדקות או לפי סוף ההארכה. חל על תוצאות
           שמתעדכנות מעכשיו; פנדלים לא נספרים בשום מצב */}
-      <div style={card}>
+      {rules && <div style={card}>
         <b style={{ fontSize: 'var(--fs-sm)' }}>⏱️ משחק שהגיע להארכה נספר לפי</b>
         <div role="radiogroup" aria-label="ניקוד במשחק עם הארכה" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: '0.5rem' }}>
           {[['90', '90 דקות', 'כולל תוספת הזמן'], ['full', 'משחק מלא', 'כולל הארכה, בלי פנדלים']].map(([v, t, sub]) => {
@@ -599,15 +549,15 @@ export function LeagueTab({ league: initial, onChanged, hideDelete = false }) {
         </div>
         <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)', marginTop: 6 }}>חל על משחקים שהתוצאה שלהם תתעדכן מעכשיו</div>
         {(lg.scoringMode || '90') === '90' && <ExtraTimeRule rules={lg.rules} patch={patch} />}
-      </div>
+      </div>}
 
-      <RulesCard rules={lg.rules} patch={patch} cardStyle={card} />
+      {rules && <RulesCard rules={lg.rules} patch={patch} cardStyle={card} />}
 
-      <div style={card}>
+      {!part && <div style={card}>
         <Toggle on={lg.mccannkey} onChange={(v) => patch({ mccannkey: v }, v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה')} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקה, ומופיע בטבלה בלי מקום" />
-      </div>
+      </div>}
 
-      {!lg.isMain && !hideDelete && <DeleteLeague league={lg} />}
+      {!part && !lg.isMain && !hideDelete && <DeleteLeague league={lg} />}
     </div>
   );
 }
@@ -652,7 +602,6 @@ function DeleteLeague({ league }) {
   );
 }
 
-// ── המסך ───────────────────────────────────────────────────────────
 // סיור עם גולי בפעם הראשונה שנכנסים לניהול ליגה (ושוב מ"איך זה עובד"):
 // מאיר את הכפתורים האמיתיים ועובר בין הלשוניות לבד (components/Walkthrough.js)
 const manageTour = (league) => [
@@ -660,37 +609,119 @@ const manageTour = (league) => [
   { id: 'm-status', tab: 'status', target: 'manage-tab-status', title: '📊 מצב הליגה', body: <>כאן מתחילים: מי עוד לא הימר, מי לא שילם, מי נעלם, ומה מחכה לך (משחק בלי תוצאה, תשלום לאישור). לחיצה על ריבוע לוקחת למקום שמטפלים בו.</> },
   { id: 'm-week', tab: 'weeks', target: 'manage-new-week', title: 'שבוע חדש בשלושה צעדים', body: <>1. בוחרים ליגות כדורגל ותאריכים. 2. מסמנים משחקים מהרשימה. 3. נותנים שם, בודקים ו<b>🚀 מפעילים</b> - וכולם מקבלים התראה.</> },
   { id: 'm-results', tab: 'weeks', target: 'manage-new-week', title: 'התוצאות והניקוד - לבד', body: <>התוצאות מגיעות אוטומטית, והניקוד מחושב אחרי כל משחק. אם משהו לא הגיע - נכנסים לשבוע ומזינים ידנית עם ✏️.</> },
-  { id: 'm-members', tab: 'members', target: 'manage-members', title: 'החברים בליגה', body: <>כאן רואים מי בליגה. <b>המתג של החודש</b> קובע מי נספר בטבלה החודשית, ו-✕ מוציא מהליגה (ההיסטוריה נשמרת).</> },
-  { id: 'm-pay', tab: 'pay', target: ['manage-paylink', 'manage-tab-pay'], title: 'תשלום חודשי', body: <>מדביקים כאן קישור לקבוצת הביט. מי שלא שילם רואה פס קטן ולוחץ "שילמתי", ואז מאשרים כאן ברשימה.</> },
-  { id: 'm-invite', tab: 'league', target: 'manage-invite', title: 'מזמינים את החבר׳ה', body: <>שולחים את קישור ההזמנה בוואטסאפ, והם מצטרפים לבד. כאן גם שם, תמונה והגדרות הליגה.</> },
-  { id: 'm-rules', tab: 'league', target: 'manage-rules', title: '🎲 כללים מיוחדים', body: <>רוצים קצת פלפל? <b>🚀 משחק בוסט</b> - כל שחקן מכפיל את הנקודות במשחק אחד בשבוע. <b>🎯 בול במשחק שערים</b> - בול במשחק עם הרבה שערים שווה יותר. <b>🐺 נגד הזרם</b> - היחיד שהימר על קבוצה שניצחה מקבל בונוס. ומתחת ל-90 דקות: <b>⏳ הימור הארכה</b> - מי שהימר תיקו במשחק נוקאאוט מנחש גם את סוף ההארכה. הכל כבוי עד שמדליקים, וחל מרגע ההדלקה.</> },
+  { id: 'm-invite', tab: 'members', target: 'manage-invite', title: 'מזמינים את החבר׳ה', body: <>שולחים את קישור ההזמנה בוואטסאפ, והם מצטרפים לבד.</> },
+  { id: 'm-members', tab: 'members', target: 'manage-members', title: 'החברים והתשלומים', body: <>רשימה אחת: מי בליגה, ומי שילם החודש. <b>המתג</b> קובע מי נספר בטבלה החודשית, ו-<b>⋮</b> פותח עוד פעולות, כמו הוצאה מהליגה (ההיסטוריה נשמרת).</> },
+  { id: 'm-settings', tab: 'settings', target: 'manage-settings', title: '⚙️ הגדרות', body: <>כל מה שמגדירים פעם אחת: שם ותמונה, כללים, תשלום וההתראות שלך. לחיצה על שורה פותחת אותה.</> },
+  { id: 'm-pay', tab: 'settings:pay', target: 'manage-paylink', title: 'תשלום חודשי', body: <>מדביקים כאן קישור לקבוצת הביט. מי שלא שילם רואה פס קטן ולוחץ "שילמתי", ואז מאשרים בלשונית <b>חברים</b>.</> },
+  { id: 'm-rules', tab: 'settings:rules', target: 'manage-rules', title: '🎲 כללים מיוחדים', body: <>רוצים קצת פלפל? <b>🚀 משחק בוסט</b> - כל שחקן מכפיל את הנקודות במשחק אחד בשבוע. <b>🎯 בול במשחק שערים</b> - בול במשחק עם הרבה שערים שווה יותר. <b>🐺 נגד הזרם</b> - היחיד שהימר על קבוצה שניצחה מקבל בונוס. ומתחת ל-90 דקות: <b>⏳ הימור הארכה</b> - מי שהימר תיקו במשחק נוקאאוט מנחש גם את סוף ההארכה. הכל כבוי עד שמדליקים, וחל מרגע ההדלקה.</> },
   { id: 'm-done', tab: 'weeks', target: 'manage-new-week', title: 'וזהו - מתחילים!', body: <>שולחים הזמנה, פותחים שבוע ראשון, והליגה באוויר. <b>❔ איך זה עובד</b> מחזיר את הסיור.</>, cta: 'יאללה, מתחילים!' }
 ];
 
+// ── לשונית הגדרות ───────────────────────────────────────────────────
+const SUBS = { details: '🏟️ פרטי הליגה', rules: '🎲 כללים וניקוד', pay: '💳 תשלום ותזכורת', alerts: '🔔 ההתראות שלי' };
+const REMIND = { 0: 'ביום האחרון של החודש', 7: 'שבוע לפני סוף החודש' };
+
+function SettingsRow({ icon, title, sub, onClick }) {
+  return (
+    <button type="button" className="manage-row" onClick={onClick} style={{
+      display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '0.65rem 0', border: 'none', background: 'none',
+      textAlign: 'start', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text, #23272f)', borderBottom: '1px solid var(--border, #eef0f3)'
+    }}>
+      <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 12, flex: 'none', display: 'grid', placeItems: 'center', fontSize: 19, background: 'var(--surface-3, #f0f2f5)' }}>{icon}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <b style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>{title}</b>
+        <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>{sub}</span>
+      </span>
+      <span aria-hidden="true" style={{ color: 'var(--text-3, #5f6670)', fontSize: 18 }}>‹</span>
+    </button>
+  );
+}
+
+function SettingsTab({ league, sub, onSub, onChanged }) {
+  const [lg, setLg] = useState(league);
+  const [pay, setPay] = useState(null); // { link, reminder }
+  useEffect(() => { setLg(league); }, [league]);
+  // השורה של התשלום מתעדכנת בכל חזרה לרשימה
+  useEffect(() => {
+    if (sub) return undefined;
+    let alive = true;
+    Promise.all([
+      fetch(`${API_URL}/payments/league/${league._id}`).then(json),
+      fetch(`${API_URL}/payments/league/${league._id}/reminder`).then(json)
+    ]).then(([p, reminder]) => { if (alive) setPay({ link: p.link, reminder }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [league._id, sub]);
+  const changed = (x) => { setLg((p) => ({ ...p, ...x })); onChanged && onChanged(x); };
+  const monkey = async (v) => {
+    setLg((p) => ({ ...p, mccannkey: v }));
+    try { changed(await send(`/private-leagues/${league._id}`, 'PATCH', { mccannkey: v })); toast.success(v ? '🐒 McCannkey מצטרף לליגה' : 'McCannkey יצא מהליגה'); } catch (e) { setLg((p) => ({ ...p, mccannkey: !v })); toast.error(e.message); }
+  };
+
+  if (sub) {
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '0.6rem' }}>
+          <button type="button" style={soft} onClick={() => onSub(null)}>→ הגדרות</button>
+          <b style={{ background: 'var(--surface, #fff)', color: 'var(--text, #23272f)', borderRadius: 12, padding: '0.5rem 0.8rem', fontSize: 'var(--fs-sm)' }}>{SUBS[sub]}</b>
+        </div>
+        {(sub === 'details' || sub === 'rules') && <LeagueTab league={league} onChanged={changed} part={sub} />}
+        {sub === 'pay' && <PaymentsPanel league={league} setupOnly />}
+        {sub === 'alerts' && <><ManagerAlertSettings /><SentPushList /></>}
+      </div>
+    );
+  }
+  const full = lg.scoringMode === 'full';
+  const on = ['boost', 'bigExact', 'contrarian'].filter((k) => lg.rules?.[k]?.enabled).length + (!full && lg.rules?.extraTime?.enabled ? 1 : 0);
+  const r = pay?.reminder;
+  const paySub = !pay ? 'קישור לביט ותזכורת למי שלא שילם'
+    : !pay.link ? 'אין קישור, אז אין תשלום בליגה'
+      : r?.enabled ? `תזכורת ${REMIND[r.daysBefore] || `${r.daysBefore} ימים לפני סוף החודש`}` : 'יש קישור · התזכורת כבויה';
+  return (
+    <div>
+      <div style={{ ...card, padding: '0.3rem 0.85rem' }} data-tour="manage-settings">
+        <SettingsRow icon="🏟️" title="פרטי הליגה" sub="שם, תמונה וקישור הזמנה" onClick={() => onSub('details')} />
+        <SettingsRow icon="🎲" title="כללים וניקוד" sub={`${full ? 'משחק מלא' : '90 דקות'} · ${on === 0 ? 'בלי כללים מיוחדים' : on === 1 ? 'כלל מיוחד אחד דולק' : `${on} כללים מיוחדים דולקים`}`} onClick={() => onSub('rules')} />
+        <SettingsRow icon="💳" title="תשלום ותזכורת" sub={paySub} onClick={() => onSub('pay')} />
+        <SettingsRow icon="🔔" title="ההתראות שלי" sub="מה מגיע אליי, ומה כבר נשלח לחברים" onClick={() => onSub('alerts')} />
+        <Toggle on={lg.mccannkey} onChange={monkey} label="🐒 McCannkey משחק בליגה" sub="שחקן ממוחשב שמהמר לפי הסטטיסטיקות. מופיע בטבלה בלי מקום" />
+      </div>
+      {!lg.isMain && <DeleteLeague league={lg} />}
+    </div>
+  );
+}
+
+// ── המסך ───────────────────────────────────────────────────────────
+const TABS = [['status', 'מצב'], ['weeks', 'שבועות'], ['members', 'חברים'], ['settings', 'הגדרות']];
+
 export default function ManageView({ league, onLeagueChanged }) {
-  const [tab, setTab] = useState('status');
+  // "settings:pay" = הלשונית הגדרות, ישר במסך התשלום
+  const [at, setAt] = useState('status');
+  const [tab, sub = null] = at.split(':');
+  const setTab = (k) => {
+    setAt(k);
+    // מסך חדש מתחיל מלמעלה, בלי לקפוץ כשכבר רואים את ראש המסך
+    const top = rootRef.current ? rootRef.current.getBoundingClientRect().top : 0;
+    if (top < 0) window.scrollTo(0, window.scrollY + top - 8);
+  };
+  const rootRef = useRef(null);
   const introKey = league ? `manage_intro:${league._id}` : '';
   const [intro, setIntro] = useState(() => {
     try { return !!league && !isViewingAs() && !localStorage.getItem(introKey); } catch (e) { return false; }
   });
   const closeIntro = () => { try { localStorage.setItem(introKey, '1'); } catch (e) { /* כלום */ } setIntro(false); };
-  const tabs = useMemo(() => [['status', '📊 מצב'], ['weeks', '📅 שבוע'], ['members', '👥 חברים'], ['push', '🔔 התראות'], ['pay', '💳 תשלום'], ['league', '🏟️ ליגה']], []);
   if (!league) return null;
   return (
-    <div>
-      <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <LeagueBadge league={league} size={44} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>🛠 ניהול</div>
-          <b style={{ fontSize: 'var(--fs-md)' }}>{league.name}</b>
-        </div>
+    <div ref={rootRef}>
+      <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 10, padding: '0.55rem 0.85rem' }}>
+        <LeagueBadge league={league} size={38} />
+        <b style={{ flex: 1, minWidth: 0, fontSize: 'var(--fs-md)' }}>{league.name}</b>
         <button type="button" onClick={() => setIntro(true)} style={{ ...soft, padding: '0.35rem 0.6rem', fontSize: 'var(--fs-xs)' }}>❔ איך זה עובד</button>
       </div>
-      {intro && <Walkthrough steps={manageTour(league)} onTab={setTab} onClose={closeIntro} />}
-      <div role="tablist" style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
-        {tabs.map(([k, label]) => (
+      {intro && <Walkthrough steps={manageTour(league)} onTab={setAt} onClose={closeIntro} />}
+      <div role="tablist" aria-label="ניהול הליגה" style={{ display: 'grid', gridTemplateColumns: `repeat(${TABS.length}, 1fr)`, gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-3, #f0f2f5)', marginBottom: '0.75rem' }}>
+        {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" data-tour={`manage-tab-${k}`} aria-selected={tab === k} onClick={() => setTab(k)} style={{
-            padding: '0.5rem 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-xs)', cursor: 'pointer', fontFamily: 'inherit',
+            minHeight: 42, padding: '0 0.2rem', borderRadius: 11, border: 'none', fontWeight: tab === k ? 800 : 600, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
             background: tab === k ? 'var(--surface, #fff)' : 'transparent', color: tab === k ? 'var(--theme-primary-text, #a50044)' : 'var(--text-3, #5f6670)',
             boxShadow: tab === k ? '0 2px 8px rgba(0,0,0,0.1)' : 'none'
           }}>{label}</button>
@@ -698,10 +729,8 @@ export default function ManageView({ league, onLeagueChanged }) {
       </div>
       {tab === 'status' && <ManageStatus league={league} onTab={setTab} />}
       {tab === 'weeks' && <WeeksTab league={league} />}
-      {tab === 'members' && <MembersTab league={league} />}
-      {tab === 'push' && <><ManagerAlertSettings /><SentPushList /></>}
-      {tab === 'pay' && <PaymentsPanel league={league} />}
-      {tab === 'league' && <LeagueTab league={league} onChanged={onLeagueChanged} />}
+      {tab === 'members' && <ManageMembers league={league} onTab={setTab} />}
+      {tab === 'settings' && <SettingsTab league={league} sub={sub} onSub={(k) => setTab(k ? `settings:${k}` : 'settings')} onChanged={onLeagueChanged} />}
     </div>
   );
 }

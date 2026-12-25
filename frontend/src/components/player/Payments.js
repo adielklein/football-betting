@@ -78,7 +78,8 @@ const ORDER = { pending: 0, none: 1, paid: 2 };
 const card = { background: 'var(--surface, #fff)', borderRadius: 16, padding: '0.85rem', marginBottom: '0.7rem', boxShadow: '0 1px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.05)' };
 const soft = { border: '1.5px solid var(--border, #e5e7eb)', background: 'var(--surface-2, #f8f9fc)', color: 'var(--text, #23272f)', borderRadius: 12, padding: '0.45rem 0.75rem', fontWeight: 700, fontSize: 'var(--fs-sm)', cursor: 'pointer', fontFamily: 'inherit' };
 
-export function PaymentsPanel({ league }) {
+// setupOnly: רק הקישור והתזכורת. בניהול הליגה הרשימה עצמה יושבת בלשונית חברים
+export function PaymentsPanel({ league, setupOnly = false }) {
   const [data, setData] = useState(null);
   const [month, setMonth] = useState(null);
   const [link, setLink] = useState('');
@@ -114,7 +115,8 @@ export function PaymentsPanel({ league }) {
         </div>
       </div>
       {data.link && <PayReminderCard leagueId={league._id} />}
-      {data.link && (
+      {data.link && setupOnly && <div style={{ ...card, fontSize: 'var(--fs-xs)', color: 'var(--text-3, #5f6670)' }}>מי שילם ומי לא - בלשונית חברים</div>}
+      {data.link && !setupOnly && (
         <div style={card}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
             <button type="button" aria-label="החודש הקודם" style={{ ...soft, padding: '0.2rem 0.55rem' }} onClick={() => load(prevMonth(month, -1))}>›</button>
