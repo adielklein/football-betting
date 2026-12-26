@@ -44,6 +44,13 @@
       .boot__stage { position: relative; height: 76px; margin-left: -34px; }
       .boot__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
       @media (prefers-reduced-motion: reduce) { .boot__logo, .boot__fill::after { animation: none } }
+      /* פתיח (פעם ביום): קודם האנימציה לבד, ושורת הטעינה מופיעה רק אחריה */
+      .boot__logo { transition: opacity .2s ease; }
+      .boot__bar { transition: opacity .35s ease; }
+      .boot--intro .boot__logo { opacity: 0; animation: none; }
+      .boot--intro .boot__bar { opacity: 0; }
+      .boot__intro { position: absolute; max-width: none; opacity: 0; pointer-events: none; transition: transform .4s cubic-bezier(.4,0,.2,1), opacity .2s ease; }
+      @media (min-width: 600px) { .boot__intro { -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); } }
     </style>
   </head>
   <body>
@@ -374,7 +381,7 @@
         try { player = createDribbler(q('.boot__stage canvas'), { goalW: 34 }); } catch (e) { player = null; }
         var SLOW = 2500, MAX_SPEED = 55, END_SPEED = 160; // אחוזים לשנייה
         var shown = 0, target = 4, cap = 34, finished = false, mountedAt = 0, lastStart = 0, reqs = [];
-        var lastT = 0, goalAt = 0;
+        var lastT = 0, goalAt = 0, wasIntro = false;
         var LABELS = [[40, 'טוען את האפליקציה'], [60, 'מתחבר לשרת'], [100, 'טוען את הנתונים']];
         var label = function (v) { for (var i = 0; i < LABELS.length; i++) if (v < LABELS[i][0]) return LABELS[i][1]; return 'גול! ⚽'; };
         // כמה מהבקשות "גמורות": שחזרו, או איטיות מדי מכדי לחכות להן. בקשה
@@ -389,6 +396,78 @@
         var finish = function () { if (finished) return; finished = true; target = 100; el.classList.add('boot--done'); };
         var hide = function () { el.classList.add('boot--out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500); };
 
+        // ── הפתיח ── פעם ביום, בפתיחה הראשונה: סרטון קצר שנגמר בדיוק בלוגו.
+        // הטעינה ממשיכה מתחתיו. נגיעה מדלגת. אם הסרטון לא מוכן מהר, או שהטלפון
+        // לא מרשה לנגן (חיסכון בסוללה), עוברים מיד למסך הטעינה הרגיל
+        var INTRO_URL = '/gamball-intro-v1.mp4', INTRO_KEY = 'gamball-intro-day';
+        var INTRO_WAIT = 900, INTRO_MAX = 6500; // אלפיות שנייה
+        var LOGO_IN_VIDEO = 899.4 / 1080; // רוחב הלוגו מתוך רוחב הסרטון; המרכזים זהים
+        var intro = false; // true כל עוד הפתיח על המסך
+        (function () {
+          var d = new Date(), today = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+          try {
+            if (localStorage.getItem(INTRO_KEY) === today) return;
+            if (!window.fetch || !window.URL || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          } catch (e) { return; }
+          var logo = q('.boot__logo'), video = null, src = null, played = false, ending = false;
+          intro = true; el.classList.add('boot--intro');
+          var end = function () {
+            if (!intro) return;
+            intro = false;
+            clearTimeout(waitTimer); clearTimeout(maxTimer);
+            el.removeEventListener('click', end);
+            // אם הכול נטען, הסרטון נמוג יחד עם המסך כולו והלוגו הקטן לא מופיע
+            if (!finished) {
+              el.classList.remove('boot--intro');
+              if (video && !ending) video.style.opacity = 0; // דילוג באמצע
+            }
+            // הלוגו מופיע מתחת לסרטון באותו מקום, ואז הסרטון יורד
+            setTimeout(function () {
+              if (video && video.parentNode) video.parentNode.removeChild(video);
+              if (src) URL.revokeObjectURL(src);
+            }, finished ? 600 : 220);
+          };
+          var place = function () {
+            var w = Math.min(window.innerWidth, window.innerHeight * 0.62), h = w * 16 / 9;
+            video.style.width = w + 'px'; video.style.height = h + 'px';
+            video.style.left = (logo.offsetLeft + logo.offsetWidth / 2 - w / 2) + 'px';
+            video.style.top = (logo.offsetTop + logo.offsetHeight / 2 - h / 2) + 'px';
+            return logo.offsetWidth / (w * LOGO_IN_VIDEO);
+          };
+          var settle = function () {
+            if (ending || !intro) return;
+            ending = true;
+            // הכול כבר נטען: ישר לאפליקציה. אחרת הסמל מתכווץ למקומו במסך הטעינה
+            if (finished) return end();
+            video.style.transform = 'scale(' + place() + ')';
+            setTimeout(end, 420);
+          };
+          var waitTimer = setTimeout(function () { if (!played) end(); }, INTRO_WAIT), maxTimer = 0;
+          el.addEventListener('click', end);
+          fetch(INTRO_URL).then(function (res) {
+            if (!res.ok || !/video/.test(res.headers.get('content-type') || '')) throw new Error('intro');
+            return res.blob();
+          }).then(function (blob) {
+            if (!intro) return; // הגיע מאוחר מדי; נשמר בקאש לפעם הבאה
+            video = document.createElement('video');
+            video.className = 'boot__intro';
+            video.muted = true; video.defaultMuted = true; video.playsInline = true;
+            video.setAttribute('muted', ''); video.setAttribute('playsinline', ''); video.setAttribute('aria-hidden', 'true');
+            video.addEventListener('playing', function () {
+              if (played || !intro) return;
+              played = true; video.style.opacity = 1;
+              try { localStorage.setItem(INTRO_KEY, today); } catch (e) { /* ignore */ }
+              maxTimer = setTimeout(end, INTRO_MAX);
+            });
+            video.addEventListener('ended', settle);
+            video.addEventListener('error', end);
+            src = URL.createObjectURL(blob); video.src = src;
+            place(); el.appendChild(video);
+            var p = video.play();
+            if (p && p.catch) p.catch(end);
+          }).catch(end);
+        })();
+
         var tick = function (t) {
           var dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0.016; lastT = t;
           var now = Date.now();
@@ -398,6 +477,9 @@
               if (allSettled(now) && now - Math.max(mountedAt, lastStart) > 350) finish();
             } else if (target < cap) target = Math.min(cap, target + (cap - target) * 0.6 * dt + 1.2 * dt);
           }
+          // בזמן הפתיח השורה מוסתרת. אם הכול נטען עד סופו - נכנסים בלי להציג אותה
+          if (intro) { shown = Math.min(Math.max(shown, target), 90); wasIntro = true; return requestAnimationFrame(tick); }
+          if (wasIntro) { wasIntro = false; if (finished) return hide(); }
           // קצב אחיד: לא יותר מ-MAX_SPEED אחוזים בשנייה (בסיום מהר יותר)
           var step = Math.min(target - shown, (finished ? END_SPEED : MAX_SPEED) * dt);
           if (step > 0) shown += step;

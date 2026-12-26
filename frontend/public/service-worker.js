@@ -23,7 +23,7 @@ const API_CACHE = 'gamball-api-v1';
 const PUSH_META_CACHE = 'gamball-push-meta';
 const PUSH_META_URL = '/__push-meta';
 const KEEP = [CACHE_NAME, SHELL_CACHE, API_CACHE, PUSH_META_CACHE];
-const SHELL_FILES = ['/', '/manifest.json', '/logo192.png', '/gamball-logo.jpeg', '/favicon-32x32.png'];
+const SHELL_FILES = ['/', '/manifest.json', '/logo192.png', '/gamball-logo.jpeg', '/gamball-intro-v1.mp4', '/favicon-32x32.png'];
 
 // התקנת Service Worker
 self.addEventListener('install', (event) => {
@@ -152,6 +152,8 @@ self.addEventListener('fetch', (event) => {
     // בדיקת גרסה חדשה (appVersion.js) - תמיד ישר לרשת, בלי קאש
     if (url.pathname === '/' || url.pathname === '/index.html') return;
     if (url.pathname.startsWith('/assets/')) { event.respondWith(cacheFirst(req)); return; }
+    // הפתיח: לא משתנה (גרסה בשם הקובץ), אז מהקאש מיד
+    if (/^\/gamball-intro-.*\.mp4$/.test(url.pathname)) { event.respondWith(cacheFirst(req)); return; }
     if (/\.(png|jpe?g|ico|svg|json|webp)$/.test(url.pathname)) {
       event.respondWith(networkFirst(req, SHELL_CACHE));
     }
