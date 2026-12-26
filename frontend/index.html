@@ -44,7 +44,7 @@
       .boot__stage { position: relative; height: 76px; margin-left: -34px; }
       .boot__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
       @media (prefers-reduced-motion: reduce) { .boot__logo, .boot__fill::after { animation: none } }
-      /* פתיח (פעם ביום): קודם האנימציה לבד, ושורת הטעינה מופיעה רק אחריה */
+      /* פתיח (פעם בשעתיים): קודם האנימציה לבד, ושורת הטעינה מופיעה רק אחריה */
       .boot__logo { transition: opacity .2s ease; }
       .boot__bar { transition: opacity .35s ease; }
       .boot--intro .boot__logo { opacity: 0; animation: none; }
@@ -396,17 +396,17 @@
         var finish = function () { if (finished) return; finished = true; target = 100; el.classList.add('boot--done'); };
         var hide = function () { el.classList.add('boot--out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500); };
 
-        // ── הפתיח ── פעם ביום, בפתיחה הראשונה: סרטון קצר שנגמר בדיוק בלוגו.
+        // ── הפתיח ── בכניסה הראשונה, ושוב רק אם עברו שעתיים מהפעם האחרונה שהוצג: סרטון קצר שנגמר בדיוק בלוגו.
         // הטעינה ממשיכה מתחתיו. נגיעה מדלגת. אם הסרטון לא מוכן מהר, או שהטלפון
         // לא מרשה לנגן (חיסכון בסוללה), עוברים מיד למסך הטעינה הרגיל
-        var INTRO_URL = '/gamball-intro-v1.mp4', INTRO_KEY = 'gamball-intro-day';
+        var INTRO_URL = '/gamball-intro-v1.mp4', INTRO_KEY = 'gamball-intro-at', INTRO_EVERY = 2 * 60 * 60 * 1000;
         var INTRO_WAIT = 900, INTRO_MAX = 6500; // אלפיות שנייה
         var LOGO_IN_VIDEO = 899.4 / 1080; // רוחב הלוגו מתוך רוחב הסרטון; המרכזים זהים
         var intro = false; // true כל עוד הפתיח על המסך
         (function () {
-          var d = new Date(), today = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
           try {
-            if (localStorage.getItem(INTRO_KEY) === today) return;
+            var since = Date.now() - Number(localStorage.getItem(INTRO_KEY) || 0);
+            if (since >= 0 && since < INTRO_EVERY) return;
             if (!window.fetch || !window.URL || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
           } catch (e) { return; }
           var logo = q('.boot__logo'), video = null, src = null, played = false, ending = false;
@@ -456,7 +456,7 @@
             video.addEventListener('playing', function () {
               if (played || !intro) return;
               played = true; video.style.opacity = 1;
-              try { localStorage.setItem(INTRO_KEY, today); } catch (e) { /* ignore */ }
+              try { localStorage.setItem(INTRO_KEY, String(Date.now())); } catch (e) { /* ignore */ }
               maxTimer = setTimeout(end, INTRO_MAX);
             });
             video.addEventListener('ended', settle);
