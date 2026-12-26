@@ -16,6 +16,8 @@ const MAX_ROUNDS = 6;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
 const playerCompare = require('../services/playerCompare');
+const statsEngine = require('../services/statsEngine');
+const { unsupported } = require('../services/numberCheck');
 const progress = require('../services/agentProgress');
 const jobs = require('../services/agentJobs');
 // צילום מסך (רשימת משחקים מוואטסאפ) - רק בהודעה האחרונה. האפליקציה מקטינה
@@ -256,6 +258,8 @@ router.post('/chat', async (req, res) => {
     // מכל הסבבים נאספים יחד
     const allCalls = [];
     const reads = [];
+    const sources = []; // כל מה שנקרא מהמסד, לבדיקת המספרים בתשובה
+    const basis = new Set(); // "מבוסס על" של כל חישוב שמוצג
     let convo = turns;
     for (let round = 0; round < MAX_ROUNDS && (result.calls || []).some((c) => agent.READ_TOOLS.has(c.name)); round++) {
       if (stopped() || Date.now() - started > READ_BUDGET_MS) break;
@@ -266,10 +270,16 @@ router.post('/chat', async (req, res) => {
           let data;
           try {
             data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
+              : c.name === 'stats' ? await statsEngine.stats(c.args || {}, snap)
               : c.name === 'compare_player' ? await playerCompare.comparePlayer(c.args || {}, { leagueId: snap.leagueId, leagueName: snap.leagueName, refs: snap.refs.U })
               : c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {});
           } catch (e) { data = { error: e.message }; }
           emit('step', progress.readDone(data));
+          sources.push({ name: c.name, data });
+          if (c.name === 'stats' && !data.error) {
+            const chart = statsEngine.statsChart(data, c.args || {});
+            if (chart) { allCalls.push({ name: 'show_chart', args: chart }); const b = statsEngine.basisText(data); if (b) basis.add(b); }
+          }
           // הטבלה של ההשוואה נבנית מהנתונים עצמם, לא ממה שהמודל מעתיק
           if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) allCalls.push({ name: 'show_chart', args });
           reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count ?? data.total });
@@ -287,13 +297,31 @@ router.post('/chat', async (req, res) => {
         contents: convo,
         tools: [{ functionDeclarations: tools }],
         generationConfig: { temperature: 0.3, maxOutputTokens: 6000 }
-      }, { prefer: [prevModel, 'gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000, onThought, onFallback }).catch((e) => {
+      }, { prefer: [...(/lite/.test(prevModel || '') ? [] : [prevModel]), 'gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000, onThought, onFallback }).catch((e) => {
         // הסבב נכשל - לא מפילים את כל הבקשה; מה שכבר נאסף (הצעות, גרפים) נשאר
         console.warn('🤖 [agent] סבב אחרי קריאת נתונים נכשל:', e.message);
         return { text: prevText || 'בדקתי את הנתונים אבל לא הספקתי לסכם - אפשר לשאול שוב?', calls: [], model: prevModel };
       });
     }
     if (reads.length) console.log(`🤖 [agent] קריאות נתונים: ${reads.map((r) => `${r.tool}${r.args?.collection ? `:${r.args.collection}` : ''}${r.error ? ' ✗' : ` (${r.rows ?? 0})`}`).join(', ')}`);
+    // מספר בתשובה שלא מופיע בנתונים שנקראו: ניסוח אחד מחדש, ואם נשאר - אזהרה
+    let doubt = [];
+    if (sources.some((s) => ['stats', 'compare_player'].includes(s.name) && !s.data.error) && result.text) {
+      const asked = turns.map((t) => t.parts.map((p) => p.text || '').join(' '));
+      const check = (t) => unsupported(t, [...sources.map((s) => s.data), ...asked]);
+      doubt = check(result.text);
+      if (doubt.length && !stopped() && Date.now() - started < READ_BUDGET_MS) {
+        emit('step', 'בודק את המספרים מול הנתונים');
+        try {
+          const again = await gemini.generate({
+            systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
+            contents: [...convo, { role: 'model', parts: [{ text: result.text }] }, { role: 'user', parts: [{ text: `המספרים ${doubt.join(', ')} בתשובה שלך לא מופיעים בנתונים שחזרו מהכלים. כתוב את התשובה שוב, רק עם מספרים שחזרו. בלי לספר על התיקון.` }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 3000 }
+          }, { prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'], race: 2, raceMs: 15000, budgetMs: 20000 });
+          if (again.text && check(again.text).length < doubt.length) { result = { ...result, text: again.text }; doubt = check(again.text); }
+        } catch (e) { console.warn('🤖 [agent] בדיקת מספרים נכשלה:', e.message); }
+      }
+    }
     // מה שנשאר בסבב האחרון (בלי כלי קריאה) מצטרף להצעות של הסבבים הקודמים
     result = { ...result, calls: [...allCalls, ...(result.calls || []).filter((c) => !agent.READ_TOOLS.has(c.name))] };
 
@@ -336,6 +364,9 @@ router.post('/chat', async (req, res) => {
     // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, פתחתי לך את זה בחלון התצוגה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
+    if (doubt.length) reply += `\n\n⚠️ לא מצאתי בנתונים את המספרים: ${doubt.slice(0, 5).join(', ')}. כדאי לסמוך על הטבלה.`;
+    if (sources.some((s) => s.name === 'query_data' && s.data.truncated)) reply += '\n\n⚠️ חלק מהרשימות שקראתי חזרו חלקיות.';
+    if (basis.size) reply += `\n\n📌 מבוסס על: ${[...basis].slice(-3).join('\n📌 ')}`;
     // המנהל עצר את הבקשה (כדי לשנות את ההודעה) - היא לא נשמרת בשיחה
     if (stopped()) { console.log('🤖 [agent] נעצר על ידי המנהל'); if (job) job.status = 'cancelled'; return; }
     if (clientGone) console.log('🤖 [agent] המנהל יצא מהאפליקציה - התשובה נשמרת לאיסוף');

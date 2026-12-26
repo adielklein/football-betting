@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AgentCharts from './AgentCharts';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
@@ -269,6 +269,15 @@ export default function GoliAgent({ scope = 'default' }) {
     if (status?.allowed && status.enabled) resumeRef.current?.();
   }, [status?.allowed, status?.enabled]);
 
+  // התיבה גדלה עם הטקסט, עד 5 שורות בערך, ואז נגללת
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const h = el.scrollHeight + 2;
+    el.style.height = `${Math.min(h, 132)}px`;
+    el.style.overflowY = h > 132 ? 'auto' : 'hidden';
+  });
   if (!status?.allowed || !status.enabled) return null;
 
   // צילום מסך (למשל רשימת משחקים מוואטסאפ): מוקטן לפני השליחה
@@ -718,7 +727,8 @@ export default function GoliAgent({ scope = 'default' }) {
                   <input ref={addImgRef} type="file" accept="image/*" hidden onChange={(e) => { addImage(e.target.files?.[0]); e.target.value = ''; }} />
                   <button type="button" className="rg-round ghost" onClick={() => fileRef.current?.click()} disabled={busy}
                     aria-label="צירוף צילום מסך" title="צילום מסך של רשימת משחקים (למשל מוואטסאפ)">📷</button>
-                  <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder={editing != null ? 'ההודעה המתוקנת' : 'מה עושים?'} maxLength={600} disabled={busy} />
+                  {/* אנטר = שורה חדשה. שולחים רק מהכפתור */}
+                  <textarea ref={inputRef} rows={1} enterKeyHint="enter" aria-label="הודעה לרובוגול" value={input} onChange={(e) => setInput(e.target.value)} placeholder={editing != null ? 'ההודעה המתוקנת' : 'מה עושים?'} maxLength={600} disabled={busy} />
                   {busy && (
                     <button type="button" className="rg-round stop" onClick={stop} aria-label="עצירה" title="עצירה - ההודעה תחזור לתיבה לשינוי">
                       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
@@ -1072,11 +1082,11 @@ button.rg-think__h{border:none;background:none;font:inherit;font-weight:700;colo
 .rg-attach img{width:40px;height:40px;object-fit:cover;border-radius:9px}
 .rg-attach span{flex:1}
 .rg-attach button{border:none;background:none;color:#cbe7f5;font-size:15px;cursor:pointer}
-.rg-input{display:flex;align-items:center;gap:7px;padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px) * 0);border-top:1px solid rgba(255,255,255,.07)}
-.rg-input input[type=text],.rg-input input:not([type]){flex:1;min-width:0;height:44px;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,.14);
+.rg-input{display:flex;align-items:flex-end;gap:7px;padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px) * 0);border-top:1px solid rgba(255,255,255,.07)}
+.rg-input textarea{flex:1;min-width:0;min-height:44px;margin:0;padding:10px 15px;box-sizing:border-box;resize:none;display:block;line-height:1.4;font-family:inherit;border-radius:22px;border:1px solid rgba(255,255,255,.14);
   background:rgba(255,255,255,.06);color:#f1faff;font-size:16px;font-family:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
-.rg-input input:focus{border-color:rgba(34,211,238,.7);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
-.rg-input input::placeholder{color:#7f9db0}
+.rg-input textarea:focus{border-color:rgba(34,211,238,.7);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+.rg-input textarea::placeholder{color:#7f9db0}
 .rg-round{flex:0 0 auto;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px}
 .rg-round.ghost{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05)}
 .rg-round.send{border:none;color:#04121f;background:linear-gradient(135deg,#22d3ee,#818cf8);box-shadow:0 0 16px rgba(34,211,238,.5);transition:opacity .2s,transform .1s}
