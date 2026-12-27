@@ -17,6 +17,7 @@ const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
 const playerCompare = require('../services/playerCompare');
 const statsEngine = require('../services/statsEngine');
+const monthly = require('../services/monthStatus');
 const { unsupported } = require('../services/numberCheck');
 const progress = require('../services/agentProgress');
 const jobs = require('../services/agentJobs');
@@ -271,6 +272,7 @@ router.post('/chat', async (req, res) => {
           try {
             data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
               : c.name === 'stats' ? await statsEngine.stats(c.args || {}, snap)
+              : c.name === 'month_status' ? await monthly.monthStatus(c.args || {}, { leagueId: snap.leagueId })
               : c.name === 'compare_player' ? await playerCompare.comparePlayer(c.args || {}, { leagueId: snap.leagueId, leagueName: snap.leagueName, refs: snap.refs.U })
               : c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {});
           } catch (e) { data = { error: e.message }; }
@@ -280,6 +282,7 @@ router.post('/chat', async (req, res) => {
             const chart = statsEngine.statsChart(data, c.args || {});
             if (chart) { allCalls.push({ name: 'show_chart', args: chart }); const b = statsEngine.basisText(data); if (b) basis.add(b); }
           }
+          if (c.name === 'month_status') { const chart = monthly.monthChart(data); if (chart) allCalls.push({ name: 'show_chart', args: chart }); }
           // הטבלה של ההשוואה נבנית מהנתונים עצמם, לא ממה שהמודל מעתיק
           if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) allCalls.push({ name: 'show_chart', args });
           reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count ?? data.total });
@@ -306,7 +309,7 @@ router.post('/chat', async (req, res) => {
     if (reads.length) console.log(`🤖 [agent] קריאות נתונים: ${reads.map((r) => `${r.tool}${r.args?.collection ? `:${r.args.collection}` : ''}${r.error ? ' ✗' : ` (${r.rows ?? 0})`}`).join(', ')}`);
     // מספר בתשובה שלא מופיע בנתונים שנקראו: ניסוח אחד מחדש, ואם נשאר - אזהרה
     let doubt = [];
-    if (sources.some((s) => ['stats', 'compare_player'].includes(s.name) && !s.data.error) && result.text) {
+    if (sources.some((s) => ['stats', 'compare_player', 'month_status'].includes(s.name) && !s.data.error) && result.text) {
       const asked = turns.map((t) => t.parts.map((p) => p.text || '').join(' '));
       const check = (t) => unsupported(t, [...sources.map((s) => s.data), ...asked]);
       doubt = check(result.text);

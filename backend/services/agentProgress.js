@@ -20,6 +20,7 @@ function readStep(call) {
   if (call.name === 'server_logs') return `קורא את לוגי השרת${a.search ? ` (מחפש "${String(a.search).slice(0, 40)}")` : ''}`;
   if (call.name === 'stats') return `מחשב על כל ההימורים${a.title ? `: ${String(a.title).slice(0, 60)}` : ''}`;
   if (call.name === 'compare_player') return 'משווה את כל ההימורים על אותם משחקים';
+  if (call.name === 'month_status') return 'בודק מי שילם ומי משתתף בחודש';
   if (call.name === 'upcoming_matches') return `סורק את לוח המשחקים${a.team || a.competition ? ` של ${String(a.team || a.competition).slice(0, 30)}` : ''} ובודק טבלאות, ערוצים וההעדפות שלך`;
   const where = NAMES[a.collection] || a.collection || 'הנתונים';
   const how = a.op === 'count' ? 'סופר' : a.op === 'aggregate' ? 'מסכם' : a.op === 'distinct' ? 'אוסף ערכים' : 'בודק';

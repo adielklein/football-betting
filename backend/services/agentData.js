@@ -19,12 +19,12 @@ const COLLECTIONS = {
   boosts: { model: 'Boost', about: 'משחק הבוסט של שחקן בשבוע (כלל ליגה)' },
   leagues: { model: 'PrivateLeague', about: 'ליגות פרטיות (ליגות של חברים) והגדרות שלהן' },
   memberships: { model: 'Membership', about: 'מי חבר באיזו ליגה פרטית ובאיזה תפקיד' },
-  exclusions: { model: 'MonthExclusion', about: 'שחקנים שהוחרגו מהטבלה החודשית' },
+  exclusions: { model: 'MonthExclusion', about: 'שחקנים שלא משתתפים בחודש (הוחרגו מהטבלה החודשית). month = מספר 1-12, season = "2026-27". לשאלה מי משתתף - month_status' },
   competitions: { model: 'League', about: 'תחרויות כדורגל (פרמייר ליג, ליגת העל...)' },
   activity: { model: 'ActivityLog', about: 'יומן פעילות שחקנים: כניסות, הימורים, שינויים' },
   audit: { model: 'AuditLog', about: 'יומן פעולות מנהלים' },
   pushes: { model: 'SentPush', about: 'התראות פוש שנשלחו, למי הגיעו ומי לחץ' },
-  payments: { model: 'Payment', about: 'תשלומים חודשיים בליגות' },
+  payments: { model: 'Payment', about: 'תשלומים חודשיים בליגות. month = טקסט "YYYY-MM", status = paid (אושר) / pending (סימן ששילם, ממתין לאישור); אין רשומה = לא שולם. לשאלה מי שילם - month_status' },
   agent_chats: { model: 'AgentChat', about: 'שיחות עם רובוגול' }
 };
 
