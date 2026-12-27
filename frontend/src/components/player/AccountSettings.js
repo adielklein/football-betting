@@ -196,7 +196,7 @@ function AccountSettings({ user, onProfileChange }) {
           className="input"
           type="password"
           autoComplete="new-password"
-          placeholder="סיסמה חדשה"
+          placeholder="סיסמה חדשה (לפחות 6 תווים)"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
           style={{ marginBottom: '0.4rem' }}

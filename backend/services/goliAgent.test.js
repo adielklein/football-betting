@@ -261,7 +261,11 @@ test('create_user: משתמש חדש מצטרף לליגה, ושם תפוס מק
   assert.equal(s.body.username, 'yossik');
   assert.equal(s.body.privateLeagueId, 'L1');
   assert.equal(s.body.adminId, 'a1');
-  assert.match(s.body.password, /^\d{4}$/);
+  assert.match(s.body.password, /^[a-z2-9]{8}$/);
+  // סיסמה קצרה מדי שהמנהל ביקש מוחלפת, והכרטיס אומר את זה
+  const short = await toActions([{ name: "create_user", args: { name: "גל", username: "gal9", password: "1234" } }], snap2, { role: "admin", fixtures, me: "a1" });
+  assert.notEqual(short.actions[0].steps[0].body.password, "1234");
+  assert.match(short.actions[0].detail, /קצרה מ-6/);
   assert.equal(r.actions[1].type, 'note');
 });
 

@@ -347,6 +347,8 @@ router.get('/leaderboard', async (req, res) => {
           from: 'users',
           localField: '_id',
           foreignField: '_id',
+          // רק מה שהטבלה מציגה. בלי זה חזרה כל הרשומה, כולל הסיסמה המוצפנת
+          pipeline: [{ $project: { name: 1, role: 1, theme: 1, avatar: 1 } }],
           as: 'user'
         }
       },

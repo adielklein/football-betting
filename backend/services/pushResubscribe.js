@@ -9,11 +9,8 @@
 const GONE_KEEP = 5;
 const GONE_DAYS = 7;
 
-const validEndpoint = (ep) => typeof ep === 'string' && /^https:\/\//.test(ep) && ep.length <= 1000;
-const validSubscription = (s) =>
-  !!s && validEndpoint(s.endpoint) &&
-  typeof s.keys?.p256dh === 'string' && typeof s.keys?.auth === 'string' &&
-  s.keys.p256dh.length <= 200 && s.keys.auth.length <= 100;
+const { validEndpoint, cleanSubscription } = require('./pushEndpoint');
+const validSubscription = (s) => !!cleanSubscription(s);
 
 // כתובות שמתו לאחרונה נשמרות, כדי שהודעת החלפה שמגיעה באיחור עוד תמצא את השחקן
 function rememberGone(user, dead, now = new Date()) {

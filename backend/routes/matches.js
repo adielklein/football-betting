@@ -195,6 +195,9 @@ router.post('/bulk', requireLeagueManager(fromBodyWeek('weekId')), async (req, r
     if (!Array.isArray(matches) || matches.length === 0) {
       return res.status(400).json({ message: 'matches חייב להיות מערך לא ריק' });
     }
+    if (matches.length > 200 || (await Match.countDocuments({ weekId })) + matches.length > 300) {
+      return res.status(400).json({ message: 'יותר מדי משחקים לשבוע אחד' });
+    }
 
     let defaultLeagueId = leagueId;
     if (!defaultLeagueId && league) {
@@ -373,6 +376,12 @@ router.patch('/:id', requireLeagueManager(fromMatchParam('id')), async (req, res
       return res.status(404).json({ message: 'Match not found' });
     }
     
+    // מנהל ליגה לא מזיז מועד של משחק שכבר התחיל: זה היה פותח אותו מחדש להימורים
+    const moved = (date !== undefined && date !== currentMatch.date) || (time !== undefined && time !== currentMatch.time);
+    if (req.managerLeagueId && moved && currentMatch.fullDate && new Date(currentMatch.fullDate) <= new Date()) {
+      return res.status(403).json({ message: 'המשחק כבר התחיל, אי אפשר לשנות לו מועד. אפשר לפנות למנהל הראשי' });
+    }
+
     // בנה אובייקט עדכון רק עם השדות שנשלחו
     const updateData = {};
     

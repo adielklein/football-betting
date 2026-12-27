@@ -11,6 +11,8 @@ const { blockViewOnly, authenticate, requireAdmin, requireUser, INTERNAL_TOKEN }
 const app = express();
 app.disable('x-powered-by');
 const { blockOperators, securityHeaders, bodyParser } = require('./services/requestGuard');
+const { replacer, hideInternals, notFound, onError } = require('./services/safeResponse');
+app.set('json replacer', replacer);
 
 const { IS_STAGING } = require('./services/environment');
 
@@ -34,6 +36,8 @@ app.use(cors({
 app.use(securityHeaders);
 // מי מבקש - לפי טוקן חתום בלבד. לפני כל הנתיבים, כדי שכולם יראו את אותה זהות
 app.use(authenticate);
+app.use(hideInternals);
+app.use(require('./services/rateLimit').globalLimit);
 app.use(bodyParser(express));
 app.use(blockOperators);
 app.use(blockViewOnly);
@@ -837,6 +841,9 @@ app.get('/api/admin/lock-reminders/preview', requireAdmin, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
+app.use(notFound);
+app.use(onError);
 
 const PORT = process.env.PORT || 5000;
 require('./services/pushNotifications');

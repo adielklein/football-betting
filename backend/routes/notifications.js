@@ -174,7 +174,13 @@ router.post('/subscribe', requireSelfOrAdmin((req) => req.body?.userId), async (
   try {
     // silent - סנכרון רקע של מנוי קיים. בלעדיו כל פתיחה של האפליקציה
     // הייתה שולחת התראת "התראות הופעלו".
-    const { userId, subscription, hoursBeforeLock, silent, model } = req.body;
+    const { userId, hoursBeforeLock, silent, model } = req.body;
+    const { cleanSubscription, MAX_DEVICES } = require('../services/pushEndpoint');
+    const subscription = cleanSubscription(req.body?.subscription);
+    if (!subscription) {
+      console.warn(`⚠️ [PUSH] מנוי לא תקין נדחה: ${String(req.body?.subscription?.endpoint || '').slice(0, 60)}`);
+      return res.status(400).json({ message: 'המכשיר לא נתמך להתראות' });
+    }
 
     console.log(`📥 Saving subscription for user ${userId}${silent ? ' (silent sync)' : ''} → ${String(req.body?.subscription?.endpoint || '').replace(/^https?:\/\//, '').split('/')[0]}`);
     
@@ -234,6 +240,12 @@ router.post('/subscribe', requireSelfOrAdmin((req) => req.body?.userId), async (
       });
     }
     
+    // תקרה למשתמש: הישנים ביותר יורדים
+    if (user.pushSettings.subscriptions.length > MAX_DEVICES) {
+      user.pushSettings.subscriptions = [...user.pushSettings.subscriptions]
+        .sort((a, b) => new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0)).slice(0, MAX_DEVICES);
+    }
+
     user.pushSettings.enabled = true;
 
     // רק כשנשלח במפורש. סנכרון רקע אינו יודע מה המשתמש בחר, ו-|| 2 היה
@@ -709,7 +721,7 @@ const runNudge = async (weekId, { userIds, sentBy } = {}) => {
   return { sent, users: reached, attempted: targets.length, week: data.week };
 };
 
-router.post('/nudge/:weekId', weekManager, async (req, res) => {
+router.post('/nudge/:weekId', weekManager, require('../services/rateLimit').pushLimit('nudge'), async (req, res) => {
   try {
     const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, sentBy: req.authUser?._id || req.body?.adminId });
     if (!r) return res.status(404).json({ message: 'השבוע לא נמצא' });

@@ -319,7 +319,7 @@ function Login({ onLogin, notice = null, inviteCode = null }) {
             {[
               ['name', 'השם שיופיע בטבלה', 'text', 'name'],
               ['username', 'שם משתמש (לכניסה)', 'text', 'username'],
-              ['password', 'סיסמה', 'password', 'new-password']
+              ['password', 'סיסמה (לפחות 6 תווים)', 'password', 'new-password']
             ].map(([k, label, type, ac]) => (
               <div key={k} style={{ marginBottom: '0.65rem' }}>
                 <label style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 600, fontSize: 'var(--fs-sm)', color: 'var(--text-2, #555)' }}>{label}</label>

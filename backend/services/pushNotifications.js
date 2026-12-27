@@ -175,6 +175,11 @@ const payloadFor = (subscription, payload) => {
 };
 
 async function sendNotification(subscription, payload, errorSink = null) {
+  // מנוי ישן עם כתובת שהיא לא שירות דחיפה - לא פונים אליה (services/pushEndpoint)
+  if (!require('./pushEndpoint').validEndpoint(subscription?.endpoint)) {
+    if (errorSink) errorSink.push({ statusCode: null, detail: 'unsupported push endpoint', endpoint: null, endpointHost: null });
+    return false;
+  }
   // שרת הניסוי לא שולח לאף מכשיר שלא נרשם אצלו, גם אם מנוי אמיתי הגיע
   // למסד שלו איכשהו. ההעתקה ממילא מוחקת את המנויים - זו רשת ביטחון שנייה
   if (IS_STAGING && subscription?.env !== 'staging') {

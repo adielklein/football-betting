@@ -9,6 +9,9 @@ const loginLimiter = require('../services/loginLimiter');
 const { describeSubscription } = require('../services/deviceInfo');
 
 const { clientIp } = require('../services/requestGuard');
+const { tooShort, SHORT_MESSAGE, randomPassword } = require('../services/passwordRules');
+// שם משתמש שלא קיים עובר אותה בדיקה איטית: בלי זה זמן התשובה גילה אילו שמות קיימים
+const NO_USER_HASH = bcrypt.hash(randomPassword(), 10);
 const router = express.Router();
 
 // אוטומטית צור אדמין בהפעלת השרת
@@ -89,6 +92,7 @@ router.post('/login', async (req, res) => {
     });
     // McCannkey הוא שחקן ממוחשב - אי אפשר להתחבר בשמו
     if (!user || user.role === 'bot') {
+      await bcrypt.compare(String(password), await NO_USER_HASH);
       loginLimiter.fail(ip, normalizeUsername(username));
       return res.status(401).json({ message: 'שם משתמש או סיסמה שגויים' });
     }
@@ -132,10 +136,10 @@ router.post('/register', async (req, res) => {
     const password = String(req.body?.password || '');
     if (name.length < 2) return res.status(400).json({ message: 'השם קצר מדי' });
     if (!username || username.length < 3) return res.status(400).json({ message: 'שם המשתמש קצר מדי (לפחות 3 תווים)' });
-    if (password.length < 4) return res.status(400).json({ message: 'הסיסמה קצרה מדי (לפחות 4 תווים)' });
+    if (tooShort(password)) return res.status(400).json({ message: SHORT_MESSAGE });
     if (await User.exists({ username })) return res.status(409).json({ message: 'שם המשתמש תפוס, אפשר לבחור אחר' });
 
-    const user = await User.create({ name, username, password: await bcrypt.hash(password, 10), role: 'player', theme: 'default' });
+    const user = await User.create({ name, username, password: await bcrypt.hash(String(password), 10), role: 'player', theme: 'default' });
     const joined = await joinByCode(user._id, req.body?.code);
     if (joined.error) {
       // הליגה התמלאה בדיוק עכשיו - לא משאירים משתמש בלי ליגה
@@ -232,6 +236,7 @@ router.post('/users', requireAdmin, async (req, res) => {
     if (!name || !username || !password) {
       return res.status(400).json({ message: 'שם, שם משתמש וסיסמה נדרשים' });
     }
+    if (tooShort(password)) return res.status(400).json({ message: SHORT_MESSAGE });
     
     const existingUser = await User.findOne({ username });
     if (existingUser) {
@@ -239,7 +244,7 @@ router.post('/users', requireAdmin, async (req, res) => {
     }
     
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(String(password), 10);
     
     const user = new User({ 
       name, 
@@ -384,8 +389,8 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
     const { currentPassword, newPassword } = req.body || {};
     const password = String(newPassword || '');
 
-    if (password.length < 4) {
-      return res.status(400).json({ message: 'הסיסמה החדשה קצרה מדי (לפחות 4 תווים)' });
+    if (tooShort(password)) {
+      return res.status(400).json({ message: SHORT_MESSAGE });
     }
 
     const user = await User.findById(req.params.id);
@@ -393,11 +398,20 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
 
     const isAdminRequest = !!req.adminUser;
     if (!isAdminRequest) {
+      // אותה הגבלת ניסיונות כמו בכניסה
+      const ip = clientIp(req);
+      const key = `__change__${user._id}`;
+      const waitMs = loginLimiter.blockedFor(ip, key);
+      if (waitMs > 0) return res.status(429).json({ message: `יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(waitMs / 60000)} דקות` });
       const valid = await bcrypt.compare(String(currentPassword || ''), user.password);
-      if (!valid) return res.status(403).json({ message: 'הסיסמה הנוכחית שגויה' });
+      if (!valid) {
+        loginLimiter.fail(ip, key);
+        return res.status(403).json({ message: 'הסיסמה הנוכחית שגויה' });
+      }
+      loginLimiter.succeed(ip, key);
     }
 
-    user.password = await bcrypt.hash(password, 10);
+    user.password = await bcrypt.hash(String(password), 10);
     // סיסמה חדשה מנתקת כל מכשיר שהתחבר עם הקודמת
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
@@ -427,6 +441,7 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
     if (username === '') {
       return res.status(400).json({ message: 'שם משתמש לא יכול להיות ריק' });
     }
+    if (password && tooShort(password)) return res.status(400).json({ message: SHORT_MESSAGE });
 
     // שם משתמש תפוס היה נופל על האינדקס הייחודי כשגיאת שרת לא מובנת
     if (username) {
@@ -447,7 +462,7 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
     
     // If password is provided, hash it
     if (password) {
-      updateData.password = await bcrypt.hash(password, 10);
+      updateData.password = await bcrypt.hash(String(password), 10);
       // מנתק את המכשירים שהתחברו עם הסיסמה הקודמת
       updateData.$inc = { tokenVersion: 1 };
     }

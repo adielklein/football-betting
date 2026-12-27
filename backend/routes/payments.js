@@ -152,7 +152,7 @@ router.put('/league/:id/reminder', manager, async (req, res) => {
 });
 
 // שליחה עכשיו, בלי לחכות למועד
-router.post('/league/:id/reminder/send', manager, async (req, res) => {
+router.post('/league/:id/reminder/send', manager, require('../services/rateLimit').pushLimit('pay'), async (req, res) => {
   try {
     const lg = await PrivateLeague.findById(req.params.id).lean();
     if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });

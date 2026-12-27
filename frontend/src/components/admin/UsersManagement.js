@@ -281,7 +281,7 @@ function UsersManagement({ users, loadData, user }) {
                   onChange={(e) => setNewUser(prev => ({ ...prev, username: e.target.value }))} style={sheetInput} />
               </Field>
               <Field label="סיסמה" style={{ flex: 1, minWidth: 0 }}>
-                <input type="password" placeholder="סיסמה" value={newUser.password}
+                <input type="password" placeholder="לפחות 6 תווים" value={newUser.password}
                   onChange={(e) => setNewUser(prev => ({ ...prev, password: e.target.value }))} style={sheetInput} />
               </Field>
             </div>

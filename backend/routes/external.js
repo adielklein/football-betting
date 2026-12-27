@@ -51,7 +51,7 @@ const israelDateAndTime = (isoString) => {
 };
 
 // בדיקת תקינות מהירה
-router.get('/health', (req, res) => {
+router.get('/health', requireUser, (req, res) => {
   const fdConfigured = footballDataApi.isConfigured();
   res.json({
     footballDataConfigured: fdConfigured,

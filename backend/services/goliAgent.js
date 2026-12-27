@@ -370,7 +370,7 @@ const ADMIN_ONLY_TOOLS = [
   }, ['user', 'match', 'home', 'away']),
   fn('create_user', 'הוספת משתמש חדש (שחקן) לליגה הזו', {
     name: S('שם התצוגה'), username: S('שם משתמש להתחברות (אנגלית/מספרים, בלי רווחים)'),
-    password: S('סיסמה - רק אם המנהל אמר אותה; בלי - השרת יבחר סיסמה של 4 ספרות')
+    password: S('סיסמה (לפחות 6 תווים) - רק אם המנהל אמר אותה; בלי - השרת יבחר סיסמה')
   }, ['name', 'username']),
   fn('exclude_player', 'החרגת שחקן מהטבלה החודשית של הליגה הזו, או החזרה שלו', {
     user: S('כינוי המשתמש U...'), exclude: { type: 'BOOLEAN', description: 'true להחריג, false להחזיר' },
@@ -762,8 +762,10 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
           out.push({ type: 'note', title: `שם המשתמש @${un} כבר תפוס`, detail: 'אפשר לבחור שם משתמש אחר', steps: [] });
           continue;
         }
-        const pw = cleanText(args.password, 30) || String(1000 + Math.floor(Math.random() * 9000));
-        out.push({ type: name, title: `משתמש חדש: ${nm}`, detail: `שם משתמש: ${un}\nסיסמה: ${pw}\nיצטרף לליגה "${snap.leagueName}"`, steps: [{ method: 'POST', path: '/auth/users', body: { name: nm, username: un, password: pw, role: 'player', privateLeagueId: snap.leagueId, ...(me ? { adminId: me } : {}) } }] });
+        const { tooShort, randomPassword } = require('./passwordRules');
+        const asked = cleanText(args.password, 30);
+        const pw = tooShort(asked) ? randomPassword() : asked;
+        out.push({ type: name, title: `משתמש חדש: ${nm}`, detail: `שם משתמש: ${un}\nסיסמה: ${pw}\n${asked && pw !== asked ? 'הסיסמה שביקשת קצרה מ-6 תווים, אז נבחרה אחרת\n' : ''}יצטרף לליגה "${snap.leagueName}"`, steps: [{ method: 'POST', path: '/auth/users', body: { name: nm, username: un, password: pw, role: 'player', privateLeagueId: snap.leagueId, ...(me ? { adminId: me } : {}) } }] });
       } else if (['push_users', 'push_league', 'push_test'].includes(name)) {
         if (name === 'push_test') {
           if (!me) throw new Error('no me');

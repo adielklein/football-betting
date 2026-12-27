@@ -36,11 +36,22 @@ const redactForViewer = async (req, bets, weekId) => {
   });
 };
 
+// שערים: מספר שלם 0-20, כמו במודל (עדכון ישיר לא מפעיל את הבדיקה של המודל)
+const cleanPrediction = (p) => {
+  const g = (v) => (/^\d{1,2}$/.test(String(v ?? '')) && Number(v) <= 20 ? Number(v) : null);
+  const a = g(p?.team1Goals), b = g(p?.team2Goals);
+  return a == null || b == null ? null : { team1Goals: a, team2Goals: b };
+};
+
 // למה אי אפשר להמר על המשחק עכשיו (null = אפשר). הסיבה באנגלית - האפליקציה
 // מתרגמת לפי מילים (BettingInterface: FRIENDLY_ERRORS)
 const closedReason = async (week, match) => {
   if (!week.active) return 'This week is not active';
   const weekMatches = await Match.find({ weekId: week._id }, 'fullDate').lean();
+  // משחק שהתחיל או שיש לו תוצאה סגור תמיד, גם אם מנהל ליגה הפעיל את השבוע
+  // מחדש עם שעת נעילה עתידית
+  const kickoff = match.fullDate ? new Date(match.fullDate).getTime() : null;
+  if (match.result?.team1Goals != null || (kickoff && Date.now() >= kickoff)) return 'This match has already started - betting is locked';
   if (isMatchOpen(week, match, weekMatches)) return null;
   if (lockModeOf(week) === 'match') return 'This match has already started - betting is locked';
   return 'Betting time has expired for this week';
@@ -368,10 +379,8 @@ router.post('/', requireUser, async (req, res) => {
       console.log(`👑 Admin override: ${requesterUser.name} can edit bets even if week is locked`);
     }
     
-    const prediction = {
-      team1Goals: parseInt(team1Goals),
-      team2Goals: parseInt(team2Goals)
-    };
+    const prediction = cleanPrediction({ team1Goals, team2Goals });
+    if (!prediction) return res.status(400).json({ message: 'תוצאה לא תקינה' });
     
     // אם הגענו עד כאן - הדימור מורשה
     console.log(`✅ Bet allowed for user ${userId} on week ${week.name}${isAdmin ? ` (REQUESTED BY ADMIN: ${requesterUser.name})` : ''}`);
@@ -430,7 +439,8 @@ async function recalcIfScored(matchId, weekId) {
 // Update bet (עם חריגה לאדמין)
 router.patch('/:id', requireUser, async (req, res) => {
   try {
-    const { prediction } = req.body;
+    const prediction = cleanPrediction(req.body?.prediction);
+    if (!prediction) return res.status(400).json({ message: 'תוצאה לא תקינה' });
     
     // מצא את הדימור הקיים
     const existingBet = await Bet.findById(req.params.id)

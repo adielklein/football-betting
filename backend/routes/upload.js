@@ -90,7 +90,7 @@ router.post('/notification-image', requireAdmin, async (req, res) => {
  * GET /api/upload/status
  * בדיקת סטטוס API
  */
-router.get('/status', (req, res) => {
+router.get('/status', requireAdmin, (req, res) => {
   res.json({
     success: true,
     configured: !!IMGBB_API_KEY,
