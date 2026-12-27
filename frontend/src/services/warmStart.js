@@ -23,6 +23,9 @@ import { SCORES_UPDATED } from './scoresVersion.js';
 export const API_CACHE = 'gamball-api-v1';
 export const WARM_WINDOW_MS = 8000;
 export const WARM_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// מצב חי מתיישן תוך דקות: טבלה "חיה" מאתמול מראה משחק שנגמר כאילו הוא בדקה 60
+export const LIVE_MAX_AGE_MS = 2 * 60 * 1000;
+export const isLiveUrl = (url) => /\/api\/external\/live(-table)?\//.test(String(url));
 export const WARM_REFRESH = 'warm-refresh';
 
 const bootAt = Date.now();
@@ -56,9 +59,9 @@ export const warmEligible = ({ url, method, cache, now = Date.now(), start = boo
 
 // תשובה שמורה בתוקף? לפי X-Cached-At שה-Service Worker מוסיף בשמירה
 // (כותרת Date של תשובת CORS לא נגישה לדף)
-export const freshEnough = (cachedAt, now = Date.now()) => {
+export const freshEnough = (cachedAt, now = Date.now(), maxAge = WARM_MAX_AGE_MS) => {
   const t = Number(cachedAt);
-  return cachedAt != null && Number.isFinite(t) && t > 0 && now - t <= WARM_MAX_AGE_MS;
+  return cachedAt != null && Number.isFinite(t) && t > 0 && now - t <= maxAge;
 };
 
 // כותרות שאסור להחזיר מתשובה שמורה (כמו ב-service-worker.js)
@@ -92,7 +95,7 @@ export const tryWarm = async (url, init, fetchFresh) => {
     const cache = await caches.open(API_CACHE);
     hit = await cache.match(url, { ignoreVary: true });
   } catch (e) { return null; }
-  if (!hit || !hit.ok || !freshEnough(hit.headers.get('x-cached-at'))) return null;
+  if (!hit || !hit.ok || !freshEnough(hit.headers.get('x-cached-at'), Date.now(), isLiveUrl(url) ? LIVE_MAX_AGE_MS : WARM_MAX_AGE_MS)) return null;
 
   let body;
   try { body = await hit.text(); } catch (e) { return null; }

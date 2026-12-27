@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Score from '../Score';
 import RollingNumber from '../RollingNumber';
 import { API_URL as API_BASE } from '../../config';
+import { SCORES_UPDATED } from '../../services/scoresVersion';
 
 // טבלה חיה: הדירוג כפי שהיה נראה אילו הכל היה נגמר עכשיו.
 //
@@ -21,6 +22,9 @@ import { API_URL as API_BASE } from '../../config';
 const API_URL = API_BASE;
 
 const REFRESH_MS = 60 * 1000;
+// אחרי כמה זמן בלי תשובה מהשרת הטבלה כבר לא "עכשיו" ומוסתרת (האפליקציה
+// חזרה מהרקע, או שאין רשת)
+const STALE_MS = 5 * 60 * 1000;
 const SLIDE_MS = 520;
 
 const prefersReduced = () =>
@@ -143,28 +147,36 @@ function LiveTable({ weekId, meUserId, scope = null }) {
 
     let cancelled = false;
     let timer = null;
+    let lastOk = Date.now();
 
     const run = async () => {
+      clearTimeout(timer);
       if (cancelled) return;
       if (document.hidden) { timer = setTimeout(run, REFRESH_MS); return; }
+      if (Date.now() - lastOk > STALE_MS) setData(null);
       try {
         const res = await fetch(`${API_URL}/external/live-table/${weekId}`);
         const json = await res.json();
+        lastOk = Date.now();
         if (!cancelled) setData(json);
       } catch (err) {
         // תוספת, לא תלות - נכשל בשקט וננסה שוב
       }
+      clearTimeout(timer);
       if (!cancelled) timer = setTimeout(run, REFRESH_MS);
     };
 
     const onVisible = () => { if (!document.hidden) run(); };
     document.addEventListener('visibilitychange', onVisible);
+    // משחק נגמר או הגיעו נתונים חדשים: מתעדכנים יחד עם שאר המסך, לא בעוד דקה
+    window.addEventListener(SCORES_UPDATED, onVisible);
     run();
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(SCORES_UPDATED, onVisible);
     };
   }, [weekId]);
 
@@ -293,7 +305,7 @@ function LiveTable({ weekId, meUserId, scope = null }) {
                       {g.team1} נגד {g.team2}
                     </span>
                     <span style={{ color: 'var(--text-4, #aaa)' }}><Score pair={g.score} /></span>
-                    {g.minute && <span style={{ color: 'var(--bad-fg, #b3261e)', fontWeight: 700 }}>{g.minute}</span>}
+                    {g.minute && <span style={{ color: 'var(--bad-fg, #b3261e)', fontWeight: 700 }}><Num>{g.minute}</Num></span>}
                     <span style={{ fontWeight: 800, color: 'var(--good-fg, #1a6b35)', minWidth: '28px', textAlign: 'left' }}>
                       <Num>+{g.points}</Num>
                     </span>

@@ -76,6 +76,12 @@ const stamped = async (res) => {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 };
 
+// מצב חי ("הטבלה עכשיו", תוצאות חיות) לא מוגש מהקאש אחרי כמה דקות: בלי רשת
+// עדיף לא להציג אותו מאשר להציג משחק שנגמר אתמול כאילו הוא מתנהל
+const LIVE_MAX_AGE_MS = 5 * 60 * 1000;
+const staleLive = (url, res) => /\/api\/external\/live(-table)?\//.test(url)
+  && !(Date.now() - Number(res.headers.get('X-Cached-At') || 0) <= LIVE_MAX_AGE_MS);
+
 const networkFirst = async (request, cacheName, cacheKey) => {
   const cache = await caches.open(cacheName);
   try {
@@ -87,7 +93,7 @@ const networkFirst = async (request, cacheName, cacheKey) => {
     return res;
   } catch (err) {
     const hit = await cache.match(cacheKey || request);
-    if (hit) return cacheName === API_CACHE ? fromCache(hit) : hit;
+    if (hit && !staleLive(request.url, hit)) return cacheName === API_CACHE ? fromCache(hit) : hit;
     throw err;
   }
 };

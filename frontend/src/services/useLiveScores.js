@@ -10,6 +10,8 @@ import { API_URL as API_BASE } from '../config';
 // כשהאפליקציה ברקע לא מרעננים בכלל, ומרעננים מיד עם החזרה אליה.
 
 const LIVE_INTERVAL_MS = 60 * 1000;
+// משחק "חי" שלא התעדכן כל כך הרבה זמן כבר לא מוצג כחי עד שתגיע תשובה
+const STALE_MS = 5 * 60 * 1000;
 const IDLE_INTERVAL_MS = 10 * 60 * 1000;
 
 const API_URL = API_BASE;
@@ -28,6 +30,7 @@ export default function useLiveScores(weekId, active = true) {
   // מי הבקיע בכל משחק (צד וזמן) - לקפיצת החולצה של הקבוצה המבקיעה
   const [goalBy, setGoalBy] = useState({});
   const lastGames = useRef({});
+  const lastOk = useRef(Date.now());
 
   // החלפת שבוע מאפסת. הסתרת המסך לא - בחזרה רואים את מה שהיה, ומתעדכנים
   useEffect(() => {
@@ -53,11 +56,18 @@ export default function useLiveScores(weekId, active = true) {
       if (cancelled) return;
       if (document.hidden) { schedule(false); return; }
 
+      if (Date.now() - lastOk.current > STALE_MS) {
+        setByMatchId((prev) => (Object.values(prev).some((g) => g.status === 'live')
+          ? Object.fromEntries(Object.entries(prev).filter(([, g]) => g.status !== 'live')) : prev));
+        setAnyLive(false);
+      }
+
       try {
         const res = await fetch(`${API_URL}/external/live/${weekId}`);
         if (!res.ok) throw new Error(String(res.status));
         const data = await res.json();
         if (cancelled) return;
+        lastOk.current = Date.now();
 
         const map = {};
         (data.games || []).forEach((g) => { map[g.matchId] = g; });
