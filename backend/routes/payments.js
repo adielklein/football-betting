@@ -143,7 +143,7 @@ router.put('/league/:id/reminder', manager, async (req, res) => {
     }
     if (b.customTitle !== undefined) set['payReminder.customTitle'] = String(b.customTitle).slice(0, 60);
     if (b.customBody !== undefined) set['payReminder.customBody'] = String(b.customBody).slice(0, 160);
-    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { new: true }).lean();
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { returnDocument: 'after' }).lean();
     if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
     res.json(await reminderView(lg));
   } catch (err) {

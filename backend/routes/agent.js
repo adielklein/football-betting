@@ -74,7 +74,7 @@ async function saveTurn(req, scope, snap, { user, model }) {
     const done = await AgentChat.findOneAndUpdate(
       { _id: id, ...mine(req, scope) },
       { $push: { messages: { $each: [user, model], $slice: -MAX_SAVED } }, $set: { updatedAt: at } },
-      { new: true, projection: { _id: 1 } }
+      { returnDocument: 'after', projection: { _id: 1 } }
     );
     if (done) return String(done._id);
   }

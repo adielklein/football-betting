@@ -58,7 +58,7 @@ const fieldsOf = (name) => {
     .filter((p) => p !== '__v' && !INTERNAL.test(p) && !p.split('.').some((x) => SENSITIVE.test(x)))
     .map((p) => {
       const t = M.schema.paths[p];
-      const ref = t.options?.ref || t.caster?.options?.ref;
+      const ref = t.options?.ref || t.embeddedSchemaType?.options?.ref;
       if (ref) return `${p}→${Object.keys(COLLECTIONS).find((k) => COLLECTIONS[k].model === ref) || ref}`;
       if (p === '_id') return p;
       const values = (t.enumValues || []).filter((v) => v != null);

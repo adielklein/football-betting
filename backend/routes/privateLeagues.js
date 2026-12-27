@@ -257,7 +257,7 @@ router.patch('/creators/:userId', requireAdmin, async (req, res) => {
   try {
     if (!isId(req.params.userId)) return res.status(400).json({ message: 'משתמש לא תקין' });
     const allow = !!req.body?.allow;
-    const u = await User.findByIdAndUpdate(req.params.userId, { $set: { canCreateLeagues: allow } }, { new: true }).select('name');
+    const u = await User.findByIdAndUpdate(req.params.userId, { $set: { canCreateLeagues: allow } }, { returnDocument: 'after' }).select('name');
     if (!u) return res.status(404).json({ message: 'המשתמש לא נמצא' });
     logAdminAction(req.authUser._id, allow ? 'הרשאה לפתוח ליגות' : 'ביטול הרשאה לפתוח ליגות', u.name);
     res.json({ ok: true });
@@ -314,7 +314,7 @@ router.put('/:id/image', manager, async (req, res) => {
       { $set: { mime: m[1], data: buf, updatedAt: new Date() } },
       { upsert: true }
     );
-    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $inc: { imageVersion: 1 } }, { new: true }).lean();
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $inc: { imageVersion: 1 } }, { returnDocument: 'after' }).lean();
     res.json(publicLeague(lg));
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -324,7 +324,7 @@ router.put('/:id/image', manager, async (req, res) => {
 router.delete('/:id/image', manager, async (req, res) => {
   try {
     await require('../models/LeagueImage').deleteOne({ privateLeagueId: req.params.id });
-    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: { imageVersion: 0 } }, { new: true }).lean();
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: { imageVersion: 0 } }, { returnDocument: 'after' }).lean();
     res.json(publicLeague(lg));
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -380,7 +380,7 @@ router.patch('/:id', manager, async (req, res) => {
     }
     // השהיה - רק המנהל הראשי
     if (b.active !== undefined && req.authUser.role === 'admin') set.active = !!b.active;
-    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { new: true }).lean();
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: set }, { returnDocument: 'after' }).lean();
     if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
     logAdminAction(req.authUser._id, 'עריכת ליגה', `${lg.name}: ${Object.keys(set).join(', ')}`, { privateLeagueId: lg._id });
     res.json(managerLeague(lg));
@@ -392,7 +392,7 @@ router.patch('/:id', manager, async (req, res) => {
 // קישור הזמנה חדש - הישן מפסיק לעבוד
 router.post('/:id/invite', manager, async (req, res) => {
   try {
-    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: { inviteCode: newInviteCode(), inviteOpen: true } }, { new: true }).lean();
+    const lg = await PrivateLeague.findByIdAndUpdate(req.params.id, { $set: { inviteCode: newInviteCode(), inviteOpen: true } }, { returnDocument: 'after' }).lean();
     if (!lg) return res.status(404).json({ message: 'הליגה לא נמצאה' });
     logAdminAction(req.authUser._id, 'קישור הזמנה חדש', lg.name, { privateLeagueId: lg._id });
     res.json(managerLeague(lg));

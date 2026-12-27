@@ -115,14 +115,12 @@ const leagueSchema = new mongoose.Schema({
 leagueSchema.index({ key: 1, active: 1 });
 
 // עדכון updatedAt אוטומטי
-leagueSchema.pre('save', function(next) {
+leagueSchema.pre('save', function() {
   this.updatedAt = new Date();
-  next();
 });
 
-leagueSchema.pre('findOneAndUpdate', function(next) {
+leagueSchema.pre('findOneAndUpdate', function() {
   this.set({ updatedAt: new Date() });
-  next();
 });
 
 module.exports = mongoose.model('League', leagueSchema);

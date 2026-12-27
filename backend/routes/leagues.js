@@ -212,7 +212,7 @@ router.patch('/:id', requireAdmin, async (req, res) => {
     const league = await League.findByIdAndUpdate(
       req.params.id,
       updateData,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
     
     if (!league) {

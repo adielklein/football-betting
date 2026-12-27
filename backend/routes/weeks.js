@@ -125,7 +125,7 @@ router.patch('/:id', requireLeagueManager(fromWeekParam('id')), async (req, res)
     const week = await Week.findByIdAndUpdate(
       weekId,
       updateData,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
     
     if (!week) {
@@ -182,7 +182,7 @@ router.patch('/:id/activate', requireLeagueManager(fromWeekParam('id')), async (
         firstLockAt: derived ? derived.firstLockAt : new Date(lockTime),
         mccannkeyFinalAt: null
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     
     if (!week) {
@@ -269,7 +269,7 @@ router.patch('/:id/deactivate', requireLeagueManager(fromWeekParam('id')), async
         locked: false,
         lockTime: null
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!week) {

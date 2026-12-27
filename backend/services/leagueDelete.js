@@ -20,7 +20,7 @@ const softDelete = async (league, userId) => {
 
 const restore = async (leagueId) => {
   const PrivateLeague = require('../models/PrivateLeague');
-  return PrivateLeague.findByIdAndUpdate(leagueId, { $set: { deletedAt: null, deletedBy: null, purgeAt: null, active: true } }, { new: true }).lean();
+  return PrivateLeague.findByIdAndUpdate(leagueId, { $set: { deletedAt: null, deletedBy: null, purgeAt: null, active: true } }, { returnDocument: 'after' }).lean();
 };
 
 // מחיקה סופית של ליגה וכל מה שבה

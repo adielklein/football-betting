@@ -403,7 +403,7 @@ router.patch('/settings', requireSelfOrAdmin((req) => req.body?.userId), async (
     if (soundEnabled === undefined) delete updateFields['pushSettings.soundEnabled'];
 
     const before = await User.findById(userId, 'pushSettings').lean();
-    const user = await User.findByIdAndUpdate(userId, updateFields, { new: true });
+    const user = await User.findByIdAndUpdate(userId, updateFields, { returnDocument: 'after' });
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });

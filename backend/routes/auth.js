@@ -299,7 +299,7 @@ router.patch('/users/:id/theme', requireSelfOrAdmin((req) => req.params.id), asy
     const user = await User.findByIdAndUpdate(
       req.params.id,
       { theme },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('name username role theme');
 
     if (!user) return res.status(404).json({ message: 'User not found' });
@@ -486,7 +486,7 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
     const user = await User.findByIdAndUpdate(
       req.params.id,
       updateData,
-      { new: true }
+      { returnDocument: 'after' }
     ).select('name username role theme pushSettings'); // 🔧 FIX: הוסף pushSettings
     
     if (!user) {

@@ -441,7 +441,7 @@ router.patch('/:id', requireLeagueManager(fromMatchParam('id')), async (req, res
     const match = await Match.findByIdAndUpdate(
       req.params.id,
       updateQuery,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).populate('leagueId');
     
     console.log('✏️ משחק עודכן:', match);
@@ -482,7 +482,7 @@ router.patch('/:id/result', requireLeagueManager(fromMatchParam('id')), async (r
     const match = await Match.findByIdAndUpdate(
       req.params.id,
       { $set: { result, resultSource: 'manual', resultUpdatedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     ).populate('leagueId');
 
     if (!match) {
@@ -508,7 +508,7 @@ router.delete('/:id/result', requireLeagueManager(fromMatchParam('id')), async (
       {
         $unset: { result: 1 }
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).populate('leagueId');
 
     if (!match) {

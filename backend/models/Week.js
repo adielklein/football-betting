@@ -73,15 +73,13 @@ const weekSchema = new mongoose.Schema({
 });
 
 // Update updatedAt on save
-weekSchema.pre('save', function(next) {
+weekSchema.pre('save', function() {
   this.updatedAt = new Date();
-  next();
 });
 
 // Update updatedAt on findOneAndUpdate
-weekSchema.pre('findOneAndUpdate', function(next) {
+weekSchema.pre('findOneAndUpdate', function() {
   this.set({ updatedAt: new Date() });
-  next();
 });
 
 module.exports = mongoose.model('Week', weekSchema);

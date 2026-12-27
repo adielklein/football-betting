@@ -383,7 +383,7 @@ router.post('/', requireUser, async (req, res) => {
     const bet = await Bet.findOneAndUpdate(
       { userId, matchId },
       { $set: { prediction, weekId: week._id, updatedAt: new Date() }, ...dropStaleExtraTime(prevBet, prediction) },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     // יומן פעילות - כשהשחקן מהמר בעצמו (עריכה של מנהל נרשמת ביומן הפעולות)
@@ -475,7 +475,7 @@ router.patch('/:id', requireUser, async (req, res) => {
     const bet = await Bet.findByIdAndUpdate(
       req.params.id,
       { $set: { prediction, updatedAt: new Date() }, ...dropStaleExtraTime(existingBet, prediction) },
-      { new: true }
+      { returnDocument: 'after' }
     );
     
     console.log(`✅ Bet update allowed for bet ${req.params.id}${isAdmin ? ` (REQUESTED BY ADMIN: ${requesterUser.name})` : ''}`);
