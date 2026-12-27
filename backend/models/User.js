@@ -30,18 +30,6 @@ const userSchema = new mongoose.Schema({
 
   linkedAccounts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
-  // עותק קריא של הסיסמה, כדי שמנהל יוכל לעזור למי ששכח.
-  //
-  // זו החלשה מודעת: bcrypt הוא חד-כיווני בדיוק כדי שדליפת מסד לא תחשוף
-  // סיסמאות, והשדה הזה מבטל את ההגנה הזו. לכן select: false - הוא לא
-  // נשלף באף שאילתה רגילה, אלא רק בבקשה ייעודית של מנהל, וכל צפייה בו
-  // נרשמת ביומן הפעולות.
-  passwordPlain: {
-    type: String,
-    select: false,
-    default: null
-  },
-
   name: {
     type: String,
     required: true

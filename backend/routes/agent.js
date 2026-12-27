@@ -63,7 +63,9 @@ const scopeOf = async (req) => {
 // של אותו משתמש באותה ליגה; אחרת נפתחת שיחה חדשה.
 const MAX_SAVED = 300;
 const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
-const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: a.detail, image: a.image, askImage: !!a.askImage, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
+// סיסמה של משתמש חדש מוצגת רק בכרטיס עצמו, ולא נשמרת בשיחה
+const { hidePassword } = require('../services/passwordPurge');
+const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: hidePassword(a), image: a.image, askImage: !!a.askImage, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
 const mine = (req, scope) => ({ userId: req.authUser._id, privateLeagueId: scope.leagueId });
 
 async function saveTurn(req, scope, snap, { user, model }) {

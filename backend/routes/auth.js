@@ -135,7 +135,7 @@ router.post('/register', async (req, res) => {
     if (password.length < 4) return res.status(400).json({ message: 'הסיסמה קצרה מדי (לפחות 4 תווים)' });
     if (await User.exists({ username })) return res.status(409).json({ message: 'שם המשתמש תפוס, אפשר לבחור אחר' });
 
-    const user = await User.create({ name, username, password: await bcrypt.hash(password, 10), passwordPlain: password, role: 'player', theme: 'default' });
+    const user = await User.create({ name, username, password: await bcrypt.hash(password, 10), role: 'player', theme: 'default' });
     const joined = await joinByCode(user._id, req.body?.code);
     if (joined.error) {
       // הליגה התמלאה בדיוק עכשיו - לא משאירים משתמש בלי ליגה
@@ -245,8 +245,6 @@ router.post('/users', requireAdmin, async (req, res) => {
       name, 
       username, 
       password: hashedPassword,
-      // העותק הקריא, כדי שמנהל יוכל לעזור למי ששכח. ראו הערה במודל
-      passwordPlain: password,
       role,
       theme
     });
@@ -380,8 +378,7 @@ router.patch('/users/:id/profile', requireSelfOrAdmin((req) => req.params.id), a
 // החלפת סיסמה על ידי המשתמש עצמו.
 //
 // המשתמש חייב לדעת את הסיסמה הנוכחית; מנהל שמאפס למי ששכח אינו חייב.
-// בשני המקרים מתעדכן גם העותק הקריא, אחרת הוא היה מציג סיסמה ישנה -
-// וזה גרוע יותר מלא להציג כלום.
+// הסיסמה עצמה לא נשמרת בשום מקום, רק ה-hash שלה.
 router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
@@ -391,7 +388,7 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
       return res.status(400).json({ message: 'הסיסמה החדשה קצרה מדי (לפחות 4 תווים)' });
     }
 
-    const user = await User.findById(req.params.id).select('+passwordPlain');
+    const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const isAdminRequest = !!req.adminUser;
@@ -401,7 +398,6 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
     }
 
     user.password = await bcrypt.hash(password, 10);
-    user.passwordPlain = password;
     // סיסמה חדשה מנתקת כל מכשיר שהתחבר עם הקודמת
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
@@ -417,31 +413,6 @@ router.patch('/users/:id/password', requireSelfOrAdmin((req) => req.params.id), 
     res.json({ message: 'הסיסמה עודכנה' });
   } catch (error) {
     console.error('Error updating password:', error);
-    res.status(500).json({ message: error.message });
-  }
-});
-
-// הצגת סיסמה למנהל, למי ששכח.
-//
-// נתיב נפרד ולא שדה ברשימת המשתמשים: סיסמה קריאה לא צריכה לנסוע ברשת
-// בכל טעינת מסך, אלא רק כשמישהו באמת ביקש לראות אותה - וכל בקשה כזו
-// נרשמת ביומן הפעולות, כדי שצפייה בסיסמה של מישהו תשאיר עקבות.
-router.get('/users/:id/password', requireAdmin, async (req, res) => {
-  try {
-    const user = await User.findById(req.params.id).select('+passwordPlain name username');
-    if (!user) return res.status(404).json({ message: 'User not found' });
-
-    if (req.adminUser) {
-      logAdminAction(req.adminUser._id, 'צפייה בסיסמה', user.name, { userId: user._id });
-    }
-
-    res.json({
-      // סיסמה שנקבעה לפני שהשדה הזה קיים אינה שמורה בשום מקום קריא
-      password: user.passwordPlain || null,
-      username: user.username
-    });
-  } catch (error) {
-    console.error('Error reading password:', error);
     res.status(500).json({ message: error.message });
   }
 });
@@ -477,8 +448,6 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
     // If password is provided, hash it
     if (password) {
       updateData.password = await bcrypt.hash(password, 10);
-      // גם העותק הקריא, אחרת הוא יישאר על הסיסמה הקודמת
-      updateData.passwordPlain = password;
       // מנתק את המכשירים שהתחברו עם הסיסמה הקודמת
       updateData.$inc = { tokenVersion: 1 };
     }

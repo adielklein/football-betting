@@ -79,6 +79,9 @@ const connectMongoDB = async () => {
     // התראה אישית מ-7.12 שנשמרה בלי נמענים והוצגה לכולם (services/inAppRepair)
     await require('./services/inAppRepair').repairPersonalNotifications().catch((e) => console.error('❌ [in-app] תיקון:', e.message));
 
+    // סיסמאות קריאות שנשמרו בעבר נמחקות (services/passwordPurge)
+    await require('./services/passwordPurge').purgePlainPasswords().catch((e) => console.error('❌ [passwords] מחיקה:', e.message));
+
     const mccannkey = require('./services/mccannkey');
     await mccannkey.ensureBot().catch((e) => console.error('❌ [mccannkey] ensureBot:', e.message));
     setTimeout(() => mccannkey.runMcCannkey().catch((e) => console.error('❌ [mccannkey]', e.message)), 30000);

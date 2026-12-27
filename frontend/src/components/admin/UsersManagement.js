@@ -22,9 +22,6 @@ function UsersManagement({ users, loadData, user }) {
   });
   const [editingUser, setEditingUser] = useState(null);
   const [editForm, setEditForm] = useState({});
-  // סיסמאות שהמנהל ביקש לראות. נשלפות אחת-אחת ולא מגיעות עם הרשימה,
-  // וכל בקשה נרשמת ביומן הפעולות
-  const [revealed, setRevealed] = useState({});
   const [exclusionMonth, setExclusionMonth] = useState(null);
   const [exclusionSeason, setExclusionSeason] = useState('2026-27');
   const [excludedUserIds, setExcludedUserIds] = useState([]);
@@ -123,21 +120,6 @@ function UsersManagement({ users, loadData, user }) {
     } catch (error) {
       console.error('שגיאה בהוספת משתמש:', error);
       toast.error('שגיאה בהוספת המשתמש');
-    }
-  };
-
-  const revealPassword = async (userItem) => {
-    try {
-      const response = await fetch(`${API_URL}/auth/users/${userItem._id}/password`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'failed');
-
-      setRevealed((prev) => ({ ...prev, [userItem._id]: data.password || null }));
-      if (!data.password) {
-        toast.warning('הסיסמה נקבעה לפני שהתחלנו לשמור עותק קריא - אפשר לאפס אותה כאן');
-      }
-    } catch (error) {
-      toast.error('לא ניתן להציג את הסיסמה');
     }
   };
 
@@ -605,33 +587,6 @@ function UsersManagement({ users, loadData, user }) {
                       )}
                     </div>
 
-                    {revealed[userItem._id] !== undefined && (
-                      <div style={{
-                        marginTop: '0.3rem',
-                        padding: '0.3rem 0.5rem',
-                        borderRadius: '8px',
-                        background: 'var(--warn-bg, #fff3cd)',
-                        color: 'var(--warn-fg, #9a7b3f)',
-                        fontSize: 'var(--fs-xs)',
-                        fontFamily: 'monospace',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.4rem'
-                      }}>
-                        <span>{revealed[userItem._id] || 'לא שמורה - אפשר לאפס בעריכה'}</span>
-                        <button
-                          onClick={() => setRevealed((prev) => {
-                            const next = { ...prev };
-                            delete next[userItem._id];
-                            return next;
-                          })}
-                          className="btn"
-                          style={{ background: 'transparent', padding: '0 0.2rem', fontSize: 'var(--fs-xs)' }}
-                        >
-                          ✖
-                        </button>
-                      </div>
-                    )}
                   </div>
                   <button type="button" onClick={() => setActionsFor(userItem)} aria-label={`פעולות על ${userItem.name}`} style={{
                     width: 38, height: 38, borderRadius: 12, border: 'none', background: 'transparent', color: 'var(--text-3, #6b7280)',
@@ -645,8 +600,7 @@ function UsersManagement({ users, loadData, user }) {
         </div>
       </div>
 
-      {/* פעולות על שחקן. הסיסמה נשלפת בלחיצה ולא מגיעה עם הרשימה, וכל בקשה
-          כזו נרשמת ביומן הפעולות */}
+      {/* פעולות על שחקן. מי ששכח סיסמה מקבל חדשה ב"עריכה" - הישנה לא שמורה */}
       {actionsFor && (
         <Sheet title={actionsFor.name} sub={`@${actionsFor.username}`} onClose={() => setActionsFor(null)} labelId="admin-user-actions">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: '0.8rem' }}>
@@ -656,8 +610,6 @@ function UsersManagement({ users, loadData, user }) {
             )}
             <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
               onClick={() => { const u = actionsFor; setActionsFor(null); startEditing(u); }}>✏️ עריכה (שם, סיסמה, ערכת נושא, תפקיד)</button>
-            <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem' }}
-              onClick={() => { const u = actionsFor; setActionsFor(null); revealPassword(u); }}>🔑 הצגת הסיסמה</button>
             {actionsFor._id !== user?.id && (
               <button type="button" style={{ ...soft, textAlign: 'right', padding: '0.75rem 0.9rem', color: 'var(--bad-fg, #b3261e)', background: 'var(--bad-bg, #fdecec)', borderColor: 'transparent' }}
                 onClick={() => { const u = actionsFor; setActionsFor(null); handleDeleteUser(u._id, u.name); }}>🗑️ מחיקת המשתמש</button>
