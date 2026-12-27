@@ -34,3 +34,15 @@ test('טקסטים: נבחר, אקראי ומשלי, עם שם הליגה', () =
   assert.deepEqual(c, { title: 'היי', body: 'X · לשלם' });
   assert.ok(buildMessage({ text: 'goal' }, 0, '').body.includes('נשאר היום'));
 });
+
+test('תזכורת רק למי שמשתתף בחודש ולא סימן ששילם', async (t) => {
+  const M = (n) => require(`../models/${n}`);
+  const q = (v) => ({ distinct: async () => v, lean: async () => v });
+  t.mock.method(M('Membership'), 'find', () => q(['a', 'b', 'c']));
+  t.mock.method(M('Payment'), 'find', () => q(['a']));
+  let excl; t.mock.method(M('MonthExclusion'), 'find', (f) => { excl = f; return q([{ userId: 'b' }]); });
+  t.mock.method(M('User'), 'find', (f) => q(f._id.$in.map((_id) => ({ _id }))));
+  const r = await require('./payReminder').unpaidIds('L', '2027-01');
+  assert.deepStrictEqual(r.map((u) => u._id), ['c']);
+  assert.deepStrictEqual(excl, { privateLeagueId: 'L', month: 1, season: '2026-27' });
+});

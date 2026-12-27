@@ -42,10 +42,16 @@ function buildMonthStatus({ players, payments = [], excludedIds = [], payLink = 
   };
 }
 
+// מי לא משתתף בחודש (YYYY-MM) בליגה. ההחרגות שמורות לפי מספר חודש ועונה
+const excludedIn = async (leagueId, month) => {
+  const rows = await require('../models/MonthExclusion').find({ privateLeagueId: leagueId, month: Number(month.slice(5)), season: seasonOf(`${month}-15`) }, 'userId').lean();
+  return rows.map((e) => String(e.userId));
+};
+
 async function monthStatus(args = {}, { leagueId, now = new Date() }) {
   const month = resolveMonth(args.month, now);
   if (!month) return { error: `חודש לא ברור: "${args.month}". אפשר YYYY-MM, שם חודש, או "last"` };
-  const [PrivateLeague, User, Payment, MonthExclusion] = ['PrivateLeague', 'User', 'Payment', 'MonthExclusion'].map((m) => require(`../models/${m}`));
+  const [PrivateLeague, User, Payment] = ['PrivateLeague', 'User', 'Payment'].map((m) => require(`../models/${m}`));
   let league;
   if (args.league) {
     const all = await PrivateLeague.find({ deletedAt: null }, 'name payLink').lean();
@@ -56,14 +62,13 @@ async function monthStatus(args = {}, { leagueId, now = new Date() }) {
   } else league = await PrivateLeague.findById(leagueId, 'name payLink').lean();
   if (!league) return { error: 'הליגה לא נמצאה' };
 
-  const season = seasonOf(`${month}-15`);
   const members = await require('./leagueScope').memberIds(league._id);
   const [players, payments, excl] = await Promise.all([
     User.find({ _id: { $in: members }, role: { $nin: ['admin', 'bot'] } }, 'name').lean(),
     Payment.find({ privateLeagueId: league._id, month }, 'userId status').lean(),
-    MonthExclusion.find({ privateLeagueId: league._id, month: Number(month.slice(5)), season }, 'userId').lean()
+    excludedIn(league._id, month)
   ]);
-  return { league: league.name, month: `${MONTHS[Number(month.slice(5))]} ${month.slice(0, 4)}`, ...buildMonthStatus({ players, payments, excludedIds: excl.map((e) => e.userId), payLink: league.payLink }) };
+  return { league: league.name, month: `${MONTHS[Number(month.slice(5))]} ${month.slice(0, 4)}`, ...buildMonthStatus({ players, payments, excludedIds: excl, payLink: league.payLink }) };
 }
 
 // הטבלה נבנית מהנתונים עצמם, לא ממה שהמודל כתב
@@ -73,4 +78,4 @@ function monthChart(d) {
     rows: d.rows.map((r) => [r.name, d.note ? '-' : r.payment === 'none' && !r.participating ? '-' : PAY_TEXT[r.payment], r.participating ? 'כן' : 'לא']) };
 }
 
-module.exports = { resolveMonth, buildMonthStatus, monthStatus, monthChart };
+module.exports = { excludedIn, resolveMonth, buildMonthStatus, monthStatus, monthChart };

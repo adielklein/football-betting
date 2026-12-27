@@ -73,6 +73,8 @@ const unpaidIds = async (leagueId, month = monthKey()) => {
   const User = require('../models/User');
   const members = await Membership.find({ privateLeagueId: leagueId, active: true }).distinct('userId');
   const marked = new Set((await Payment.find({ privateLeagueId: leagueId, month, status: { $in: ['pending', 'paid'] } }).distinct('userId')).map(String));
+  // מי שלא משתתף בחודש לא חייב, ולא מקבל תזכורת
+  for (const id of await require('./monthStatus').excludedIn(leagueId, month)) marked.add(id);
   const players = await User.find({ _id: { $in: members.filter((id) => !marked.has(String(id))) }, role: { $nin: ['admin', 'bot'] } }, '_id name').lean();
   return players;
 };
