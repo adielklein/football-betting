@@ -28,3 +28,33 @@ test('רשימת האוספים כוללת את מה שצריך ולא מעבר'
   assert.ok(s.includes('bets'));
   assert.ok(!/passwordPlain/.test(s));
 });
+
+// כל מודל וכל שדה חדש חייב להיות ידוע לרובוגול, או מוסתר בכוונה
+test('אין מודל שנשכח: כל קובץ ב-models מתועד או מוסתר', () => {
+  const { HIDDEN } = require('./agentData');
+  const known = new Set([...Object.values(COLLECTIONS).map((c) => c.model), ...Object.keys(HIDDEN)]);
+  const all = require('fs').readdirSync(require('path').join(__dirname, '../models')).filter((f) => f.endsWith('.js') && !f.includes('.test.')).map((f) => f.replace('.js', ''));
+  assert.deepEqual(all.filter((m) => !known.has(m)), []);
+});
+
+test('התיאור כולל סוגים, ערכים אפשריים ופורמט חודש', () => {
+  const s = schemaText();
+  assert.match(s, /status\((pending\|paid)\)/);
+  assert.match(s, /month\(טקסט\)/);
+  assert.match(s, /month\(מספר\)/);
+  assert.ok(!/endpoint|p256dh|tokenVersion|inviteCode/.test(s));
+});
+
+test('הפניה לשדה רגיש נחסמת גם בשם אחר', () => {
+  assert.throws(() => revive([{ $project: { x: '$passwordPlain' } }]), /אסור/);
+  assert.throws(() => revive([{ $project: { x: '$u.password' } }]), /אסור/);
+  assert.throws(() => revive({ passwordPlain: '1234' }), /אסור/);
+});
+
+test('unresolvedEmpty: רק אם השאילתה האחרונה באוסף עדיין חשודה', () => {
+  const { unresolvedEmpty } = require('./agentData');
+  const bad = { name: 'query_data', collection: 'payments', data: { rows: [], empty: { suspicious: ['month'], meaning: 'x', conditions: [] } } };
+  assert.ok(unresolvedEmpty([bad]));
+  assert.equal(unresolvedEmpty([bad, { ...bad, data: { rows: [1] } }]), null);
+  assert.equal(unresolvedEmpty([]), null);
+});

@@ -73,7 +73,7 @@ const fmtAgo = (d) => {
 
 // סיכום מה קרה להצעות, כדי שבתור הבא הסוכן ידע מה אושר ומה לא
 const withOutcome = (m) => {
-  const shown = m.charts?.length ? `\n[הוצג בחלון התצוגה: ${m.charts.map((c) => c.title).join('; ')}]` : '';
+  const shown = m.charts?.length ? `\n[צורף לתשובה: ${m.charts.map((c) => c.title).join('; ')}]` : '';
   if (!m.actions?.length) return m.text + shown;
   const lines = m.actions.filter((a) => a.steps?.length || a.hasSteps).map((a) => `${a.title} - ${a.state === 'done' ? 'אושר ובוצע' : a.state === 'rejected' ? 'נדחה' : a.state === 'error' ? `נכשל (${a.error || ''})` : a.state === 'expired' ? 'לא אושר' : 'ממתין לאישור'}`);
   return (lines.length ? `${m.text}\n[הצעות: ${lines.join('; ')}]` : m.text) + shown;
@@ -315,8 +315,6 @@ export default function GoliAgent({ scope = 'default' }) {
       ...(voice ? cur.map((m, i) => (i === cur.length - 1 && m.voice ? { ...m, text: `🎤 ${j.heard || 'הודעה קולית'}` } : m)) : cur),
       modelMsg(j)
     ]);
-    // גרף חדש - נפתח מיד בחלון התצוגה
-    if (j.charts?.length) setViz(j.charts[0].id);
   };
 
   // החיבור נותק (יצאת מהאפליקציה): שואלים את השרת על הבקשה עד שיש תשובה.
@@ -515,7 +513,6 @@ export default function GoliAgent({ scope = 'default' }) {
         }
         if (j.chatId) setChatId(j.chatId);
         setMsgs((cur) => [...(loaded ? [WELCOME, ...loaded] : cur), modelMsg(j)]);
-        if (j.charts?.length) setViz(j.charts[0].id);
         setOpen(true);
       } catch (e) {
         if (!e.stopped) setMsgs((cur) => [...cur, { role: 'model', text: `🔌 ${e.message}`, local: true }]);

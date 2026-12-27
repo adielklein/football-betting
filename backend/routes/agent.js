@@ -12,7 +12,7 @@ const AgentChat = require('../models/AgentChat');
 
 const MAX_TURNS = 12;
 // סבבי קריאת נתונים לתשובה אחת, ועד כמה זמן מותר להם
-const MAX_ROUNDS = 6;
+const MAX_ROUNDS = 8;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
 const playerCompare = require('../services/playerCompare');
@@ -262,8 +262,30 @@ router.post('/chat', async (req, res) => {
     const sources = []; // כל מה שנקרא מהמסד, לבדיקת המספרים בתשובה
     const basis = new Set(); // "מבוסס על" של כל חישוב שמוצג
     let convo = turns;
-    for (let round = 0; round < MAX_ROUNDS && (result.calls || []).some((c) => agent.READ_TOOLS.has(c.name)); round++) {
+    const wantsRead = () => (result.calls || []).some((c) => agent.READ_TOOLS.has(c.name));
+    let nudged = false;
+    for (let round = 0; round < MAX_ROUNDS; round++) {
       if (stopped() || Date.now() - started > READ_BUDGET_MS) break;
+      if (!wantsRead()) {
+        // עונה למרות שהשאילתה האחרונה חזרה ריקה בגלל חיפוש שגוי: פעם אחת
+        // שולחים אותו לבדוק שוב, במקום ש"לא נמצא" יהפוך ל"אין"
+        const bad = agentData.unresolvedEmpty(sources);
+        if (!bad || nudged || (result.calls || []).length) break;
+        nudged = true;
+        emit('step', 'התוצאה הריקה לא נראית נכונה - בודק שוב');
+        convo = [...convo, { role: 'model', parts: [{ text: result.text || '...' }] }, { role: 'user', parts: [{ text: `בדיקה פנימית: ${bad}. תקן את השאילתה ובדוק שוב לפני שאתה עונה. אם אחרי בדיקה זו באמת התשובה - כתוב אותה שוב, בלי לספר על הבדיקה.` }] }];
+        const before = result;
+        result = await gemini.generate({
+          systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
+          contents: convo,
+          tools: [{ functionDeclarations: tools }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 6000 }
+        }, { prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'], race: 1, raceMs: 30000, budgetMs: 45000, onThought, onFallback }).catch((e) => {
+          console.warn('🤖 [agent] בדיקה חוזרת נכשלה:', e.message);
+          return { ...before, text: `${before.text || ''}\n\n⚠️ לא הצלחתי לוודא את זה מול הנתונים.`.trim() };
+        });
+        if (!wantsRead()) break;
+      }
       const answers = [];
       for (const c of result.calls) {
         if (agent.READ_TOOLS.has(c.name) && (scope.role === 'admin' || c.name === 'upcoming_matches')) {
@@ -274,10 +296,16 @@ router.post('/chat', async (req, res) => {
               : c.name === 'stats' ? await statsEngine.stats(c.args || {}, snap)
               : c.name === 'month_status' ? await monthly.monthStatus(c.args || {}, { leagueId: snap.leagueId })
               : c.name === 'compare_player' ? await playerCompare.comparePlayer(c.args || {}, { leagueId: snap.leagueId, leagueName: snap.leagueName, refs: snap.refs.U })
+              : c.name === 'app_screen' ? await require('../services/appScreens').readScreen(c.args || {}, snap, { auth: req.headers.authorization })
+              : c.name === 'search_app' ? require('../services/appCode').searchApp(c.args || {})
               : c.name === 'query_data' ? await agentData.runQuery(c.args || {}) : agentData.serverLogs(c.args || {});
           } catch (e) { data = { error: e.message }; }
+          if (['app_screen', 'query_data'].includes(c.name) && !data.error) {
+            const names = require('../services/appScreens').namesFor(data, snap);
+            if (names) data = { ...data, names };
+          }
           emit('step', progress.readDone(data));
-          sources.push({ name: c.name, data });
+          sources.push({ name: c.name, collection: c.args?.collection, data });
           if (c.name === 'stats' && !data.error) {
             const chart = statsEngine.statsChart(data, c.args || {});
             if (chart) { allCalls.push({ name: 'show_chart', args: chart }); const b = statsEngine.basisText(data); if (b) basis.add(b); }
@@ -289,7 +317,7 @@ router.post('/chat', async (req, res) => {
           answers.push({ functionResponse: { name: c.name, response: { result: data } } });
         } else {
           allCalls.push(c);
-          answers.push({ functionResponse: { name: c.name, response: { result: c.name === 'show_chart' ? 'הגרף מוצג למנהל' : 'הוצג למנהל ככרטיס לאישור' } } });
+          answers.push({ functionResponse: { name: c.name, response: { result: c.name === 'show_chart' ? 'הגרף מצורף ככפתור מתחת לתשובה. הוא לא נפתח לבד' : 'הוצג למנהל ככרטיס לאישור' } } });
         }
       }
       convo = [...convo, { role: 'model', parts: result.parts && result.parts.length ? [...(result.text ? [{ text: result.text }] : []), ...result.parts] : result.calls.map((c) => ({ functionCall: { name: c.name, args: c.args } })) }, { role: 'user', parts: answers }];
@@ -366,7 +394,7 @@ router.post('/chat', async (req, res) => {
     if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
     // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
-    if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, פתחתי לך את זה בחלון התצוגה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
+    if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, אפשר לפתוח בלחיצה למטה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     if (doubt.length) reply += `\n\n⚠️ לא מצאתי בנתונים את המספרים: ${doubt.slice(0, 5).join(', ')}. כדאי לסמוך על הטבלה.`;
     if (sources.some((s) => s.name === 'query_data' && s.data.truncated)) reply += '\n\n⚠️ חלק מהרשימות שקראתי חזרו חלקיות.';
     if (basis.size) reply += `\n\n📌 מבוסס על: ${[...basis].slice(-3).join('\n📌 ')}`;

@@ -9,7 +9,8 @@ const NAMES = {
   users: 'המשתמשים', weeks: 'המחזורים', matches: 'המשחקים', bets: 'ההימורים', scores: 'הניקוד',
   boosts: 'הבוסטים', leagues: 'הליגות', memberships: 'חברי הליגות', exclusions: 'ההחרגות',
   competitions: 'התחרויות', activity: 'יומן הפעילות', audit: 'יומן המנהלים', pushes: 'הפושים שנשלחו',
-  payments: 'התשלומים', agent_chats: 'השיחות עם רובוגול'
+  payments: 'התשלומים', inapp: 'ההודעות באפליקציה', story_views: 'הצפיות בסיכומים', errors: 'התקלות',
+  settings: 'הגדרות המערכת', week_names: 'שמות השבועות', agent_chats: 'השיחות עם רובוגול'
 };
 
 const MAX_THOUGHTS = 8;
@@ -20,6 +21,8 @@ function readStep(call) {
   if (call.name === 'server_logs') return `קורא את לוגי השרת${a.search ? ` (מחפש "${String(a.search).slice(0, 40)}")` : ''}`;
   if (call.name === 'stats') return `מחשב על כל ההימורים${a.title ? `: ${String(a.title).slice(0, 60)}` : ''}`;
   if (call.name === 'compare_player') return 'משווה את כל ההימורים על אותם משחקים';
+  if (call.name === 'app_screen') return 'פותח את המסך המתאים באפליקציה';
+  if (call.name === 'search_app') return 'בודק איך זה עובד באפליקציה';
   if (call.name === 'month_status') return 'בודק מי שילם ומי משתתף בחודש';
   if (call.name === 'upcoming_matches') return `סורק את לוח המשחקים${a.team || a.competition ? ` של ${String(a.team || a.competition).slice(0, 30)}` : ''} ובודק טבלאות, ערוצים וההעדפות שלך`;
   const where = NAMES[a.collection] || a.collection || 'הנתונים';
@@ -31,6 +34,8 @@ function readStep(call) {
 function readDone(data) {
   if (!data) return 'לא חזר כלום';
   if (data.error) return `השאילתה נכשלה (${String(data.error).slice(0, 80)}), מנסה אחרת`;
+  if (data.screen) return 'קראתי את המסך';
+  if (data.empty?.suspicious) return 'לא נמצא, כנראה חיפשתי לא נכון';
   if (typeof data.total === 'number') return data.total ? `עברתי על ${data.total} משחקים ודירגתי אותם` : 'אין משחקים בתאריכים האלה';
   if (typeof data.count === 'number' && !data.rows) return `התוצאה: ${data.count}`;
   const n = Array.isArray(data.rows) ? data.rows.length : Array.isArray(data.lines) ? data.lines.length : null;
