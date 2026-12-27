@@ -31,7 +31,7 @@ const sameDatabase = (a, b) => {
   return pa.hosts === pb.hosts && pa.db === pb.db;
 };
 
-const stripDevices = (doc) => {
+const stripDevices = ({ passwordPlain, ...doc }) => { // סיסמאות קריאות נשארות רק בייצור
   if (!doc.pushSettings) return doc;
   const pushSettings = { ...doc.pushSettings, subscriptions: [], enabled: false };
   delete pushSettings.subscription;

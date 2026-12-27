@@ -20,7 +20,7 @@ const pickProvider = (league) => {
   return null;
 };
 
-const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireAdmin, requireUser } = require('../middleware/requireAdmin');
 const { requireLeagueManager, fromWeekParam, fromMatchParam, fromBodyWeek, fromCurrentLeague } = require('../middleware/leagueManager');
 const router = express.Router();
 
@@ -261,7 +261,7 @@ router.get('/365-health', requireAdmin, async (req, res) => {
 
 const isValidYmd = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-router.get('/fixtures', async (req, res) => {
+router.get('/fixtures', requireUser, async (req, res) => {
   try {
     const { leagueId, days = '7', includeOdds = 'false', refresh = 'false', fromDate: fromQ, toDate: toQ } = req.query;
     if (!leagueId) {

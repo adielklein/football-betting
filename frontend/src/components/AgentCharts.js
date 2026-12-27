@@ -297,14 +297,14 @@ function attachTips(root) {
 }
 
 // קובץ HTML עצמאי: הגרף, טבלת הנתונים, והבועות
-export function standaloneHtml(c, { print } = {}) {
+export function standaloneHtml(c) {
   const when = new Date().toLocaleString('he-IL', { dateStyle: 'medium', timeStyle: 'short' });
   const body = c.kind === 'table' ? tableHtml(c) : `${chartHtml(c, 680)}<h2>הנתונים</h2>${tableHtml(c)}`;
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.title)}</title>
 <style>body{margin:0;background:#fff}.page{max-width:720px;margin:0 auto;padding:24px 18px}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;color:${INK2};margin:26px 0 8px}.meta{color:${INK2};font-size:12px;margin-bottom:18px}.wrap{position:relative}${VIZ_CSS}
 @media print{.page{padding:0}.viz-table{overflow:visible}.viz-table th{position:static}svg{max-width:100%!important}h2{break-after:avoid}tr{break-inside:avoid}}</style></head>
 <body class="viz-root"><div class="page"><h1>${esc(c.title)}</h1><div class="meta">רובוגול · ${esc(when)}</div><div class="wrap" id="w">${body}</div>${c.note ? `<div class="viz-note">${esc(c.note)}</div>` : ''}</div>
-<script>(${attachTips.toString()})(document.getElementById('w'));${print ? 'window.onload=function(){setTimeout(function(){window.print()},350)};' : ''}</script></body></html>`;
+<script>(${attachTips.toString()})(document.getElementById('w'));</script></body></html>`;
 }
 
 // שם באנגלית: יש דפדפנים שמוותרים על שם קובץ בעברית (הכותרת נמצאת בתוך הקובץ)
@@ -321,9 +321,9 @@ export function downloadHtml(c) {
 
 // PDF: חלון חדש שנפתח ישר להדפסה ("שמירה כ-PDF"). אם הדפדפן חוסם חלון - iframe
 export function printPdf(c) {
-  const html = standaloneHtml(c, { print: true });
+  const html = standaloneHtml(c);
   const w = window.open('', '_blank');
-  if (w) { w.document.open(); w.document.write(html); w.document.close(); return; }
+  if (w) { w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 350); return; }
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
   document.body.appendChild(f);

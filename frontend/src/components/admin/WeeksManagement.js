@@ -523,49 +523,18 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
     setShowActivationDialog(true);
   };
 
-  // ✅ FIXED: העלאת תמונה ל-ImgBB - שימוש ב-URLSearchParams במקום FormData
+  // העלאת תמונה דרך השרת, שמחזיק את המפתח (קודם המפתח היה כתוב כאן)
   const uploadToImgBB = async (base64Image) => {
+    setUploadingImage(true);
     try {
-      console.log('📤 [ImgBB] Uploading image...');
-      setUploadingImage(true);
-      
-      // הסר את הפרפיקס data:image/...;base64,
-      const base64Data = base64Image.split(',')[1];
-      
-      // בדיקת גודל - ImgBB מגביל ל-32MB
-      const sizeInBytes = Math.ceil(base64Data.length * 3 / 4);
-      console.log('📏 [ImgBB] Image size:', Math.round(sizeInBytes / 1024), 'KB');
-      
-      if (sizeInBytes > 32 * 1024 * 1024) {
-        throw new Error('התמונה גדולה מדי עבור ImgBB (מקסימום 32MB)');
-      }
-
-      // שליחה בפורמט URL-encoded (יותר תואם ל-ImgBB)
-      const params = new URLSearchParams();
-      params.append('image', base64Data);
-      
-      const response = await fetch('https://api.imgbb.com/1/upload?key=1a014d8671ac8ec11d4a39ceed362557', {
+      const response = await fetch(`${API_URL}/upload/notification-image`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: base64Image })
       });
-      
-      const data = await response.json();
-      console.log('📋 [ImgBB] Response:', JSON.stringify(data));
-      
-      if (!response.ok || !data.success) {
-        const errorMsg = data.error?.message || data.error || `HTTP ${response.status}`;
-        console.error('❌ [ImgBB] Server error:', errorMsg);
-        throw new Error(`ImgBB error: ${errorMsg}`);
-      }
-      
-      console.log('✅ [ImgBB] Image uploaded successfully:', data.data.url);
-      return data.data.url;
-    } catch (error) {
-      console.error('❌ [ImgBB] Upload failed:', error);
-      throw error;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || `HTTP ${response.status}`);
+      return data.url;
     } finally {
       setUploadingImage(false);
     }

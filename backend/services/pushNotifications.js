@@ -1,6 +1,5 @@
 const webpush = require('web-push');
 const { IS_STAGING } = require('./environment');
-const fetch = require('node-fetch');
 const User = require('../models/User');
 const { styleFor, iconFor, BADGE } = require('./notificationStyle');
 const { trackedFor, publicApi } = require('./pushTracking');
@@ -115,7 +114,9 @@ async function uploadImageToImgBB(base64Image) {
     const formData = new URLSearchParams();
     formData.append('image', base64Data);
     
-    const response = await fetch('https://api.imgbb.com/1/upload?key=f706bcf744e5ee62e389284b874c696a', {
+    const key = process.env.IMGBB_API_KEY;
+    if (!key) throw new Error('IMGBB_API_KEY not configured');
+    const response = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

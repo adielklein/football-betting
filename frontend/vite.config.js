@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
 import react from '@vitejs/plugin-react';
 
 // הקומיט שממנו נבנתה החבילה, חתום לתוך index.html.
@@ -29,8 +30,25 @@ const stagingIdentity = () => ({
     .replace(/<title>[^<]*<\/title>/, '<title>🧪 סביבת עבודה - הימורי כדורגל</title>')
 });
 
+// מדיניות סקריפטים: רצים רק קבצים מהאתר עצמו, והסקריפטים שכתובים בתוך
+// index.html לפי טביעת האצבע שלהם. סקריפט שמישהו יצליח להזריק לדף לא ירוץ,
+// ולכן לא יוכל לקרוא את טוקן ההתחברות. הטביעות מחושבות בכל בנייה, ורץ אחרון
+// כדי לחתום על הנוסח הסופי.
+const scriptPolicy = () => ({
+  name: 'script-policy',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => {
+      const hashes = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+      const policy = `script-src 'self' ${hashes.join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self'`;
+      return html.replace(/<head>/, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`);
+    }
+  }
+});
+
 export default defineConfig({
-  plugins: [react(), stampCommit(), stagingIdentity()],
+  plugins: [react(), stampCommit(), stagingIdentity(), scriptPolicy()],
 
   // כל קבצי המקור כאן הם .js גם כשיש בהם JSX. Vite קובע איך לפרסר קובץ לפי
   // הסיומת בלבד, ועל .js הוא מריץ loader של JS רגיל שלא יודע לקרוא JSX -

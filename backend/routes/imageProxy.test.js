@@ -10,3 +10,11 @@ test('only listed image hosts are proxied', () => {
   assert.equal(isAllowed('file:///etc/passwd'), false);
   assert.equal(isAllowed('not a url'), false);
 });
+
+test('redirects stay on the listed sites', () => {
+  const { sameSite } = require('./imageProxy');
+  assert.equal(sameSite('https://www.maccabi.co.il/x.png'), true);
+  assert.equal(sameSite('http://maccabi.co.il/x.png'), false);
+  assert.equal(sameSite('https://evilmaccabi.co.il/x.png'), false);
+  assert.equal(sameSite('http://169.254.169.254/latest'), false);
+});

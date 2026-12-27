@@ -21,6 +21,25 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const TTL_MS = 6 * 60 * 60 * 1000;
 const cache = new Map(); // url -> { type, body, at }
 
+// אתר ברשימה מפנה לפעמים לתת-דומיין של עצמו (www). לכל מקום אחר לא עוקבים,
+// אחרת הפניה הייתה מביאה דרכנו כתובת שלא ברשימה
+const sameSite = (raw) => {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && [...ALLOWED_HOSTS].some((h) => u.hostname === h || u.hostname.endsWith(`.${h.replace(/^www\./, '')}`) || u.hostname === h.replace(/^www\./, ''));
+  } catch { return false; }
+};
+const fetchImage = async (url) => {
+  let at = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const r = await fetch(at, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'image/*' }, redirect: 'manual', signal: AbortSignal.timeout(10000) });
+    if (![301, 302, 303, 307, 308].includes(r.status)) return r;
+    at = new URL(r.headers.get('location') || '', at).href;
+    if (!sameSite(at)) throw new Error('redirect not allowed');
+  }
+  throw new Error('too many redirects');
+};
+
 const isAllowed = (raw) => {
   try {
     const u = new URL(raw);
@@ -45,9 +64,10 @@ router.get('/', async (req, res) => {
   if (hit && Date.now() - hit.at < TTL_MS) return send(hit);
 
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'image/*' }, redirect: 'follow' });
+    const r = await fetchImage(url);
     const type = r.headers.get('content-type') || '';
     if (!r.ok || !type.startsWith('image/')) return res.status(502).json({ message: `upstream ${r.status}` });
+    if (Number(r.headers.get('content-length')) > MAX_BYTES) return res.status(413).json({ message: 'too large' });
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_BYTES) return res.status(413).json({ message: 'too large' });
     const entry = { type, body: buf, at: Date.now() };
@@ -61,3 +81,4 @@ router.get('/', async (req, res) => {
 
 module.exports = router;
 module.exports.isAllowed = isAllowed;
+module.exports.sameSite = sameSite;

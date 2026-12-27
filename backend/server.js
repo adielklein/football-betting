@@ -9,6 +9,8 @@ require('dotenv').config();
 const { blockViewOnly, authenticate, requireAdmin, requireUser, INTERNAL_TOKEN } = require('./middleware/requireAdmin');
 
 const app = express();
+app.disable('x-powered-by');
+const { blockOperators, securityHeaders, bodyParser } = require('./services/requestGuard');
 
 const { IS_STAGING } = require('./services/environment');
 
@@ -20,8 +22,7 @@ app.use(cors({
     ? ['https://football-betting-staging.onrender.com', 'http://localhost:3000']
     : [
         'https://football-betting-frontend.onrender.com',
-        'https://football-betting-app.onrender.com',
-        'http://localhost:3000'
+        'https://football-betting-app.onrender.com'
       ],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -30,9 +31,11 @@ app.use(cors({
   exposedHeaders: ['X-Auth-Token', 'X-Auth-Status', 'X-View-Only']
 }));
 
-app.use(express.json({ limit: '10mb' })); 
+app.use(securityHeaders);
 // מי מבקש - לפי טוקן חתום בלבד. לפני כל הנתיבים, כדי שכולם יראו את אותה זהות
 app.use(authenticate);
+app.use(bodyParser(express));
+app.use(blockOperators);
 app.use(blockViewOnly);
 // באיזו ליגה פרטית הבקשה, וכל קריאת נתונים מסוננת לפיה (services/leagueScope)
 app.use(require('./services/leagueScope').leagueContext);

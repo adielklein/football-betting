@@ -26,3 +26,18 @@ test('חסימה של שם אחד לא חוסמת שם אחר או כתובת א
   assert.equal(lim.blockedFor('ip', 'yossi'), 0);
   assert.equal(lim.blockedFor('other-ip', 'dana'), 0);
 });
+
+test('החלפת כתובות לא עוקפת: יש תקרה לשם אחד מכל הכתובות', () => {
+  lim.reset();
+  for (let i = 0; i < lim.MAX_PER_USER; i++) lim.fail(`ip${i}`, 'dana');
+  assert.ok(lim.blockedFor('new-ip', 'dana') > 0);
+  assert.equal(lim.blockedFor('new-ip', 'yossi'), 0);
+});
+
+test('החלפת שמות לא עוקפת: יש תקרה לכתובת אחת, והרשמות לא נספרות בה', () => {
+  lim.reset();
+  for (let i = 0; i < lim.MAX_PER_IP; i++) lim.fail('ip', `u${i}`);
+  assert.ok(lim.blockedFor('ip', 'dana') > 0);
+  assert.equal(lim.blockedFor('ip', '__register__'), 0);
+  assert.equal(lim.blockedFor('other', 'dana'), 0);
+});

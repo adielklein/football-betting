@@ -8,8 +8,7 @@ const authToken = require('../services/authToken');
 const loginLimiter = require('../services/loginLimiter');
 const { describeSubscription } = require('../services/deviceInfo');
 
-// הכתובת האמיתית של המבקש. ב-Render הבקשה עוברת דרך פרוקסי
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+const { clientIp } = require('../services/requestGuard');
 const router = express.Router();
 
 // אוטומטית צור אדמין בהפעלת השרת
@@ -76,8 +75,6 @@ router.post('/login', async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({ message: 'שם משתמש וסיסמה נדרשים' });
     }
-
-    console.log('Login attempt:', username);
 
     const ip = clientIp(req);
     const waitMs = loginLimiter.blockedFor(ip, normalizeUsername(username));
@@ -265,7 +262,8 @@ router.post('/users', requireAdmin, async (req, res) => {
       ).catch((e) => console.warn('⚠️ [leagues] חברות לשחקן חדש:', e.message));
     }
     
-    console.log('User created successfully:', user);
+    // בלי הרשומה עצמה: היא כוללת את הסיסמה
+    console.log(`User created: ${user.name}`);
 
     // Audit log
     if (adminId) {
@@ -500,7 +498,7 @@ router.patch('/users/:id', requireAdmin, async (req, res) => {
       logAdminAction(adminId, 'עדכון משתמש', `${user.name} (${user.username})`, { userId: user._id });
     }
 
-    console.log('Updated user:', user);
+    console.log(`Updated user: ${user.name}`);
     res.json(user);
   } catch (error) {
     console.error('Error updating user:', error);
@@ -538,25 +536,6 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
   } catch (error) {
     console.error('Error deleting user:', error);
     res.status(500).json({ message: error.message });
-  }
-});
-
-// Debug endpoint to check admin status
-router.get('/check-admin', async (req, res) => {
-  try {
-    const admin = await User.findOne({ username: 'adielklein' });
-    res.json({
-      adminExists: !!admin,
-      adminDetails: admin ? {
-        name: admin.name,
-        username: admin.username,
-        role: admin.role,
-        theme: admin.theme
-      } : null,
-      totalUsers: await User.countDocuments()
-    });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
   }
 });
 
