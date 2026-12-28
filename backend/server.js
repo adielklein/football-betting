@@ -83,6 +83,8 @@ const connectMongoDB = async () => {
     // התראה אישית מ-7.12 שנשמרה בלי נמענים והוצגה לכולם (services/inAppRepair)
     await require('./services/inAppRepair').repairPersonalNotifications().catch((e) => console.error('❌ [in-app] תיקון:', e.message));
 
+    // תחרויות שנוספו אחרי ההקמה (services/extraCompetitions)
+    await require('./services/extraCompetitions').addExtraCompetitions().catch((e) => console.error('❌ [competitions]', e.message));
     // סיסמאות קריאות שנשמרו בעבר נמחקות (services/passwordPurge)
     await require('./services/passwordPurge').purgePlainPasswords().catch((e) => console.error('❌ [passwords] מחיקה:', e.message));
 
