@@ -22,7 +22,7 @@ const OPEN = new Set([
   'notifications.js get /vapid-public-key', 'notifications.js get /latest', 'notifications.js post /received', 'notifications.js post /resubscribe', 'notifications.js get /delivery/:userId', 'notifications.js post /click', 'notifications.js post /manager-nudge',
   'privateLeagues.js get /invite/:code', 'privateLeagues.js get /:id/image',
   'scores.js get /version', 'scores.js get /leaderboard', 'scores.js get /standing/:userId', 'scores.js get /detailed',
-  'stats.js get /wrapped/:userId', 'stats.js get /hall-of-fame', 'stats.js get /user/:userId', 'stats.js get /luck-table', 'stats.js get /courage-table',
+  'stats.js get /wrapped/:userId', 'stats.js get /month-race', 'stats.js get /hall-of-fame', 'stats.js get /user/:userId', 'stats.js get /luck-table', 'stats.js get /courage-table',
   'weeks.js get /', 'weeks.js get /:id'
 ]);
 test('כל נתיב חדש דורש הרשאה, או נבדק והוכרז פתוח', () => {

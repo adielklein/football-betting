@@ -138,7 +138,7 @@ export const buildTourSteps = ({ week, hasMatches = true, user, onProfileChange,
       tab: 'stats',
       target: ['wrapped', 'stats-sections', 'tab-stats'],
       title: 'הסטטיסטיקה שלך',
-      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה: בולים, הקבוצה שהכי עובדת לך והתואר שלך. ומתחת - רצפים והניקוד לאורך העונה.</>
+      body: <><B>🎁 Gamball Wrapped</B> - הסיכום שלך לחודש ולעונה, ו<B>🏁 המרוץ</B>: איך הטבלה זזה החודש, משחק אחרי משחק. ומתחת - רצפים והניקוד לאורך העונה.</>
     },
     TIMELINE_STEP,
     {

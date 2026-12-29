@@ -44,6 +44,32 @@ router.get('/wrapped/:userId', async (req, res) => {
   }
 });
 
+// GET /api/stats/month-race?season=2026-27&month=12 - 🏁 הטבלה החודשית אחרי כל
+// משחק, לסרטון המרוץ (services/monthRace.js). רק הליגה של הבקשה
+router.get('/month-race', async (req, res) => {
+  try {
+    const season = String(req.query.season || '');
+    const month = Number(req.query.month);
+    if (!season || !(month >= 1 && month <= 12)) return res.status(400).json({ message: 'חסרים עונה וחודש' });
+    const { leagueFilter, playersFilter } = require('../services/leagueScope');
+    const scope = leagueFilter(req);
+    const weeks = await Week.find({ season, month, active: true, ...scope }, 'active').lean();
+    if (!weeks.length) return res.json(null);
+    const inWeeks = { weekId: { $in: weeks.map((w) => w._id) } };
+    const [matches, bets, scores, users, exclusions] = await Promise.all([
+      Match.find(inWeeks, 'weekId team1 team2 result fullDate postponed').lean(),
+      Bet.find(inWeeks, 'userId matchId weekId prediction points').lean(),
+      Score.find(inWeeks, 'userId weekId').lean(),
+      User.find(await playersFilter(req), 'name role avatar').lean(),
+      MonthExclusion.find({ month, season, ...scope }, 'userId').lean()
+    ]);
+    const { buildMonthRace } = require('../services/monthRace');
+    res.json(buildMonthRace({ weeks, matches, bets, scores, users, excludedIds: exclusions.map((e) => e.userId) }));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // GET /api/stats/hall-of-fame - 🏛️ אלופים ושיאים של הליגה (services/hallOfFame.js)
 router.get('/hall-of-fame', async (req, res) => {
   try {
