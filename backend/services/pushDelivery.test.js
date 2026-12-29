@@ -28,3 +28,12 @@ test('recordDelivery: מבנה ישן, כתובת לא מוכרת, קלט פסו
   assert.strictEqual(await recordDelivery({}, { User: none.User, SentPush: none.SentPush }), false);
   assert.strictEqual(none.calls.users.length, 2);
 });
+
+test('זמן ההגעה: מחושב ממועד השליחה, וערך לא הגיוני נזרק', () => {
+  const { delayOf, delayText } = require('./pushDelivery');
+  const now = new Date(1_800_000_000_000);
+  assert.equal(delayOf(String(now.getTime() - 5000), now), 5000);
+  for (const bad of [undefined, 'x', '0', String(now.getTime() + 5000), String(now.getTime() - 30 * 3600e3), ['1', '2']]) assert.equal(delayOf(bad, now), null);
+  assert.equal(delayText(5000), '5 שניות');
+  assert.equal(delayText(4 * 60e3), '4 דקות');
+});

@@ -738,7 +738,7 @@ router.post('/nudge/:weekId', weekManager, require('../services/rateLimit').push
 // מספיקה כהוכחה בלי פרטי כניסה. nid - אם זו הודעה במעקב ("הודעות שנשלחו")
 router.post('/received', async (req, res) => {
   try {
-    const r = await require('../services/pushDelivery').recordDelivery(req.body || {});
+    const r = await require('../services/pushDelivery').recordDelivery({ ...(req.body || {}), sentAt: req.query.s });
     res.json({ ok: r });
   } catch (error) {
     res.json({ ok: false });

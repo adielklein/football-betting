@@ -161,7 +161,7 @@ const APPLE_UNSUPPORTED = ['image', 'badge', 'vibrate', 'actions'];
 const withReceipt = (payload) => {
   const api = publicApi();
   if (!api || !payload || typeof payload !== 'object') return payload;
-  return { ...payload, data: { ...(payload.data || {}), recvUrl: `${api}/notifications/received` } };
+  return { ...payload, data: { ...(payload.data || {}), recvUrl: `${api}/notifications/received?s=${Date.now()}` } };
 };
 
 const payloadFor = (subscription, payload) => {
