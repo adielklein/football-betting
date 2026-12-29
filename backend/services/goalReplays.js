@@ -7,7 +7,7 @@
 //   side - עומק (100 = קו השער), line - רוחב (0 = צד ימין של הבועט)
 //   outcome.y - רוחב בתוך השער באותו סולם, outcome.z - גובה (38 ≈ המשקוף)
 // בשער עצמי זה אותו כיוון, כלומר הכדור נכנס דווקא בצד של side=0.
-const VERSION = 1;
+const VERSION = 2;
 const LEN = 105, WID = 68, BAR_Z = 38, BAR_M = 2.44;
 const LIVE_MS = 25 * 1000;
 const GIVE_UP_MS = 6 * 60 * 60 * 1000; // משחק ישן שלא הגיעו לו כל המיקומים
@@ -40,6 +40,17 @@ function onPitch(game, minute) {
     for (const [id, p] of spot) out.push({ id, h: side, no: numbers.get(id) > 0 ? numbers.get(id) : 0, line: p.line ?? 50, side: p.side ?? 50 });
   });
   return out;
+}
+
+// השם שעל השלטים באצטדיון: בישראל בעברית, בחו"ל באנגלית (shortName של 365 הוא
+// תמיד באנגלית: "tottenham-hotspur-stadium"). אין שם באנגלית = בלי שם
+const ISRAEL = 6;
+function boardName(venue) {
+  if (!venue) return '';
+  if (venue.country === ISRAEL) return venue.name || '';
+  const slug = String(venue.shortName || '').replace(/\(.*?\)/g, '').replace(/-+/g, ' ').trim();
+  const text = slug || venue.name || '';
+  return /[\u0590-\u05ff]/.test(text) ? '' : text.toUpperCase();
 }
 
 /** התשובה הגולמית של 365 על משחק -> { home, away, venue, goals, final } */
@@ -82,7 +93,7 @@ function buildReplays(game, now = Date.now()) {
   }).filter(Boolean);
   const finished = game.statusGroup === 4;
   const old = finished && now - new Date(game.startTime || now).getTime() > GIVE_UP_MS;
-  return { home: game.homeCompetitor.name, away: game.awayCompetitor.name, venue: game.venue?.name || '', goals, final: finished && (goals.length === events.length || old) };
+  return { home: game.homeCompetitor.name, away: game.awayCompetitor.name, venue: boardName(game.venue), goals, final: finished && (goals.length === events.length || old) };
 }
 
 const stripId = (id) => (/^365_\d+$/.test(String(id || '')) ? String(id).slice(4) : /^\d+$/.test(String(id || '')) ? String(id) : null);
@@ -139,4 +150,4 @@ async function replaysForMatches(matches, deps = {}) {
   return out;
 }
 
-module.exports = { buildReplays, replaysForMatches, orient, parseTime, stripId, loadGame, VERSION };
+module.exports = { buildReplays, boardName, replaysForMatches, orient, parseTime, stripId, loadGame, VERSION };

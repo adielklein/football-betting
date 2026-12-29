@@ -6,7 +6,7 @@ const pl = (id, side, extra = {}) => ({ id, status: 1, yardFormation: { fieldLin
 const ev = (type, competitorId, playerId, gameTime, extra = {}) => ({ eventType: { id: type === 'גול' ? 1 : 9, name: type, subTypeName: extra.sub }, competitorId, playerId, gameTime, addedTime: extra.added || 0, extraPlayers: extra.extra });
 const shot = (playerId, time, side, line, y, z, extra = {}) => ({ playerId, time, side, line, bodyPart: 'רגל ימין', xg: '0.02', outcome: { name: 'גול', y, z }, ...extra });
 const game = () => ({
-  statusGroup: 4, startTime: '2026-12-29T18:00:00Z', venue: { name: 'טדי' },
+  statusGroup: 4, startTime: '2026-12-29T18:00:00Z', venue: { name: 'טדי', country: 6 },
   homeCompetitor: { id: 1, name: 'בית', lineups: { members: [pl(10, 0), pl(11, 50), pl(12, 100), { id: 13, status: 2 }] } },
   awayCompetitor: { id: 2, name: 'חוץ', lineups: { members: [pl(20, 50), pl(21, 0)] } },
   members: [{ id: 10, name: 'נאנא אנטווי', shortName: 'אנטווי', jerseyNumber: 2, nameForURL: 'nana-antwi' }, { id: 11, name: 'וורקו', jerseyNumber: 26, nameForURL: 'daniel-worku' }, { id: 12, jerseyNumber: 7 }, { id: 13, name: 'מחליף', jerseyNumber: 30, nameForURL: 'sub' }, { id: 20, name: 'בלם', jerseyNumber: 5, nameForURL: 'stopper' }, { id: 21, jerseyNumber: 4 }],
@@ -84,4 +84,13 @@ test('עזרים', () => {
   assert.deepEqual(parseTime("45 + 2'"), { base: 45, added: 2 });
   assert.equal(stripId('365_12'), '12');
   assert.equal(stripId('espn_12'), null);
+});
+
+test('השם על השלטים: בישראל בעברית, בחו"ל באנגלית', () => {
+  const { boardName } = require('./goalReplays');
+  assert.equal(boardName({ name: 'טדי', shortName: 'teddy', country: 6 }), 'טדי');
+  assert.equal(boardName({ name: 'וולקספארק', shortName: 'tottenham-hotspur-stadium', country: 1 }), 'TOTTENHAM HOTSPUR STADIUM');
+  assert.equal(boardName({ name: 'אצטדיון SoFi', shortName: 'sofi-stadium-(los-angeles)', country: 18 }), 'SOFI STADIUM');
+  assert.equal(boardName({ name: 'רן', country: 5 }), '');
+  assert.equal(boardName(null), '');
 });

@@ -2,8 +2,8 @@
 // נטען רק בלחיצה (או מראש ברקע, כשיש כפתור של גול על המסך).
 import * as T from 'three';
 import { Player, gait, track, mixQ, keys } from './body.js';
-import { cl, L, sm, mirror } from './motion.js';
-import { SWING, PLANT, BODY, HEAD, READY, PUSH, DIVE, HANDS, WINGS, UP } from './moves.js';
+import { cl, L, sm, mirror, layer } from './motion.js';
+import { SWING, PLANT, BODY, HEAD, READY, PUSH, DIVE, HANDS, CHEER, cheer } from './moves.js';
 import { planPlay, slowCamera, K0, HALF } from './play.js';
 import { buildStadium, GW, GH } from './stadium.js';
 import { replayKits, keeperKit, fanColors, wallColor } from './kit.js';
@@ -82,6 +82,8 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
     return out;
   };
 
+  // היד שעולה בחגיגה היא זו שלצד המצלמה
+  const cel = p.celebrate, armSide = cel.dx > 0 ? 1 : -1;
   const chips = 46, chipGeo = new T.BufferGeometry(), chipDirs = Array.from({ length: chips }, (_, i) => [Math.sin(i * 12.9) * 0.5, Math.abs(Math.sin(i * 7.7)), Math.abs(Math.sin(i * 3.1))]);
   chipGeo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(chips * 3), 3));
   const turf = new T.Points(chipGeo, new T.PointsMaterial({ color: '#6f9a45', size: 0.035, transparent: true })); turf.frustumCulled = false; S.add(turf);
@@ -110,13 +112,18 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
     place3.ball.rotation.set(-spin, spin * 0.12, spin * 0.2);
     let pose = walk(scorer, t, t < K0 ? b : P1);
     pose = p.head ? header(scorer, pose, t) : strike(scorer, pose, t, K0, P0, D, 1, m);
-    if (goal.own) pose = mixQ(pose, HANDS, sm(t, TG + 0.5, TG + 1.1)); else pose = mixQ(pose, WINGS, sm(t, p.celebrate.at, p.celebrate.at + 0.5));
+    if (goal.own) pose = layer(pose, HANDS, sm(t, TG + 0.5, TG + 1.1));
+    else {
+      const c = t - p.celebrate.at, run = pose; // קצת מתנופת הריצה נשאר בידיים ובגב, אחרת הן נראות מודבקות
+      pose = layer(pose, armSide > 0 ? keys(CHEER, c) : mirror(keys(CHEER, c)), sm(c, -0.05, 0.4) * 0.86);
+      pose.ny = Math.sin(c * 1.5) * 0.22; pose.sy += run.sy * 0.4; pose.sz += run.sz;
+    }
     show(scorer, pose);
-    if (helper) { pose = strike(helper, walk(helper, t, b), t, AK, A0, SA, 0.6 + (p.source === 'cross' ? 0.3 : 0)); show(helper, mixQ(pose, UP, sm(t, TG + 0.15, TG + 0.5) * (1 - sm(t, TG + 1.3, TG + 1.8)))); }
+    if (helper) { pose = strike(helper, walk(helper, t, b), t, AK, A0, SA, 0.6 + (p.source === 'cross' ? 0.3 : 0)); show(helper, layer(pose, cheer(t, helper.seed), sm(t, TG + 0.15, TG + 0.6) * 0.9)); }
     for (const q of others) {
       pose = walk(q, t, b);
-      if (q.isAtt) pose = mixQ(pose, UP, sm(t, TG + 0.12 + q.seed * 0.03, TG + 0.5 + q.seed * 0.03));
-      else if (Math.floor(q.seed * 7) % 2) pose = mixQ(pose, HANDS, sm(t, TG + 0.5, TG + 1.05));
+      if (q.isAtt) pose = layer(pose, cheer(t, q.seed), sm(t, TG + 0.12 + q.seed * 0.03, TG + 0.6 + q.seed * 0.03) * 0.9);
+      else if (Math.floor(q.seed * 7) % 2) pose = layer(pose, HANDS, sm(t, TG + 0.5, TG + 1.05));
       show(q, pose);
     }
     keeperPose(t, b);
@@ -186,13 +193,29 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
     entryLabels(s);
     return t;
   });
-  if (!goal.own) shot('joy', 3.2, (s) => {
-    const t = p.celebrate.at + 0.35 + s * 0.72; sim(t);
-    const o = scorer.root.position, y = scorer.ry, k = sm(s, 0, 3.2), f = V(Math.sin(y), 0, Math.cos(y)), n = V(f.z, 0, -f.x);
-    cam(V(o.x, 0, o.z).addScaledVector(f, L(4.4, 3.3, k)).addScaledVector(n, L(-1.5, 1.1, k)).add(V(sway(s) * 0.04, L(0.8, 1.25, k), 0)), V(o.x, 1.06, o.z), 40);
-    trail(0, 0, 0);
-    return t;
-  });
+  // החגיגה: כמו מצלמת קו בטלוויזיה - מאחור ומהצד, השם והמספר על הגב, והקהל מולו
+  const inner = V(cel.dz, 0, -cel.dx).multiplyScalar(cel.dx > 0 ? -1 : 1);
+  const joyTime = (s) => cel.at + 0.3 + s * 0.78, JOY = 3.2;
+  const joyCam = (s) => {
+    const g = scorerAtSmooth(joyTime(s)), k = sm(s, 0, JOY), a = L(2.62, 2.05, k), d = L(4.9, 4.3, k);
+    return [V(g[0], 0, g[1]).addScaledVector(V(cel.dx, 0, cel.dz), Math.cos(a) * d).addScaledVector(inner, Math.sin(a) * d), g];
+  };
+  const scorerAtSmooth = (t) => { let x = 0, z = 0; for (let i = -3; i <= 3; i++) { const g = p.scorerAt(t + i * 0.08); x += g[0]; z += g[1]; } return [x / 7, z / 7]; };
+  const joyHidden = new Set();
+  if (!goal.own) {
+    // מי שעובר בין המצלמה לכובש או ממש עליו - לא בזווית הזאת
+    for (const q of [...others, helper, { gk: 1 }]) for (let s = 0; q && s <= JOY; s += 0.1) {
+      const [c, g] = joyCam(s), h = q.gk ? [K.x1, K.z1] : q.at(joyTime(s)), vx = g[0] - c.x, vz = g[1] - c.z, u = cl(((h[0] - c.x) * vx + (h[1] - c.z) * vz) / (vx * vx + vz * vz));
+      if (Math.hypot(h[0] - c.x - vx * u, h[1] - c.z - vz * u) < 0.55 + 0.45 * u) { joyHidden.add(q.gk ? gk : q); break; }
+    }
+    shot('joy', JOY, (s) => {
+      const t = joyTime(s); sim(t);
+      const [c, g] = joyCam(s), k = sm(s, 0, JOY);
+      cam(c.add(V(sway(s) * 0.04, L(1.75, 1.35, k) + sway(s + 2) * 0.03, 0)), V(g[0] + cel.dx * 0.1, 1.12, g[1] + cel.dz * 0.1), 40);
+      trail(0, 0, 0);
+      return t;
+    });
+  }
   shot('map', 6, (s) => {
     const t = TG + 0.5 + s * 0.36; sim(t);
     const e = sm(s, 0, 5), q = Math.max(p.dist, 11), mx = (P0[0] + px) / 2, mz = P0[2] / 2;
@@ -243,9 +266,10 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
       ink.clearRect(0, 0, W, H); ring.material.opacity = 0;
       const t = cur.draw(local);
       // מי שממש צמוד לעדשה לא מוצג - אחרת רואים רק גב
-      const close = cur.name === 'slow' || cur.name === 'entry' || cur.name === 'joy';
-      for (const q of [...others, helper]) if (q) q.root.visible = !close || Math.hypot(q.root.position.x - C.position.x, q.root.position.z - C.position.z) > 2.2;
+      const close = cur.name === 'slow' || cur.name === 'entry', joy = cur.name === 'joy';
+      for (const q of [...others, helper]) if (q) q.root.visible = joy ? !joyHidden.has(q) : !close || Math.hypot(q.root.position.x - C.position.x, q.root.position.z - C.position.z) > 2.2;
       scorer.root.visible = cur.name !== 'slow' || t < K0 + 0.2 || Math.hypot(scorer.root.position.x - C.position.x, scorer.root.position.z - C.position.z) > 2;
+      gk.root.visible = !(joy && joyHidden.has(gk));
       R.render(S, C);
       // הצללה בקצוות, כמו עדשה
       const shade = ink.createRadialGradient(W / 2, H * 0.47, H * 0.27, W / 2, H * 0.47, H * 0.67); shade.addColorStop(0, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.65)');

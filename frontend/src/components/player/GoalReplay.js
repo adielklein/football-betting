@@ -4,7 +4,7 @@ import { shirtsForMatch } from '../../data/kits';
 import { reportActivity } from '../../services/activity';
 import { betLine, goalText } from '../../services/goalReplay';
 
-// 🎬 שידור חוזר של גול. כפתור לכל גול בכרטיס המשחק (GoalChips), ולחיצה פותחת
+// 🎬 שידור חוזר של גול. כפתור לכל גול בכרטיס המשחק, כל קבוצה בצד שלה (GoalChips), ולחיצה פותחת
 // סצנה תלת-ממדית שמצוירת בזמן אמת מהנתונים של 365 (three/replay). אין כאן
 // קובץ וידאו, ולכן אין המתנה ליצירה שלו.
 const loadScene = () => import('../../three/replay/scene');
@@ -20,15 +20,17 @@ export function GoalChips({ goals, onOpen }) {
   if (!goals?.length) return null;
   return (
     <div role="group" aria-label="שידורים חוזרים של השערים" onClick={(e) => e.stopPropagation()}
-      style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6, margin: '0.35rem 0 0.15rem' }}>
-      {goals.map((g) => (
+      style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, alignItems: 'start', margin: '0.5rem 0 0.15rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border)' }}>
+      {[1, 2].map((team) => <div key={team} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>{goals.filter((g) => g.team === team).map((g) => (
         <button key={g.id} type="button" onClick={() => onOpen(g)} aria-label={`שידור חוזר: ${goalText(g)}, ${g.score[0]}-${g.score[1]}`} style={{
-          display: 'inline-flex', alignItems: 'center', gap: 5, minHeight: 32, padding: '0 11px 0 9px', borderRadius: 999, border: 'none',
-          background: '#10182c', color: '#fff', fontFamily: 'inherit', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', touchAction: 'manipulation'
+          display: 'flex', alignItems: 'center', gap: 5, width: '100%', minHeight: 34, padding: '0 10px', borderRadius: 999, border: 'none',
+          background: 'var(--surface-3)', color: 'var(--text)', textAlign: 'right', fontFamily: 'inherit', fontWeight: 700, fontSize: 'var(--fs-xs)', cursor: 'pointer', touchAction: 'manipulation'
         }}>
-          <span aria-hidden="true" style={{ color: '#ffd23f', fontSize: '0.7rem' }}>▶</span>⚽ {goalText(g)}
+          <span aria-hidden="true" style={{ color: 'var(--theme-primary-text)', fontSize: '0.7rem' }}>▶</span>
+          <span style={{ color: 'var(--text-3)', flexShrink: 0 }}>{g.minute}</span>
+          <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goalText({ ...g, minute: '' })}</span>
         </button>
-      ))}
+      ))}</div>)}
     </div>
   );
 }

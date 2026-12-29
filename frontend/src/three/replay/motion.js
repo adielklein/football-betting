@@ -174,6 +174,13 @@ export const mixQ = (a, b, k) => {
   o.F = a.F;
   return o;
 };
+// שכבה מעל תנוחה: משנה רק את מה שמופיע ב-b, והרגליים והאגן ממשיכים כרגיל
+export const layer = (a, b, k) => {
+  if (k <= 0) return a;
+  const o = { ...a };
+  for (const n of ['sx', 'sy', 'sz', 'nx', 'l', 'r']) if (b[n] != null) o[n] = Array.isArray(b[n]) ? [0, 1, 2, 3].map((i) => L(a[n]?.[i] || 0, b[n][i] || 0, Math.min(1, k))) : L(a[n] || 0, b[n], Math.min(1, k));
+  return o;
+};
 export const keys = (ks, t) => {
   if (t <= ks[0][0]) return ks[0][1];
   for (let i = 1; i < ks.length; i++) if (t < ks[i][0]) return mixQ(ks[i - 1][1], ks[i][1], sm(t, ks[i - 1][0], ks[i][0]));

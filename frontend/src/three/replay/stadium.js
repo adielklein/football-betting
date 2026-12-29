@@ -153,7 +153,13 @@ export function buildStadium(S, { home, away, wall, venue }) {
 
   const led = texture(2048, 64, (g, w, h) => {
     g.fillStyle = '#07122e'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '900 42px Arial, sans-serif'; g.textAlign = 'center';
-    ['GAMBALL', '⚽', venue || 'GAMBALL', '⚽', 'GAMBALL', '⚽', venue || 'GAMBALL', '⚽'].forEach((s, i) => g.fillText(s, 128 + i * 256, 47, i % 2 ? 60 : 236));
+    // כל טקסט מקבל את הרוחב שלו. שם ארוך מופיע פעם אחת בסיבוב במקום פעמיים
+    const long = venue && g.measureText(venue).width > 420;
+    const words = !venue ? ['GAMBALL', 'GAMBALL', 'GAMBALL', 'GAMBALL'] : long ? ['GAMBALL', venue, 'GAMBALL'] : ['GAMBALL', venue, 'GAMBALL', venue];
+    const items = words.flatMap((s) => [s, '⚽']), wide = items.map((s) => Math.min(1100, g.measureText(s).width));
+    const gap = (w - wide.reduce((a, b) => a + b, 0)) / items.length;
+    let x = gap / 2;
+    items.forEach((s, i) => { g.fillText(s, x + wide[i] / 2, 47, wide[i]); x += wide[i] + gap; });
   });
   led.wrapS = T.RepeatWrapping; led.repeat.set(2.4, 1);
   const board = new T.MeshBasicMaterial({ map: led, color: '#c9d2ea' });
