@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API_URL } from '../config';
 import { missingGoals } from './goalReplay';
+import { WARM_REFRESH } from './warmStart';
 
 const RETRY_MS = 40 * 1000;
 
@@ -16,10 +17,21 @@ export function useGoalReplays(weekId, matches, live, active) {
 
   useEffect(() => {
     if (!weekId || !active || !goals) return undefined;
-    let gone = false;
-    fetch(`${API_URL}/external/goals/${weekId}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (!gone && d && !Array.isArray(d)) setState({ weekId, data: d }); }).catch(() => {});
-    return () => { gone = true; };
+    let gone = false, timer = 0;
+    const load = (left) => fetch(`${API_URL}/external/goals/${weekId}`)
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then((d) => { if (!gone && d && !Array.isArray(d)) setState({ weekId, data: d }); })
+      .catch(() => { if (!gone && left) timer = setTimeout(() => load(left - 1), 4000); });
+    load(2);
+    return () => { gone = true; clearTimeout(timer); };
   }, [weekId, active, goals, again]);
+
+  // פתיחה חמה הגישה תשובה שמורה, ומהשרת הגיעה אחרת - לוקחים את החדשה
+  useEffect(() => {
+    const on = () => setAgain((x) => x + 1);
+    window.addEventListener(WARM_REFRESH, on);
+    return () => window.removeEventListener(WARM_REFRESH, on);
+  }, []);
 
   useEffect(() => {
     if (!missing || !active || !weekId) return undefined;

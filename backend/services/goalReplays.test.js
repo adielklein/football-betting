@@ -94,3 +94,19 @@ test('השם על השלטים: בישראל בעברית, בחו"ל באנגל�
   assert.equal(boardName({ name: 'רן', country: 5 }), '');
   assert.equal(boardName(null), '');
 });
+
+test('תשובה חלקית מ-365 (בלי אירועים) לא נשמרת כסופית ולא מוחקת שערים', async () => {
+  const { loadGame } = require('./goalReplays');
+  const g = game();
+  g.homeCompetitor.score = g.events.filter((e) => e.eventType.id === 1).length; g.awayCompetitor.score = 0;
+  const now = Date.parse('2026-12-29T21:00:00Z');
+  const part = { ...g, events: undefined };
+  assert.equal(buildReplays(g, now).final, true);
+  assert.equal(buildReplays(part, now).final, false);
+  const old = { gameId: '7', v: 1, final: true, at: new Date(now - 1e6), goals: [{ id: 'a' }] };
+  let saved = null;
+  const Model = (doc) => ({ findOne: () => ({ lean: async () => doc }), updateOne: async (_, u) => { saved = u.$set; } });
+  assert.equal(await loadGame('7', { fetchGame: async () => part, Model: Model(old), now }), old);
+  assert.equal(saved, null);
+  assert.equal(await loadGame('8', { fetchGame: async () => { throw new Error('x'); }, Model: Model({ ...old, gameId: '8' }), now }).then((d) => d.goals.length), 1);
+});

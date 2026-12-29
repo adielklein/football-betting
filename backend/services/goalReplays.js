@@ -7,10 +7,11 @@
 //   side - עומק (100 = קו השער), line - רוחב (0 = צד ימין של הבועט)
 //   outcome.y - רוחב בתוך השער באותו סולם, outcome.z - גובה (38 ≈ המשקוף)
 // בשער עצמי זה אותו כיוון, כלומר הכדור נכנס דווקא בצד של side=0.
-const VERSION = 2;
+const VERSION = 3;
 const LEN = 105, WID = 68, BAR_Z = 38, BAR_M = 2.44;
 const LIVE_MS = 25 * 1000;
 const GIVE_UP_MS = 6 * 60 * 60 * 1000; // משחק ישן שלא הגיעו לו כל המיקומים
+const LOST_MS = 3 * 24 * 60 * 60 * 1000; // אחרי זה גם רשימת אירועים חסרה כבר לא תתמלא
 const r2 = (n) => Math.round(n * 100) / 100;
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
 
@@ -92,8 +93,13 @@ function buildReplays(game, now = Date.now()) {
     };
   }).filter(Boolean);
   const finished = game.statusGroup === 4;
-  const old = finished && now - new Date(game.startTime || now).getTime() > GIVE_UP_MS;
-  return { home: game.homeCompetitor.name, away: game.awayCompetitor.name, venue: boardName(game.venue), goals, final: finished && (goals.length === events.length || old) };
+  const age = now - new Date(game.startTime || now).getTime();
+  // 365 מחזירים לפעמים תשובה בלי רשימת האירועים. בלי ההשוואה לתוצאה זה נראה
+  // כמו משחק בלי שערים, נשמר כסופי, והשידורים נעלמים לתמיד
+  const a = num(game.homeCompetitor.score), b = num(game.awayCompetitor.score);
+  const whole = a == null || b == null || a < 0 || b < 0 ? events.length > 0 : events.length >= a + b; // בפנדלים להכרעה יש יותר
+  const final = finished && ((whole && (goals.length === events.length || age > GIVE_UP_MS)) || age > LOST_MS);
+  return { home: game.homeCompetitor.name, away: game.awayCompetitor.name, venue: boardName(game.venue), goals, final, whole };
 }
 
 const stripId = (id) => (/^365_\d+$/.test(String(id || '')) ? String(id).slice(4) : /^\d+$/.test(String(id || '')) ? String(id) : null);
@@ -109,11 +115,15 @@ async function loadGame(externalId, { fetchGame = require('./scores365Api').fetc
   if (!inflight.has(gameId)) {
     inflight.set(gameId, (async () => {
       const built = buildReplays(await fetchGame(gameId), now);
-      if (!built) return same ? saved : null;
-      const doc = { gameId, v: VERSION, ...built, at: new Date(now) };
+      if (!built) return saved;
+      const { whole, ...rest } = built;
+      if (!whole) console.warn(`🎬 [replay] ${gameId}: תשובה חלקית מ-365 (${rest.goals.length} שערים)`);
+      // תשובה חלקית לא מוחקת שערים שכבר יש
+      if (!whole && saved?.goals?.length > rest.goals.length) return saved;
+      const doc = { gameId, v: VERSION, ...rest, at: new Date(now) };
       await Model.updateOne({ gameId }, { $set: doc }, { upsert: true });
       return doc;
-    })().catch((err) => { console.warn(`🎬 [replay] ${gameId}: ${err.message}`); return same ? saved : null; }).finally(() => inflight.delete(gameId)));
+    })().catch((err) => { console.warn(`🎬 [replay] ${gameId}: ${err.message}`); return saved; }).finally(() => inflight.delete(gameId)));
   }
   return inflight.get(gameId);
 }
