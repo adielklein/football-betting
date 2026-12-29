@@ -21,23 +21,32 @@ const inTime = (msLeft) => {
   return `בעוד ${Math.round(hours)} שעות`;
 };
 
-// "טל, יואב, שירה ועוד 2"
+// "פז ושון", "טל, יואב ושירה", "טל, יואב, שירה ועוד 2"
 const namesLine = (names, max = 3) => {
-  const shown = names.slice(0, max);
-  const rest = names.length - shown.length;
-  return rest > 0 ? `${shown.join(', ')} ועוד ${rest}` : shown.join(', ');
+  if (names.length > max) return `${names.slice(0, max).join(', ')} ועוד ${names.length - max}`;
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} ו${names[names.length - 1]}`;
+};
+
+// מה מתחיל או ננעל, ומתי. matches - המשחקים של המועד הקרוב (נעילה לפי משחק)
+const whatLine = ({ week, matches = [], msLeft }) => {
+  const when = inTime(msLeft);
+  if (matches.length === 1) return `${matches[0].team1} - ${matches[0].team2} מתחיל ${when}`;
+  if (matches.length > 1) return `${matches.length} משחקים מתחילים ${when}`;
+  return `ההימורים על ${week.name} ננעלים ${when}`;
 };
 
 // נוסח ההתראה. pending = שמות מי שחסר לו
-const alertText = ({ week, pending, msLeft, perMatch }) => {
-  const title = pending.length === 1 ? `👀 חסר הימור של ${pending[0]}` : `👀 ${pending.length} שחקנים עוד לא הימרו`;
-  const what = perMatch ? `המשחק הקרוב ב${week.name} מתחיל` : `${week.name} ננעל`;
-  return { title, body: `${what} ${inTime(msLeft)}${pending.length > 1 ? `: ${namesLine(pending)}` : ''}` };
+const alertText = ({ week, pending, msLeft, matches }) => {
+  const what = whatLine({ week, matches, msLeft });
+  return pending.length === 1
+    ? { title: `👀 חסר הימור של ${pending[0]}`, body: `${what}.` }
+    : { title: `👀 ${pending.length} שחקנים עוד לא הימרו`, body: `${what}. חסרים: ${namesLine(pending)}.` };
 };
 
-const allBetText = ({ week, msLeft }) => ({
+const allBetText = ({ week, msLeft, matches }) => ({
   title: '🎉 כל השחקנים הימרו',
-  body: `${week.name} - כולם מילאו, ${inTime(msLeft).replace('בעוד', 'עוד')} לנעילה`
+  body: `${whatLine({ week, matches, msLeft })}, ואף אחד לא חסר.`
 });
 
 // מי מנהל את הליגה של השבוע: מנהלי הליגה, ובליגה הראשית - גם המנהלים הראשיים
@@ -116,8 +125,8 @@ const runManagerAlerts = async ({ dryRun = false, now = new Date() } = {}) => {
     const api = publicApi();
     for (const p of plan) {
       const text = p.kind === 'missing'
-        ? alertText({ week, pending: pendingNames, msLeft: p.msLeft, perMatch: !!data.slot })
-        : allBetText({ week, msLeft: p.msLeft });
+        ? alertText({ week, pending: pendingNames, msLeft: p.msLeft, matches: data.slot?.matches })
+        : allBetText({ week, msLeft: p.msLeft, matches: data.slot?.matches });
       const mgr = managers.find((m) => String(m._id) === String(p.userId));
       const uid = String(p.userId);
       const withButton = p.kind === 'missing' && notifiable && !!api;
