@@ -995,6 +995,20 @@ router.get('/live-table/:weekId', async (req, res) => {
   }
 });
 
+// 🎬 שידורים חוזרים: השערים של כל משחקי השבוע שהתחילו (services/goalReplays.js).
+// תוספת בלבד - תקלה מחזירה ריק והכפתורים פשוט לא מופיעים
+router.get('/goals/:weekId', requireUser, async (req, res) => {
+  try {
+    const { weekInScope } = require('../services/leagueScope');
+    if (!(await weekInScope(req, req.params.weekId, '_id privateLeagueId'))) return res.json({});
+    const matches = await Match.find({ weekId: req.params.weekId }, 'externalId externalProvider fullDate team1 team2').lean();
+    res.json(await require('../services/goalReplays').replaysForMatches(matches.filter((m) => !m.externalProvider || m.externalProvider === '365scores')));
+  } catch (err) {
+    console.error('❌ [external/goals] error:', err.message);
+    res.json({});
+  }
+});
+
 // 🔴 מצב חי - תוצאות ודקת משחק לשבוע. פתוח לשחקנים, קריאה בלבד.
 //
 // התשובה נשמרת בזיכרון לזמן קצר, ולכן כמה שחקנים שמסתכלים במקביל

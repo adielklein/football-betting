@@ -35,7 +35,7 @@ const COLLECTIONS = {
   agent_chats: { model: 'AgentChat', about: 'שיחות עם רובוגול' }
 };
 // אוספים שלא נקראים, ולמה
-const HIDDEN = { LeagueImage: 'קובץ תמונה בינארי', WeekNameCache: 'מטמון פנימי' };
+const HIDDEN = { LeagueImage: 'קובץ תמונה בינארי', WeekNameCache: 'מטמון פנימי', GoalReplay: 'נתוני בעיטות לשידור חוזר' };
 
 const SENSITIVE = /^(password|passwordPlain|tokenVersion|subscription|subscriptions|endpoint|keys|p256dh|auth|email|inviteCode|token|tokens|refreshToken)$/i;
 const FORBIDDEN = new Set(['$where', '$function', '$accumulator', '$out', '$merge', '$graphLookup', '$unionWith', '$currentOp', '$listSessions', '$collStats', '$indexStats', '$planCacheStats', '$objectToArray', '$getField']);

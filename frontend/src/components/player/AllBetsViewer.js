@@ -16,6 +16,8 @@ import useReturnRefresh from '../../services/useReturnRefresh';
 import { confettiFrom, once } from '../../services/motion';
 import { SkeletonBetCards } from '../Skeleton';
 import { showsLiveBadge } from '../../services/liveBetStatus';
+import GoalReplay, { GoalChips } from './GoalReplay';
+import { useGoalReplays } from '../../services/useGoalReplays';
 import MatchInsightsModal from './MatchInsightsModal';
 import Score from '../Score';
 import { textOn } from '../../services/readableColor';
@@ -86,6 +88,9 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
   // היפוך החולצה בלחיצה, לפי משחק וצד
   const [flipAt, setFlipAt] = useState({});
   const [insightsFor, setInsightsFor] = useState(null);
+  // 🎬 שידורים חוזרים: השערים של משחקי השבוע, וזה שפתוח עכשיו
+  const replays = useGoalReplays(selectedWeek?._id, startedMatches, liveByMatchId, active);
+  const [replayFor, setReplayFor] = useState(null);
 
   const [selectedSeason, setSelectedSeason] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
@@ -526,6 +531,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
                     {match.result && match.result.team1Goals !== undefined && (
                       <ResultNote result={match.result} style={{ textAlign: 'center', marginBottom: '0.2rem' }} />
                     )}
+                    <GoalChips goals={replays[match._id]?.goals} onOpen={(goal) => setReplayFor({ match, goal, venue: replays[match._id].venue, prediction: myBet?.prediction })} />
 
                   </div>
                     );
@@ -699,6 +705,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
             </div>
           </BetSection>
         )}
+        {replayFor && <GoalReplay {...replayFor} onClose={() => setReplayFor(null)} />}
         {insightsFor && (
           <MatchInsightsModal match={insightsFor.match} focusTeam={insightsFor.focusTeam} onClose={() => setInsightsFor(null)} />
         )}
@@ -792,6 +799,7 @@ function AllBetsViewer({ weeks, user, active = true, embedded = false, currentWe
         </div>
       )}
 
+      {replayFor && <GoalReplay {...replayFor} onClose={() => setReplayFor(null)} />}
       {insightsFor && (
         <MatchInsightsModal
           match={insightsFor.match}

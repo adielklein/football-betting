@@ -1088,7 +1088,11 @@ const fetchGameBrief = async (externalId) => {
   return brief;
 };
 
+// כל מה ש-365 יודעים על משחק אחד, בלי עיבוד (services/goalReplays.js)
+const fetchRawGame = async (gameId) => (await apiGet(`/game/?${COMMON_QUERY}&gameId=${gameId}`))?.game || null;
+
 module.exports = {
+  fetchRawGame,
   fetchSchedule,
   fetchStandings,
   fetchGameBrief,
