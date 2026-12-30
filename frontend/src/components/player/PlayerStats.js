@@ -694,7 +694,8 @@ function PlayerStats({ user, active = true }) {
           {/* Weekly Table */}
           <Card title="פירוט לפי שבוע" icon="📋">
             <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-              {timelineWeeks.map((week, i) => {
+              {/* מהשבוע האחרון לראשון. i נשאר המקום בציר הזמן */}
+              {timelineWeeks.map((week, i) => [week, i]).reverse().map(([week, i], row) => {
                 const isActive = i === activeWeek;
                 return (
                   <div key={week.weekId || i} role="button" tabIndex={0} onClick={() => openWeekAt(i)} onKeyDown={(e) => { if (e.key === 'Enter') openWeekAt(i); }} style={{
@@ -702,7 +703,7 @@ function PlayerStats({ user, active = true }) {
                     padding: '8px 10px', borderRadius: '8px', cursor: 'pointer',
                     background: isActive
                       ? 'var(--info-bg, #eff6ff)'
-                      : (i % 2 === 0 ? 'var(--surface-2, #fafbfc)' : 'transparent'),
+                      : (row % 2 === 0 ? 'var(--surface-2, #fafbfc)' : 'transparent'),
                   }}>
                     {/* אותו מספר שמופיע על הציר בגרפים */}
                     <span style={{
