@@ -3,6 +3,8 @@ import { useBackClose } from '../../services/backClose';
 import TeamLogo from '../TeamLogo';
 import LeagueLogo from '../LeagueLogo';
 import Score from '../Score';
+import GoalReplay, { GoalChips } from './GoalReplay';
+import { useGoalReplays } from '../../services/useGoalReplays';
 import { textOn } from '../../services/readableColor';
 import { formatScore } from '../../services/liveNumbers';
 import { SkeletonBetCards } from '../Skeleton';
@@ -76,6 +78,10 @@ function WeekDetails({ week, user }) {
     })();
     return () => { gone = true; };
   }, [weekId, user.id]);
+
+  // 🎬 שידורים חוזרים גם לשבועות שעברו. נטענים רק כשפותחים את השבוע
+  const replays = useGoalReplays(weekId, historyData.matches, null, !loading);
+  const [replayFor, setReplayFor] = useState(null);
 
   const getLeagueColor = (match) => {
     if (match.leagueId && typeof match.leagueId === 'object' && match.leagueId.color) return match.leagueId.color;
@@ -267,6 +273,8 @@ function WeekDetails({ week, user }) {
                         {!hasResult && <span style={{ color: 'var(--text-4, #aaa)', fontSize: 'var(--fs-xs)', fontStyle: 'italic' }}>ממתין לתוצאה</span>}
                       </div>
 
+                      <GoalChips goals={replays[match._id]?.goals} onOpen={(goal) => setReplayFor({ match, goal, venue: replays[match._id].venue, prediction: bet })} />
+
                       {/* ההימורים של כולם על המשחק */}
                       {(() => {
                         const others = historyData.allBets
@@ -376,6 +384,7 @@ function WeekDetails({ week, user }) {
             </div>
             );
           })()}
+      {replayFor && <GoalReplay {...replayFor} onClose={() => setReplayFor(null)} />}
     </>
   );
 }
