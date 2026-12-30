@@ -89,12 +89,13 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
   const turf = new T.Points(chipGeo, new T.PointsMaterial({ color: '#6f9a45', size: 0.035, transparent: true })); turf.frustumCulled = false; S.add(turf);
 
   const K = p.keeper;
+  const reachFix = V();
   const keeperPose = (t, b) => {
-    const s = t - K.at, step = sm(s, 0, 0.24), fly = K.mode === 'frozen' ? 0 : sm(s, 0.2, 0.66), down = K.mode === 'frozen' ? 0 : cl((s - 0.62) / 0.34);
+    const s = (t - K.at) * K.rate, step = sm(s, 0, K.mode === 'out' ? 0.5 : 0.24), stays = K.mode === 'frozen' || K.mode === 'out', fly = stays ? 0 : sm(s, 0.2, 0.66), down = stays ? 0 : cl((s - 0.62) / 0.34);
     const shuffle = Math.sin((t + 1.4) * 4.2) * 0.05 * (1 - step);
     gk.root.position.set(L(K.x0 + shuffle, K.x1, step) + (fly * 0.2 + down * 0.12) * K.s, 0, L(K.z0, K.z1, step));
     gk.root.rotation.set(0, Math.atan2(b[0] - K.x0, Math.max(1, b[2] - K.z0)) * (1 - step) * 0.8, 0);
-    let pose = mixQ({ ...READY, y: READY.y + Math.sin(t * 7) * 0.02 }, K.s > 0 ? PUSH : mirror(PUSH), step * (1 - fly) * (K.mode === 'frozen' ? 0.5 : 1));
+    let pose = mixQ({ ...READY, y: READY.y + Math.sin(t * 7) * 0.02 }, K.s > 0 ? PUSH : mirror(PUSH), step * (1 - fly) * (K.legs ? 0.15 : K.mode === 'frozen' ? 0.5 : 1));
     pose = mixQ(pose, K.s > 0 ? DIVE : mirror(DIVE), fly);
     if (fly > 0) {
       const high = K.high * (1 - down), roll = fly * L(1.42, 1.12, high) + down * 0.1;
@@ -103,7 +104,17 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
       gk.root.position.x -= Math.sin(roll) * 0.35 * K.s;
     }
     gk.set(pose);
+    // נגיעה: ההזזה הקטנה ששמה את היד בדיוק על הכדור, ברגע הנגיעה ומסביבו
+    if (K.touchAt) gk.root.position.addScaledVector(reachFix, fly * (1 - down * 0.8));
   };
+  if (K.touchAt) {
+    keeperPose(K.touchAt, K.contact); gk.root.updateMatrixWorld(true);
+    // 12 / 15: כפות הידיים. הקרובה לכדור נוגעת
+    const palms = [12, 15].map((i) => gk.b[i].localToWorld(V(0, -0.1, 0))), hit = V(...K.contact);
+    palms.sort((a, b) => a.distanceTo(hit) - b.distanceTo(hit));
+    const f = sm((K.touchAt - K.at) * K.rate, 0.2, 0.66);
+    if (f > 0.3) reachFix.copy(hit).sub(palms[0]).addScaledVector(V(K.s, 0, 0), -0.1).multiplyScalar(1 / f);
+  }
 
   const sim = (t) => {
     const b = p.ballAt(t);
@@ -268,7 +279,10 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
       // מי שממש צמוד לעדשה לא מוצג - אחרת רואים רק גב
       const close = cur.name === 'slow' || cur.name === 'entry', joy = cur.name === 'joy';
       for (const q of [...others, helper]) if (q) q.root.visible = joy ? !joyHidden.has(q) : !close || Math.hypot(q.root.position.x - C.position.x, q.root.position.z - C.position.z) > 2.2;
-      scorer.root.visible = cur.name !== 'slow' || t < K0 + 0.2 || Math.hypot(scorer.root.position.x - C.position.x, scorer.root.position.z - C.position.z) > 2;
+      // בזווית של נקודת הכניסה: מי שעומד בין המצלמה לכדור לא מוצג
+      const inWay = (q) => { const c = C.position, r = q.root.position, vx = px - c.x, vz = -c.z, u = ((r.x - c.x) * vx + (r.z - c.z) * vz) / (vx * vx + vz * vz); return u > 0 && u < 0.85 && Math.hypot(r.x - c.x - vx * u, r.z - c.z - vz * u) < 1.5; };
+      if (cur.name === 'entry') { for (const q of [...others, helper]) if (q && inWay(q)) q.root.visible = false; }
+      scorer.root.visible = cur.name === 'entry' ? !inWay(scorer) : cur.name !== 'slow' || t < K0 + 0.2 || Math.hypot(scorer.root.position.x - C.position.x, scorer.root.position.z - C.position.z) > 2;
       gk.root.visible = !(joy && joyHidden.has(gk));
       R.render(S, C);
       // הצללה בקצוות, כמו עדשה

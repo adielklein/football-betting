@@ -1089,10 +1089,38 @@ const fetchGameBrief = async (externalId) => {
 };
 
 // כל מה ש-365 יודעים על משחק אחד, בלי עיבוד (services/goalReplays.js)
+// תיאור השערים בטקסט (באנגלית): [{ playerId, minute, text }], ושמות השוערים.
+// הקישור לתיאור מופיע רק בתשובה באנגלית. אין תיאור למשחק הזה = null, ולא שואלים
+// שוב רבע שעה. כל תקלה = null: השידור החוזר עובד גם בלי זה
+const goalFeeds = new Map(); // gameId -> { url, keepers, until }
+const fetchGoalTexts = async (gameId) => {
+  const now = Date.now();
+  let feed = goalFeeds.get(gameId);
+  if (!feed || feed.until < now) {
+    const game = (await apiGet(`/game/?${COMMON_QUERY.replace('langId=2', 'langId=1')}&gameId=${gameId}`))?.game;
+    let url = null;
+    try { const u = new URL(game?.playByPlay?.feedURL); if (u.protocol === 'https:' && u.hostname.endsWith('.365scores.com')) url = u.href; } catch (e) { /* אין תיאור */ }
+    const names = new Map((game?.members || []).map((m) => [m.id, m.name]));
+    const keepers = [game?.homeCompetitor, game?.awayCompetitor].flatMap((c) => (c?.lineups?.members || []).filter((m) => m.position?.id === 1 || m.yardFormation?.fieldLine === 0).map((m) => names.get(m.id))).filter(Boolean);
+    feed = { url, keepers, until: now + (url ? 3 * 36e5 : 15 * 6e4) };
+    if (goalFeeds.size > 300) goalFeeds.clear();
+    goalFeeds.set(gameId, feed);
+  }
+  if (!feed.url) return null;
+  const res = await fetch(feed.url, { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`תיאור המשחק: ${res.status}`);
+  const messages = (await res.json())?.Messages || [];
+  return {
+    keepers: feed.keepers,
+    goals: messages.filter((m) => /goal$/i.test(m.TypeName || '') && m.Comment).map((m) => ({ playerId: m.Players?.[0]?.PID, minute: parseInt(m.Timeline, 10) || 0, text: String(m.Comment) }))
+  };
+};
+
 const fetchRawGame = async (gameId) => (await apiGet(`/game/?${COMMON_QUERY}&gameId=${gameId}`))?.game || null;
 
 module.exports = {
   fetchRawGame,
+  fetchGoalTexts,
   fetchSchedule,
   fetchStandings,
   fetchGameBrief,

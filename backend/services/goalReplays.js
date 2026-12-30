@@ -7,7 +7,7 @@
 //   side - עומק (100 = קו השער), line - רוחב (0 = צד ימין של הבועט)
 //   outcome.y - רוחב בתוך השער באותו סולם, outcome.z - גובה (38 ≈ המשקוף)
 // בשער עצמי זה אותו כיוון, כלומר הכדור נכנס דווקא בצד של side=0.
-const VERSION = 3;
+const VERSION = 4;
 const LEN = 105, WID = 68, BAR_Z = 38, BAR_M = 2.44;
 const LIVE_MS = 25 * 1000;
 const GIVE_UP_MS = 6 * 60 * 60 * 1000; // משחק ישן שלא הגיעו לו כל המיקומים
@@ -102,11 +102,25 @@ function buildReplays(game, now = Date.now()) {
   return { home: game.homeCompetitor.name, away: game.awayCompetitor.name, venue: boardName(game.venue), goals, final, whole };
 }
 
+// 🧤 מה השוער עשה, לפי התיאור הכתוב. לכל שער שנמצא לו תיאור: told, ואם התיאור
+// חד-משמעי גם keeper (services/keeperText.js)
+function addKeepers(goals, texts) {
+  const { readKeeper } = require('./keeperText');
+  const left = [...(texts?.goals || [])];
+  return goals.map((g) => {
+    const pid = Number(g.id.split('-')[1]), min = parseInt(g.minute, 10);
+    const i = left.findIndex((t) => t.playerId === pid && Math.abs(t.minute - min) <= 1);
+    if (i < 0) return g;
+    const keeper = readKeeper(left.splice(i, 1)[0].text, texts.keepers);
+    return { ...g, told: true, ...(keeper && { keeper }) };
+  });
+}
+
 const stripId = (id) => (/^365_\d+$/.test(String(id || '')) ? String(id).slice(4) : /^\d+$/.test(String(id || '')) ? String(id) : null);
 const inflight = new Map();
 
 // מהמסד אם הוא סופי או טרי, אחרת מ-365. כמה מבקשים יחד = פנייה אחת
-async function loadGame(externalId, { fetchGame = require('./scores365Api').fetchRawGame, Model = require('../models/GoalReplay'), now = Date.now() } = {}) {
+async function loadGame(externalId, { fetchGame = require('./scores365Api').fetchRawGame, fetchTexts = require('./scores365Api').fetchGoalTexts, Model = require('../models/GoalReplay'), now = Date.now() } = {}) {
   const gameId = stripId(externalId);
   if (!gameId) return null;
   const saved = await Model.findOne({ gameId }).lean();
@@ -120,6 +134,13 @@ async function loadGame(externalId, { fetchGame = require('./scores365Api').fetc
       if (!whole) console.warn(`🎬 [replay] ${gameId}: תשובה חלקית מ-365 (${rest.goals.length} שערים)`);
       // תשובה חלקית לא מוחקת שערים שכבר יש
       if (!whole && saved?.goals?.length > rest.goals.length) return saved;
+      // שער שכבר יש לו תיאור לא נקרא שוב
+      const known = new Map((same ? saved.goals : []).filter((g) => g.told).map((g) => [g.id, g]));
+      rest.goals = rest.goals.map((g) => (known.has(g.id) ? { ...g, told: true, ...(known.get(g.id).keeper && { keeper: known.get(g.id).keeper }) } : g));
+      if (rest.goals.some((g) => !g.told)) {
+        const texts = await fetchTexts(gameId).catch((err) => { console.warn(`🧤 [replay] ${gameId}: ${err.message}`); return null; });
+        if (texts) { const add = addKeepers(rest.goals.filter((g) => !g.told), texts); rest.goals = rest.goals.map((g) => add.find((x) => x.id === g.id) || g); }
+      }
       const doc = { gameId, v: VERSION, ...rest, at: new Date(now) };
       await Model.updateOne({ gameId }, { $set: doc }, { upsert: true });
       return doc;
@@ -137,7 +158,7 @@ function orient(doc, match) {
   const team = (h) => (flip ? 1 - h : h) + 1;
   return {
     venue: doc.venue || '',
-    goals: doc.goals.map(({ h, on, score, ...g }) => ({ ...g, team: team(h), score: flip ? [score[1], score[0]] : score, on: (on || []).map(([q, ...rest]) => [team(q), ...rest]) }))
+    goals: doc.goals.map(({ h, on, score, told, ...g }) => ({ ...g, team: team(h), score: flip ? [score[1], score[0]] : score, on: (on || []).map(([q, ...rest]) => [team(q), ...rest]) }))
   };
 }
 
@@ -160,4 +181,4 @@ async function replaysForMatches(matches, deps = {}) {
   return out;
 }
 
-module.exports = { buildReplays, boardName, replaysForMatches, orient, parseTime, stripId, loadGame, VERSION };
+module.exports = { buildReplays, boardName, replaysForMatches, orient, parseTime, stripId, loadGame, addKeepers, VERSION };

@@ -52,3 +52,20 @@ test('שער ברגל שמאל הוא תמונת ראי, ובשער עצמי א�
   const a = own.scorerAt(own.TG + 0.5), b = own.scorerAt(T1 - 1);
   assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 2.5);
 });
+
+test('השוער לפי התיאור: הכדור נכנס בנקודה האמיתית, ובנגיעה הוא נשבר בדרך', () => {
+  for (const g of variants) for (const keeper of [{ act: 'touch' }, { act: 'wrong' }, { act: 'still' }, { act: 'legs' }, { act: 'rebound' }, { act: 'out' }, { act: 'over' }, { act: 'miss' }, { act: 'dive', side: 'R' }]) {
+    const p = planPlay({ ...g, keeper }), b = p.ballAt(p.TG - 1e-6), K = p.keeper, tag = JSON.stringify([keeper, g.body, g.kind, g.x, g.z, g.ex, g.ey]);
+    assert.ok(near([b[0], b[1]], [p.P1[0], p.P1[1]], 0.03), tag);
+    assert.ok([K.x0, K.x1, K.z0, K.z1, K.at, K.rate, K.high].every(Number.isFinite), tag);
+    if (K.touchAt) {
+      assert.ok(K.touchAt > K0 && K.touchAt < p.TG, tag);
+      const c = p.ballAt(K.touchAt); assert.ok(Math.hypot(c[0] - K.contact[0], c[1] - K.contact[1], c[2] - K.contact[2]) < 0.05, tag);
+    }
+    for (let u = 0; u < 1; u += 0.02) assert.ok(p.shotAt(u)[1] > 0.1, tag);
+  }
+});
+
+test('בלי תיאור השוער תמיד מגיב לכיוון הכדור', () => {
+  for (const g of variants) { const K = planPlay(g).keeper; assert.ok(['dive', 'late'].includes(K.mode)); assert.ok(g.ex === 0 || Math.abs(g.ex) < 1.4 || K.s === Math.sign(g.ex)); }
+});

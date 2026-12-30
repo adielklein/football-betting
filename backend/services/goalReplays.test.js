@@ -65,7 +65,7 @@ test('כשהסדר אצלנו הפוך - גם הקבוצה והתוצאה', () =
 test('משחק סופי נשמר ולא נשלף שוב; משחק שלא התחיל לא נשלף', async () => {
   const db = new Map(); let calls = 0;
   const Model = { findOne: ({ gameId }) => ({ lean: async () => db.get(gameId) || null }), updateOne: async ({ gameId }, u) => { db.set(gameId, u.$set); } };
-  const deps = { Model, fetchGame: async () => { calls++; return game(); }, now: Date.parse('2026-12-29T22:00:00Z') };
+  const deps = { Model, fetchTexts: async () => null, fetchGame: async () => { calls++; return game(); }, now: Date.parse('2026-12-29T22:00:00Z') };
   const m = [{ _id: 'a', externalId: '365_55', team1: 'בית', team2: 'חוץ', fullDate: '2026-12-29T18:00:00Z' }, { _id: 'b', externalId: '365_55', team1: 'בית', team2: 'חוץ', fullDate: '2026-12-29T18:00:00Z' }, { _id: 'c', externalId: '365_56', fullDate: '2026-12-30T18:00:00Z' }, { _id: 'd', externalId: 'espn_1', fullDate: '2026-12-29T18:00:00Z' }];
   const r = await replaysForMatches(m, deps);
   assert.deepEqual(Object.keys(r).sort(), ['a', 'b']);
@@ -109,4 +109,11 @@ test('תשובה חלקית מ-365 (בלי אירועים) לא נשמרת כס�
   assert.equal(await loadGame('7', { fetchGame: async () => part, Model: Model(old), now }), old);
   assert.equal(saved, null);
   assert.equal(await loadGame('8', { fetchGame: async () => { throw new Error('x'); }, Model: Model({ ...old, gameId: '8' }), now }).then((d) => d.goals.length), 1);
+});
+
+test('השוער לפי התיאור: מתאים לשער לפי השחקן והדקה, ופעם אחת', () => {
+  const { addKeepers } = require('./goalReplays');
+  const goals = [{ id: '0-10', minute: "60'" }, { id: '1-10', minute: "90+5'" }, { id: '2-20', minute: "70'" }];
+  const r = addKeepers(goals, { keepers: ['Lukas Hornicek'], goals: [{ playerId: 10, minute: 90, text: 'He sends Hornicek the wrong way.' }, { playerId: 10, minute: 60, text: 'Hornicek gets a hand to it, but it goes in.' }] });
+  assert.deepEqual(r.map((g) => [g.told, g.keeper?.act]), [[true, 'touch'], [true, 'wrong'], [undefined, undefined]]);
 });

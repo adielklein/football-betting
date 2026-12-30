@@ -42,13 +42,31 @@ export function planPlay(goal) {
   const D = dirOf(P0, P1, m);
 
   // ── מסלול הבעיטה
-  const low = !head && goal.ey < 0.4 && dist > 14;
-  const arc = head ? 0.12 : low ? 0.95 * cl(dist / 30, 0.3, 1.1) : free ? 1.5 : cl(dist * 0.035, 0.04, 0.9);
+  // מה השוער עשה: מהתיאור של המשחק (goal.keeper), או null = לא ידוע
+  let act = goal.keeper?.act || null;
+  if (act === 'over' && (head || P0[2] < 6)) act = 'out';
+  if (act === 'legs' && (P1[1] > 0.8 || P0[2] < 2)) act = 'miss';
+  if (act === 'touch' && P0[2] < 2.5) act = 'miss';
+  const over = act === 'over';
+  const low = !over && !head && goal.ey < 0.4 && dist > 14;
+  // הקפצה: הקשת עוברת מעל השוער שיצא
+  const arc = over ? Math.max(1.2, 2.95 - L(P0[1], P1[1], 0.55)) : head ? 0.12 : low ? 0.95 * cl(dist / 30, 0.3, 1.1) : free ? 1.5 : cl(dist * 0.035, 0.04, 0.9);
   const curl = still && !free ? 0 : m * 0.55 * cl(dist / 30);
-  const shotAt = (u) => {
+  const flight = (u) => {
     const x = L(P0[0], P1[0], u) + 4 * curl * u * (1 - u) * (1 - u * 0.3), z = L(P0[2], 0, u);
     if (low) return [x, R + (u < 0.8 ? Math.sin((u / 0.8) * Math.PI) * arc : Math.abs(Math.sin(((u - 0.8) / 0.2) * Math.PI)) * 0.14) + (P1[1] - R) * u, z];
     return [x, Math.max(R, L(P0[1], P1[1], u) + 4 * arc * u * (1 - u)), z];
+  };
+  // נגיעה: עד היד הכדור עף מעט לכיוון השוער, וממנה נשבר לנקודה שבה נכנס באמת
+  const hitZ = cl(P0[2] * 0.18, 0.35, 0.8), hitU = 1 - hitZ / P0[2], touch = act === 'touch';
+  const toKeeper = P1[0] >= (pen ? 0 : cl(P0[0] * 0.1, -1.3, 1.3)) ? -1 : 1;
+  const bend = (u) => { const p = flight(u), k = u / hitU; return [p[0] + toKeeper * 0.42 * k * k, Math.max(R, p[1] - (P1[1] > 0.7 ? 0.16 : 0) * k * k), p[2]]; };
+  const contact = touch ? bend(hitU) : null;
+  const shotAt = (u) => {
+    if (!touch) return flight(u);
+    if (u <= hitU) return bend(u);
+    const k = (u - hitU) / (1 - hitU);
+    return [L(contact[0], P1[0], k), L(contact[1], P1[1], k), L(contact[2], 0, k)];
   };
   const shotU = (t) => { const u = cl((t - K0) / FL); return head ? u : 1 - Math.pow(1 - u, 1.16); };
 
@@ -112,18 +130,38 @@ export function planPlay(goal) {
     return [L(A0[0], P0[0], e), R, L(A0[2], P0[2], e)];
   };
 
-  // ── השוער: מזנק לכיוון הכדור ולא מגיע, או נשאר במקום כשהכדור עובר קרוב
+  // ── השוער. לפי התיאור כשיש; אחרת מזנק לכיוון הכדור ולא מגיע (המחשה).
+  // mode: dive | late (הכדור קרוב, מגיב מאוחר) | frozen | down (כבר על הדשא אחרי הדיפה) | out
   const bias = pen ? 0 : cl(P0[0] * 0.1, -1.3, 1.3);
   const s = P1[0] - bias >= 0 ? 1 : -1;
-  const reach = P1[0] - s * 2.1; // הנקודה שממנה הידיים נגמרות קצת לפני הכדור
-  const step = s * (reach - bias);
-  const mode = step > -0.35 ? 'dive' : pen ? 'wrong' : 'frozen';
-  const x0 = mode === 'dive' ? bias : P1[0] - s * (mode === 'wrong' ? 0.55 : 1.05);
-  const keeper = {
-    mode, s: mode === 'wrong' ? -s : s, x0, x1: mode === 'dive' ? bias + s * cl(step, 0, 1.25) : x0,
-    z0: pen ? 0.3 : cl(P0[2] * 0.25, 0.4, 1.35), z1: pen ? 0.3 : cl(P0[2] * 0.18, 0.3, 0.95),
-    at: pen ? K0 - 0.1 : Math.max(TG - 0.62, K0 + 0.05), high: cl((P1[1] - 0.3) / 1.9)
-  };
+  const reach = P1[0] - s * (touch ? 1.75 : 2.1); // הנקודה שממנה הידיים נגמרות קצת לפני הכדור
+  const step = s * (reach - bias), close = step < -0.35;
+  const kz0 = pen ? 0.3 : cl(P0[2] * 0.25, 0.4, 1.35), kz1 = pen ? 0.3 : cl(P0[2] * 0.18, 0.3, 0.95);
+  const late = Math.max(TG - 0.62, K0 + 0.05), high = cl((P1[1] - 0.3) / 1.9);
+  const base = { mode: 'dive', s, x0: bias, x1: bias + s * cl(step, 0, 1.25), z0: kz0, z1: kz1, at: pen ? K0 - 0.1 : late, rate: 1, high };
+  let keeper = base;
+  if (touch) {
+    // היד על הכדור בדיוק ברגע השבירה (scene.js מיישר את היד לנקודה)
+    let a = K0, b = TG;
+    for (let n = 0; n < 24; n++) { const t = (a + b) / 2; if (shotU(t) < hitU) a = t; else b = t; }
+    const at = Math.max(a - 0.6, K0 - (pen ? 0.12 : 0.04)), x0 = close ? P1[0] - s * 1.75 : bias;
+    keeper = { ...base, x0, x1: close ? x0 : bias + s * Math.max(0, step), at, rate: cl(0.6 / Math.max(0.12, a - at), 1, 2.4), touchAt: a, contact };
+  } else if (act === 'wrong' || (act === 'dive' && goal.keeper.side && Math.abs(P1[0]) > 0.4 && (goal.keeper.side === 'L' ? 1 : -1) !== s)) {
+    keeper = { ...base, s: -s, x1: bias - s, high: 0.15 };
+  } else if (act === 'still' || act === 'legs') {
+    const x = act === 'legs' ? P1[0] : Math.abs(P1[0] - bias) > 1.05 ? bias : P1[0] - s * 1.05;
+    keeper = { ...base, mode: 'frozen', x0: x, x1: x, legs: act === 'legs' };
+    if (keeper.legs) { const u = 1 - kz1 / P0[2]; keeper.x0 = keeper.x1 = flight(u)[0]; keeper.z0 = kz1; }
+  } else if (act === 'rebound') {
+    keeper = { ...base, mode: 'down', x0: P1[0] - s * 2.7, at: K0 - 1.5, high: 0, z0: kz1, z1: kz1 };
+    keeper.x1 = keeper.x0;
+  } else if (act === 'out' || over) {
+    const z = over ? P0[2] * 0.45 : Math.min(4.5, P0[2] * 0.6), x = over ? flight(1 - z / P0[2])[0] : P1[0] - s * 3.1;
+    keeper = { ...base, mode: 'out', x0: x - (over ? 0 : s * 0.8), x1: x, z0: z - (over ? 0.8 : 0), z1: z, at: K0 - 0.35 };
+  } else if (close) {
+    const x = Math.abs(P1[0] - bias) > 0.95 ? bias : P1[0] - s * 0.95;
+    keeper = { ...base, mode: 'late', x0: x, x1: x, at: TG - (pen ? 0.4 : 0.36) };
+  }
 
   // ── שאר השחקנים, לפי המערך
   const crowd = !still && (head || goal.kind === 'corner' || goal.own || P0[2] < 11);
