@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackClose } from '../services/backClose';
 
 // חלון התצוגה של רובוגול: גרפים וטבלאות שהוא הכין (show_chart בשרת).
 // הגרף נבנה כמחרוזת SVG אחת - אותה מחרוזת מוצגת בחלון, נשמרת כקובץ HTML
@@ -358,11 +359,7 @@ export default function AgentCharts({ charts, index, onIndex, onClose }) {
   const [asTable, setAsTable] = useState(false);
   const c = charts[index] || charts[charts.length - 1];
   useEffect(() => { setAsTable(false); }, [index]);
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+  useBackClose(!!c, onClose);
   if (!c) return null;
   const i = charts.indexOf(c);
   return (

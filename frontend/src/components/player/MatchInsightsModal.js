@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useBackClose } from '../../services/backClose';
 import GoliSprite from '../GoliSprite';
 import { ExtendedRest } from './ExtendedInsights';
 import ShirtViewer3D from '../ShirtViewer3D';
@@ -287,11 +288,7 @@ function MatchInsightsModal({ match, onClose }) {
   }, []);
 
   // סגירה ב-Escape
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBackClose(true, onClose);
 
   // 365 מחזירים תמיד בית/חוץ שלהם. אם הסדר אצלנו הפוך - מיישרים הכל
   // כדי שהצד הימני במודל יהיה אותה קבוצה שמופיעה ראשונה בשורת ההימור.

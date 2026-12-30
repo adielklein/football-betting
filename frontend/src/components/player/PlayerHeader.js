@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { API_URL, IS_STAGING } from '../../config';
 import { applyTheme } from '../../themes';
 import { createPortal } from 'react-dom';
@@ -31,12 +32,7 @@ export function HeaderMenu({ user, onOpenSettings, settingsOpen, onLogout, extra
   const { list: linked } = linkedState;
   const [linkOpen, setLinkOpen] = useState(false);
   useEffect(() => onSchemeChange(() => setLocalMode(getMode())), []);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  useBackClose(open, () => setOpen(false));
   const toggle = () => {
     const r = btnRef.current && btnRef.current.getBoundingClientRect();
     if (r) setPos({ top: Math.round(r.bottom + 8), left: Math.max(12, Math.round(r.left)) });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBackClose } from '../../services/backClose';
 import TeamLogo from '../TeamLogo';
 import LeagueLogo from '../LeagueLogo';
 import Score from '../Score';
@@ -381,12 +382,7 @@ function WeekDetails({ week, user }) {
 
 export default function WeekSheet({ weeks, index, user, onIndex, onClose }) {
   const open = index != null && index >= 0 && index < weeks.length;
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  useBackClose(open, onClose);
   if (!open) return null;
   const week = weeks[index];
   // ציר הזמן מסודר מהישן לחדש

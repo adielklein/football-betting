@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { buildIcs, icsEventCount } from '../../services/calendarIcs';
 import { reportActivity } from '../../services/activity';
 
@@ -17,12 +18,7 @@ export default function CalendarSheet({ open, onClose, matches = [], bets = {}, 
     try { const v = Number(localStorage.getItem(ALARM_KEY)); return Number.isFinite(v) && localStorage.getItem(ALARM_KEY) != null ? v : 30; } catch (e) { return 30; }
   });
   useEffect(() => { try { localStorage.setItem(ALARM_KEY, String(alarm)); } catch (e) { /* בלי שמירה */ } }, [alarm]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  useBackClose(open, onClose);
   if (!open) return null;
 
   const now = Date.now();

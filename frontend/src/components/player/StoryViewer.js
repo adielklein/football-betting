@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { createPortal } from 'react-dom';
 import GoliSprite from '../GoliSprite';
 import { teamScarf } from '../goliScarf';
@@ -118,10 +119,10 @@ export default function StoryViewer({ slides = [], onClose, actionLabel, onActio
     return () => clearTimeout(t);
   }, [i, paused, still, n]);
 
+  useBackClose(n > 0, onClose);
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft') setI((x) => Math.min(n - 1, x + 1));
+      if (e.key === 'ArrowLeft') setI((x) => Math.min(n - 1, x + 1));
       else if (e.key === 'ArrowRight') setI((x) => Math.max(0, x - 1));
     };
     window.addEventListener('keydown', onKey);

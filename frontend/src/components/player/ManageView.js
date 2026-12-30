@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { RulesCard, ExtraTimeRule } from './LeagueRules';
 import { useWeekRules } from './Boost';
 import ExtraTimeManage from '../ExtraTimeManage';
@@ -71,7 +72,7 @@ function statusOf(w) {
   return { label: 'טיוטה', color: '#d97706' };
 }
 
-function WeeksTab({ league }) {
+function WeeksTab({ league, active }) {
   const [weeks, setWeeks] = useState(null);
   const [open, setOpen] = useState(null); // שבוע פתוח
   const [wizard, setWizard] = useState(false);
@@ -92,7 +93,9 @@ function WeeksTab({ league }) {
     return () => window.removeEventListener('goli-agent-done', onAgent);
   }, [load]);
 
-  if (wizard) return <WeekWizard onDone={(w) => { setWizard(false); load(); if (w) setOpen(w._id); }} />;
+  useBackClose(active && !!open && !wizard, () => { setOpen(null); load(); });
+
+  if (wizard) return <WeekWizard active={active} onDone={(w) => { setWizard(false); load(); if (w) setOpen(w._id); }} />;
   if (open) return <WeekPanel weekId={open} onBack={() => { setOpen(null); load(); }} />;
 
   return (
@@ -118,7 +121,7 @@ function WeeksTab({ league }) {
 }
 
 // אשף שבוע חדש: 1. ליגות ותאריכים  2. בחירת משחקים  3. שם וסיכום
-function WeekWizard({ onDone }) {
+function WeekWizard({ onDone, active }) {
   const today = new Date();
   const [step, setStep] = useState(1);
   const [leagues, setLeagues] = useState([]);
@@ -126,6 +129,7 @@ function WeekWizard({ onDone }) {
   const [chosen, setChosen] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('wizard_leagues') || '[]')); } catch (e) { return new Set(); } });
   const [from, setFrom] = useState(ymd(today));
   const [to, setTo] = useState(ymd(new Date(today.getTime() + 6 * 86400000)));
+  useBackClose(active, () => (step > 1 ? setStep(step - 1) : onDone(null)));
   const [fixtures, setFixtures] = useState([]);
   const [picked, setPicked] = useState(new Set());
   const [loading, setLoading] = useState(false);
@@ -693,7 +697,7 @@ function SettingsTab({ league, sub, onSub, onChanged }) {
 // ── המסך ───────────────────────────────────────────────────────────
 const TABS = [['status', 'מצב'], ['weeks', 'שבועות'], ['members', 'חברים'], ['settings', 'הגדרות']];
 
-export default function ManageView({ league, onLeagueChanged }) {
+export default function ManageView({ league, onLeagueChanged, active = true }) {
   // "settings:pay" = הלשונית הגדרות, ישר במסך התשלום
   const [at, setAt] = useState('status');
   const [tab, sub = null] = at.split(':');
@@ -703,6 +707,7 @@ export default function ManageView({ league, onLeagueChanged }) {
     const top = rootRef.current ? rootRef.current.getBoundingClientRect().top : 0;
     if (top < 0) window.scrollTo(0, window.scrollY + top - 8);
   };
+  useBackClose(active && tab === 'settings' && !!sub, () => setTab('settings'));
   const rootRef = useRef(null);
   const introKey = league ? `manage_intro:${league._id}` : '';
   const [intro, setIntro] = useState(() => {
@@ -728,7 +733,7 @@ export default function ManageView({ league, onLeagueChanged }) {
         ))}
       </div>
       {tab === 'status' && <ManageStatus league={league} onTab={setTab} />}
-      {tab === 'weeks' && <WeeksTab league={league} />}
+      {tab === 'weeks' && <WeeksTab active={active} league={league} />}
       {tab === 'members' && <ManageMembers league={league} onTab={setTab} />}
       {tab === 'settings' && <SettingsTab league={league} sub={sub} onSub={(k) => setTab(k ? `settings:${k}` : 'settings')} onChanged={onLeagueChanged} />}
     </div>

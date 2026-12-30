@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { api } from '../../services/api';
 import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import TeamLogo from '../TeamLogo';
@@ -33,6 +34,7 @@ const addDays = (d, n) => {
 };
 
 function ImportMatchesModal({ week, previousWeek = null, leagues, adminId, onClose, onImported }) {
+  useBackClose(true, onClose);
   const importableLeagues = useMemo(
     () => (leagues || []).filter((l) => l.footballDataCode || l.scores365CompetitionId || l.sportsDbLeagueId || l.sofaScoreTournamentId || l.espnLeagueCode),
     [leagues]

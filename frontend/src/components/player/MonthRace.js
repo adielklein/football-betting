@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { createPortal } from 'react-dom';
 import { avatarUrl, getAvatar } from '../../avatars';
 import { reducedMotion } from '../../services/motion';
@@ -148,11 +149,7 @@ export default function MonthRace({ race, userId, month, onClose, onSummary }) {
   const end = d ? INTRO + d.n * stepSeconds(d.n) + 0.6 : 0;
 
   useEffect(() => { if (d) reportActivity('wrapped_view', { ref: `המרוץ של ${name}` }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBackClose(true, onClose);
 
   useEffect(() => {
     const el = canvas.current;

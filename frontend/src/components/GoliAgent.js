@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useBackClose } from '../services/backClose';
 import AgentCharts from './AgentCharts';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
@@ -145,6 +146,7 @@ export default function GoliAgent({ scope = 'default' }) {
     setOpen(false);
     toast.success?.('רובוגול חזר למקום 👇');
   };
+  useBackClose(open, () => (hist ? setHist(null) : setOpen(false)));
   const tapOpen = () => { if (Date.now() - dragEnd.current < 400) return; setChirp(''); setOpen(true); };
   const [look, setLook] = useState(0);    // לאן העיניים מסתכלות (-1..1)
   const [mood, setMood] = useState('idle');

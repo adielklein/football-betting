@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useBackClose } from '../../services/backClose';
 import ExtraTimeManage from '../ExtraTimeManage';
 import { useWeekRules } from '../player/Boost';
 import { scoreFieldProps } from '../../services/scoreInput';
@@ -52,6 +53,14 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
   const [customNotificationTitle, setCustomNotificationTitle] = useState("");
   const [customNotificationBody, setCustomNotificationBody] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const closeActivation = () => {
+    setShowActivationDialog(false);
+    setSendPushNotifications(true);
+    setNotificationImage(null);
+    setCustomNotificationTitle("");
+    setCustomNotificationBody("");
+  };
+  useBackClose(showActivationDialog, () => closeActivation());
   const [createWeekOpen, setCreateWeekOpen] = useState(false);
   const [addMatchOpen, setAddMatchOpen] = useState(false);
   const [matchListOpen, setMatchListOpen] = useState(true);
@@ -1959,13 +1968,7 @@ function WeeksManagement({ selectedWeek: parentSelectedWeek, onWeekSelect, user 
 
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexShrink: 0, paddingTop: '1rem', borderTop: '1px solid #dee2e6' }}>
               <button
-                onClick={() => {
-                  setShowActivationDialog(false);
-                  setSendPushNotifications(true);
-                  setNotificationImage(null);
-                  setCustomNotificationTitle("");
-                  setCustomNotificationBody("");
-                }}
+                onClick={closeActivation}
                 className="btn"
                 style={{
                   backgroundColor: '#6c757d',

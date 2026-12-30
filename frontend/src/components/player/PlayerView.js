@@ -538,7 +538,7 @@ function PlayerView({ user, onLogout, onThemeChange, onProfileChange }) {
           ))}
 
           {currentLeague?.role === 'manager' && tabPane('manage', (
-            <ManageView league={currentLeague} onLeagueChanged={(x) => setLeagueInfo((info) => info && ({
+            <ManageView active={activeTab === 'manage'} league={currentLeague} onLeagueChanged={(x) => setLeagueInfo((info) => info && ({
               ...info, leagues: info.leagues.map((l) => (String(l._id) === String(x._id) ? { ...l, ...x, role: l.role } : l))
             }))} />
           ))}

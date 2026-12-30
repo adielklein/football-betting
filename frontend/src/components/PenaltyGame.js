@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useBackClose } from '../services/backClose';
 import { createGoalScene } from './goalScene';
 import { shotFromGesture, isGoal, OUTCOME_TEXT } from '../services/penalty';
 import { reducedMotion } from '../services/motion';
@@ -71,11 +72,7 @@ function PenaltyGame({ onClose, online = false, scene: sharedScene = null }) {
   }, [sharedScene]);
 
   // Escape סוגר
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBackClose(true, onClose);
 
   // ===== מחוות =====
   // אצבע: אירועי מגע (touch). בטלפון אמיתי הדפדפן מבטל לפעמים אירועי

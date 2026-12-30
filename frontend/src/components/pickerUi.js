@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useBackClose } from '../services/backClose';
 
 // החלקים המשותפים לבוררים הנפתחים של מסך הניהול: מראה הרשימה, מראה
 // השורה, והסגירה. שני הבוררים - תחרות ושבוע - חולקים אותם כדי שיישארו
@@ -58,6 +59,7 @@ const LIFT_Z = 50;
 
 const useDismiss = (open, close) => {
   const boxRef = useRef(null);
+  useBackClose(open, close);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -65,15 +67,12 @@ const useDismiss = (open, close) => {
     const onPointer = (e) => {
       if (boxRef.current && !boxRef.current.contains(e.target)) close();
     };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
 
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('touchstart', onPointer);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('touchstart', onPointer);
-      document.removeEventListener('keydown', onKey);
     };
   }, [open, close]);
 

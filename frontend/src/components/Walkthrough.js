@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useBackClose } from '../services/backClose';
 import { reducedMotion } from '../services/motion';
 import GoliSprite from './GoliSprite';
 import { teamScarf } from './goliScarf';
@@ -128,11 +129,11 @@ export default function Walkthrough({ steps, onTab, onClose }) {
   const next = useCallback(() => (last ? finish(true) : setIndex((i) => i + 1)), [last, finish]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
 
-  // מקלדת: Esc מדלג, חצים מעבירים (בעברית "הבא" הוא שמאלה)
+  useBackClose(true, () => finish(false));
+  // מקלדת: חצים מעבירים (בעברית "הבא" הוא שמאלה)
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') finish(false);
-      else if (e.key === 'ArrowLeft' || e.key === 'Enter') { e.preventDefault(); next(); }
+      if (e.key === 'ArrowLeft' || e.key === 'Enter') { e.preventDefault(); next(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); prev(); }
     };
     window.addEventListener('keydown', onKey);

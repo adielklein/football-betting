@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../../config';
 import { leagueImageUrl, switchLeague, inviteLink, clearPendingJoin } from '../../services/leagueStore';
@@ -26,11 +27,7 @@ export function LeagueBadge({ league, size = 28, ring = false }) {
 
 // חלון מלמטה (כמו "להוסיף ליומן")
 export function Sheet({ title, sub, onClose, children, labelId = 'league-sheet-title', z = 10450 }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBackClose(true, onClose);
   return createPortal(
     <div role="dialog" aria-modal="true" aria-labelledby={labelId} dir="rtl" onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: z, background: 'rgba(0,0,0,0.42)', display: 'flex', alignItems: 'flex-end' }}>
       <div onClick={(e) => e.stopPropagation()} style={{

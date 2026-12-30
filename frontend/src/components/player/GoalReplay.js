@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useBackClose } from '../../services/backClose';
 import { createPortal } from 'react-dom';
 import { shirtsForMatch } from '../../data/kits';
 import { reportActivity } from '../../services/activity';
@@ -47,11 +48,7 @@ export default function GoalReplay({ match, goal, venue, prediction, onClose }) 
   const now = view.scored ? goal.score : prev;
 
   useEffect(() => { reportActivity('stats_view', { ref: `שידור חוזר: ${goalText(goal)} · ${match.team1} - ${match.team2}` }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useBackClose(true, onClose);
 
   useEffect(() => {
     let gone = false, raf = 0, made = null, last = 0, count = 0, spent = 0, key = '';
