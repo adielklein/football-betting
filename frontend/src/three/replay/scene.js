@@ -195,11 +195,14 @@ export function createReplay({ canvas, overlay, goal, shirts, venue }) {
     trail(p.shotU(t), 0.75 * (1 - sm(t, TG + 0.1, TG + 0.5)), 0.055);
     return t;
   });
+  const apart = Math.abs(px - K.x1) > 1.6 && ((K.mode === 'dive' && K.s !== Math.sign(px - K.x0)) || K.mode === 'frozen') ? 1 : 0;
   shot('entry', 5.4, (s) => {
     const t = s < 2.4 ? Math.max(TG - 0.62, K0 + 0.03) + (s / 2.4) * (Math.min(0.62, FL - 0.03) + 0.03) : TG + 0.03 + (s - 2.4) * 0.012;
     sim(t);
     const e = sm(s, 0, 5.4);
-    cam(V(px * L(0.4, 1, e) + sway(s) * 0.02, L(1.5, 1.9, e), L(11.6, 9.6, sm(s, 0, 3))), V(px * L(0.5, 0.78, sm(s, 0, 2.4)), L(1, 0.75, e), 0), 50);
+    // השוער רחוק מהכדור (טעה בצד / נשאר במקום): פריים רחב, שיראו את שניהם
+    const mid = apart ? (px + K.x1 + (K.mode === 'dive' ? K.s * 1.1 : 0)) / 2 : 0, z = apart ? 2.4 : 0;
+    cam(V(L(px * L(0.4, 1, e), mid, apart) + sway(s) * 0.02, L(1.5, 1.9, e), L(11.6, 9.6, sm(s, 0, 3)) + z), V(L(px * L(0.5, 0.78, sm(s, 0, 2.4)), mid, apart), L(1, 0.75, e), 0), 50 + 5 * apart);
     trail(p.shotU(t), 0.5, 0.03);
     entryLabels(s);
     return t;
