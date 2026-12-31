@@ -342,3 +342,10 @@ test('שם אחד שמוכל בשני ("גיא יריב" / "גיא יריב אד
   assert.equal(r.questions.length, 0); assert.match(r.actions[0].detail, /@Guy_yariv/);
   assert.equal((await go('U1', 'הראשון', q)).actions.length, 1);
 });
+
+test('המקום בטבלה מופיע בכרטיס הייבוא, ולא נשלח לשרת עם המשחק', async () => {
+  const list = async () => [{ date: '02.01', time: '17:00', team1: 'ארסנל', team2: "צ'לסי", place1: 1, place2: 5, leagueId: 'c1' }, { date: '02.01', time: '19:00', team1: 'א', team2: 'ב', place1: null, place2: null, leagueId: 'c1' }];
+  const a = (await toActions([{ name: 'import_matches', args: { week: 'W1', competitions: ['C1'], from: '2027-01-01', to: '2027-01-03' } }], snap, { role: 'admin', fixtures: list })).actions[0];
+  assert.match(a.detail, /ארסנל \(מקום 1\) - צ'לסי \(מקום 5\)/); assert.match(a.detail, /א - ב$/);
+  assert.ok(a.steps[0].body.matches.every((m) => !('place1' in m) && !('place2' in m)));
+});

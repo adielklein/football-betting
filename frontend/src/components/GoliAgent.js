@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useBackClose } from '../services/backClose';
 import AgentCharts from './AgentCharts';
+import ImageCrop from './ImageCrop';
+import { FULL, cropPixels } from '../services/cropBox';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
 import { toast } from '../services/toast';
@@ -42,19 +44,21 @@ const QUICK = ['מה המצב?', 'תכין את השבוע הבא', 'תכין א
 // (אחרי פעולה) לא ימחק אותה
 const memory = new Map();
 
-// מקטין צילום מסך לצד ארוך של 2400px, JPEG - חד מספיק לקריאת טקסט, וקטן לשליחה
-const shrinkImage = (file) => new Promise((resolve, reject) => {
+// מקטין צילום מסך לצד ארוך של 2400px, JPEG - חד מספיק לקריאת טקסט, וקטן לשליחה.
+// box - רק החלק הזה (0-1). נחתך מהקובץ המקורי, לפני ההקטנה
+const shrinkImage = (file, box) => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
+    const c = cropPixels(box || FULL, img.width, img.height);
+    const scale = Math.min(1, 2400 / Math.max(c.w, c.h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.width * scale);
-    canvas.height = Math.round(img.height * scale);
+    canvas.width = Math.max(1, Math.round(c.w * scale));
+    canvas.height = Math.max(1, Math.round(c.h * scale));
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, c.x, c.y, c.w, c.h, 0, 0, canvas.width, canvas.height);
     URL.revokeObjectURL(url);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     resolve({ mime: 'image/jpeg', data: dataUrl.split(',')[1], url: dataUrl });
@@ -100,6 +104,7 @@ export default function GoliAgent({ scope = 'default' }) {
   const inputRef = useRef(null);
   const saved = useRef(mem.saved); // מזהים שנוצרו בהצעות קודמות (השבוע החדש)
   const listRef = useRef(null);
+  const [cropping, setCropping] = useState(false); // חלון החיתוך פתוח
   const [image, setImage] = useState(null); // { mime, data, url } - צילום מסך לצרף
   const fileRef = useRef(null);
   const still = reducedMotion();
@@ -285,7 +290,12 @@ export default function GoliAgent({ scope = 'default' }) {
   // צילום מסך (למשל רשימת משחקים מוואטסאפ): מוקטן לפני השליחה
   const pickImage = async (file) => {
     if (!file) return;
-    try { setImage(await shrinkImage(file)); } catch (e) { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
+    try { const pic = await shrinkImage(file); setImage({ ...pic, file, full: pic.url, box: null }); } catch (e) { toast.error?.('לא הצלחתי לקרוא את התמונה'); }
+  };
+  // חיתוך מהקובץ המקורי. אפשר לחזור ולשנות, או לחזור לתמונה המלאה
+  const applyCrop = async (box) => {
+    setCropping(false);
+    try { const pic = await shrinkImage(image.file, box); setImage((cur) => cur && { ...cur, ...pic, box }); } catch (e) { toast.error?.('החיתוך לא הצליח'); }
   };
 
   // עריכת הודעה: ההודעה וכל מה שאחריה מוחלפים בגרסה החדשה
@@ -702,8 +712,9 @@ export default function GoliAgent({ scope = 'default' }) {
 
                 {image && (
                   <div className="rg-attach">
-                    <img src={image.url} alt="" />
-                    <span>צילום מסך מצורף · לשלוח כמו שהוא, לכתוב או להקליט 🎤</span>
+                    <img src={image.url} alt="" onClick={() => setCropping(true)} />
+                    <span>{image.box ? 'החלק שנבחר מצורף' : 'צילום מסך מצורף'} · לשלוח, לכתוב או להקליט 🎤</span>
+                    <button type="button" className="rg-crop" onClick={() => setCropping(true)}>✂️ {image.box ? 'שינוי' : 'חיתוך'}</button>
                     <button type="button" onClick={() => setImage(null)} aria-label="הסרת התמונה">✕</button>
                   </div>
                 )}
@@ -751,6 +762,7 @@ export default function GoliAgent({ scope = 'default' }) {
               </div>
             </>
           )}
+          {open && cropping && image && <ImageCrop url={image.full} start={image.box} onDone={applyCrop} onClose={() => setCropping(false)} />}
           {open && vizIdx >= 0 && allCharts.length > 0 && (
             <AgentCharts charts={allCharts} index={vizIdx} onIndex={(i) => setViz(allCharts[i]?.id ?? null)} onClose={() => setViz(null)} />
           )}
@@ -1083,6 +1095,7 @@ button.rg-think__h{border:none;background:none;font:inherit;font-weight:700;colo
 .rg-attach img{width:40px;height:40px;object-fit:cover;border-radius:9px}
 .rg-attach span{flex:1}
 .rg-attach button{border:none;background:none;color:#cbe7f5;font-size:15px;cursor:pointer}
+.rg-attach button.rg-crop{border:1px solid rgba(34,211,238,.45);background:rgba(34,211,238,.12);border-radius:999px;padding:7px 12px;min-height:36px;font:800 13px/1 inherit;font-family:inherit;white-space:nowrap}
 .rg-input{display:flex;align-items:flex-end;gap:7px;padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px) * 0);border-top:1px solid rgba(255,255,255,.07)}
 .rg-input textarea{flex:1;min-width:0;min-height:44px;margin:0;padding:10px 15px;box-sizing:border-box;resize:none;display:block;line-height:1.4;font-family:inherit;border-radius:22px;border:1px solid rgba(255,255,255,.14);
   background:rgba(255,255,255,.06);color:#f1faff;font-size:16px;font-family:inherit;outline:none;transition:border-color .2s,box-shadow .2s}

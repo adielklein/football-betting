@@ -227,6 +227,9 @@ async function loadTables(ids) {
   return out;
 }
 
+// "מקום 3" של שתי הקבוצות בטבלה של התחרות. עונה שעוד לא התחילה או גביע בלי טבלה - כלום
+const placesOf = (table, id1, id2) => [id1, id2].map((id) => { const t = table?.get(Number(id)); return t && t.played > 0 && t.position > 0 ? t.position : null; });
+
 const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]);
 
 const isYmd = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
@@ -304,8 +307,9 @@ async function search(args, { leagueId, userId, competitions, refFor = () => und
   const view = (r) => {
     const { f } = r;
     const o = f.odds;
+    const [p1, p2] = placesOf(tables.get(f.competitionId), f.home.id, f.away.id);
     const out = {
-      ref: refFor(f), match: `${f.home.name} - ${f.away.name}`, when: whenOf(f.kickoffIso), competition: f.competition,
+      ref: refFor(f), match: `${f.home.name}${p1 ? ` (מקום ${p1})` : ''} - ${f.away.name}${p2 ? ` (מקום ${p2})` : ''}`, when: whenOf(f.kickoffIso), competition: f.competition,
       round: f.round || undefined, interest: r.level, why: r.why,
       table: [place(f, f.home), place(f, f.away)].filter(Boolean).join(', ') || undefined,
       odds: o?.homeWin && o?.draw && o?.awayWin ? `1: ${o.homeWin}, X: ${o.draw}, 2: ${o.awayWin}` : undefined,
@@ -334,4 +338,4 @@ async function search(args, { leagueId, userId, competitions, refFor = () => und
   };
 }
 
-module.exports = { upcomingMatches, loadPrefs, generalScore, personalScore, habitsOf, rank, rangeOf, levelOf, RIVALRIES };
+module.exports = { loadTables, withTimeout, placesOf, upcomingMatches, loadPrefs, generalScore, personalScore, habitsOf, rank, rangeOf, levelOf, RIVALRIES };

@@ -142,7 +142,7 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
       seen.add(f.externalId);
       const fr = 'F' + (Object.keys(refs.F).length + 1);
       refs.F[fr] = f;
-      lines.push(`- ${fr}: ${f.date} ${f.time} · ${f.team1} - ${f.team2} · ${compName.get(String(f.leagueId)) || ''}`);
+      lines.push(`- ${fr}: ${f.date} ${f.time} · ${withPlaces(f)} · ${compName.get(String(f.leagueId)) || ''}`);
     }
   }
   lines.push('');
@@ -492,13 +492,13 @@ ${snap.role === 'admin' ? `- יש לך כלי כמעט לכל פעולה של מ
 - "פתח שבוע" / "תכין את הסופ"ש": create_week עם השם המומלץ לחלון (אלא אם המנהל ביקש שם אחר), ואז ייבוא משחקים עם week "new". אל תפתח להימורים (activate_week) אלא אם ביקשו במפורש.
 - "המשחקים של סופ"ש X" / "כמו בליגה הראשית" / "אותם משחקים כמו אצל המנהל הראשי": אם יש שבוע כזה ברשימת "שבועות בליגה הראשית" - copy_main_week מהשבוע הזה (ואם צריך, קודם create_week עם אותו שם ואז week "new"). אל תבחר משחקים בעצמך במקרה כזה. אם השבוע המבוקש לא ברשימה - אמור זאת ושאל.
 - לעולם אל תמציא משחקים. המשחקים שקיימים באמת הם רק אלה ברשימות "משחקים ב-365" בתמונת המצב, ומה שחזר מ-upcoming_matches. "המשחקים הגדולים", "רק X ו-Y", "10 משחקים" - בחר מהרשימה ב-import_fixtures (לפי F...). אם ביקשו משחק שלא ברשימה (למשל ריאל-ברצלונה כשהוא לא משוחק בחלון) - אמור שהוא לא משוחק בחלון הזה ואל תציע אותו.
-- לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה.
+- לפני ההצעה כתוב בקצרה את המשחקים שבחרת, בדיוק כמו ברשימה. בכל פעם שאתה מציע או ממליץ על משחקים, כתוב ליד כל קבוצה את המקום שלה בטבלה, כמו שהוא מופיע: "ארסנל (מקום 1) - צ'לסי (מקום 5)". חסר מקום (גביע, או שהטבלה לא הגיעה) - כתוב בלי, ואל תשלים מהידע שלך.
 - "המשחקים הגדולים": קודם משחקים בין שתי קבוצות גדולות ודרבים, ואחריהם משחקים של קבוצה גדולה. גדולות באירופה: ריאל מדריד, ברצלונה, אתלטיקו, באיירן, דורטמונד, לייפציג, לברקוזן, ליברפול, מנצ'סטר סיטי, מנצ'סטר יונייטד, ארסנל, צ'לסי, טוטנהאם, אינטר, מילאן, יובנטוס, נאפולי, רומא, PSG. בליגת העל: מכבי תל אביב, מכבי חיפה, הפועל באר שבע, בית"ר ירושלים, הפועל תל אביב. עדיף לגוון בין הליגות.
 - "איזה משחקים מעניינים יש?" / "מה יש השבוע?" / "מה לראות?" / "מתי X משחקת?": תמיד upcoming_matches (ברירת מחדל 7 ימים), ולא הרשימות שבתמונת המצב - הן מכסות רק חלק מהימים. התשובה:
   1. משפט פתיחה אחד על השבוע. אם חזר mustMention - חובה לכתוב אותו מיד אחריו, עם כל התחרויות שבו.
   2. "🔥 הכי מעניינים" - 4 עד 6 משחקים מ-topGeneral, לפי הסדר שחזר. דלג על "שגרתי" אם יש מספיק אחרים.
   3. "⭐ בשבילך" - 3 עד 5 משחקים מ-topForYou, לפי הסדר. משחק שכבר הופיע למעלה (alsoInGeneral) - לא שורה מלאה, רק הזכר אותו בסוף הסעיף עם הסיבה (לפי forYou).
-  כל משחק ב-2 שורות: "• ראשון 27.12 20:00 · הקבוצות (תחרות) 📺 ערוץ" (הערוץ רק אם חזר tv), ומתחתיה הסיבה במשפט קצר.
+  כל משחק ב-2 שורות: "• ראשון 27.12 20:00 · match בדיוק כמו שחזר, עם המקומות (תחרות) 📺 ערוץ" (הערוץ רק אם חזר tv), ומתחתיה הסיבה במשפט קצר.
   הסיבה - רק ממה שחזר: why, forYou, table, odds, round. אסור להוסיף ידע משלך: לא "האלופה", לא שמות אצטדיונים, לא מאמנים, פציעות, כושר או היסטוריה, ולא מספר סיבוב שלא חזר. חסרה סיבה - כתוב את המקומות בטבלה.
   4. שורה אחרונה: הצע לייבא מהם לשבוע (בלי להציע כרטיס עד שביקשו). אם saidLikes ריק - הוסף שהוא יכול לספר לך אילו קבוצות הוא אוהב ותזכור.
   שאלה ממוקדת ("מה מחר", "מתי ארסנל") - תשובה קצרה, בלי שני הסעיפים. משחקים שחזרו מהכלי אפשר לייבא ב-import_fixtures לפי ref; אם הם כבר לא ברשימה (הודעה מאוחרת יותר) - import_listed_matches עם התאריכים.
@@ -683,7 +683,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         out.push({
           type: name,
           title: `ייבוא ${list.length} משחקים ל"${w.name}"`,
-          detail: list.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
+          detail: list.map((f) => `${f.date} ${f.time} · ${withPlaces(f)}`).join('\n'),
           steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: list.map(toBulk) } }]
         });
       } else if (name === 'import_fixtures') {
@@ -693,7 +693,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         out.push({
           type: name,
           title: `ייבוא ${picked.length} משחקים ל"${w.name}"`,
-          detail: picked.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n'),
+          detail: picked.map((f) => `${f.date} ${f.time} · ${withPlaces(f)}`).join('\n'),
           steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: picked.map(toBulk) } }]
         });
       } else if (name === 'import_listed_matches') {
@@ -721,7 +721,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         out.push({
           type: name,
           title: `ייבוא ${found.length} משחקים מהרשימה ל"${w.name}"`,
-          detail: found.map((f) => `${f.date} ${f.time} · ${f.team1} - ${f.team2}`).join('\n') + (missing.length ? `\n⚠️ לא נמצאו ב-365: ${missingText}` : ''),
+          detail: found.map((f) => `${f.date} ${f.time} · ${withPlaces(f)}`).join('\n') + (missing.length ? `\n⚠️ לא נמצאו ב-365: ${missingText}` : ''),
           steps: [{ method: 'POST', path: '/matches/bulk', body: { weekId: w.id, matches: found.map(toBulk) } }]
         });
       } else if (name === 'copy_main_week') {
@@ -949,7 +949,9 @@ function chartOf(a) {
 
 // משחקים מ-365 לתחרויות בטווח, בפורמט של /matches/bulk (כמו מסך הייבוא)
 // משחק מהלוח -> גוף של /matches/bulk (בלי שדות העזר: אנגלית ותאריך מלא)
-const toBulk = ({ team1En, team2En, ymd, ...m }) => m;
+const toBulk = ({ team1En, team2En, ymd, place1, place2, ...m }) => m;
+// "ארסנל (מקום 1) - צ'לסי (מקום 5)"
+const withPlaces = (f) => `${f.team1}${f.place1 ? ` (מקום ${f.place1})` : ''} - ${f.team2}${f.place2 ? ` (מקום ${f.place2})` : ''}`;
 // משחק מהליגה הראשית -> גוף של /matches/bulk (אותו משחק, אותם יחסים)
 const copyOf = (m) => {
   const o = { team1: m.team1, team2: m.team2, date: m.date, time: m.time, leagueId: String(m.leagueId?._id || m.leagueId) };
@@ -1001,6 +1003,11 @@ async function defaultFixtures(comps, from, to) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, comps.length) }, worker));
+  // המקום בטבלה, לרשימת המשחקים ולכרטיסים. טבלה שלא הגיעה בזמן - בלי
+  const interest = require('./matchInterest');
+  const compOf = new Map(comps.map((c) => [String(c._id), Number(c.scores365CompetitionId)]));
+  const tables = await interest.withTimeout(interest.loadTables([...new Set(all.map((f) => compOf.get(f.leagueId)))]), 5000, new Map()).catch(() => new Map());
+  for (const f of all) [f.place1, f.place2] = interest.placesOf(tables.get(compOf.get(f.leagueId)), f.team1ExternalId, f.team2ExternalId);
   all.sort((a, b) => String(a.kickoffIso).localeCompare(String(b.kickoffIso)));
   return all.map(({ kickoffIso, ...m }) => m);
 }
