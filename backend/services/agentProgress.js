@@ -23,6 +23,7 @@ function readStep(call) {
   if (call.name === 'compare_player') return 'משווה את כל ההימורים על אותם משחקים';
   if (call.name === 'app_screen') return 'פותח את המסך המתאים באפליקציה';
   if (call.name === 'search_app') return 'בודק איך זה עובד באפליקציה';
+  if (call.name === 'compare_payments') return 'משווה את הצילום לתשלומים באפליקציה';
   if (call.name === 'month_status') return 'בודק מי שילם ומי משתתף בחודש';
   if (call.name === 'upcoming_matches') return `סורק את לוח המשחקים${a.team || a.competition ? ` של ${String(a.team || a.competition).slice(0, 30)}` : ''} ובודק טבלאות, ערוצים וההעדפות שלך`;
   const where = NAMES[a.collection] || a.collection || 'הנתונים';

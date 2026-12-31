@@ -18,6 +18,7 @@ const agentData = require('../services/agentData');
 const playerCompare = require('../services/playerCompare');
 const statsEngine = require('../services/statsEngine');
 const monthly = require('../services/monthStatus');
+const payers = require('../services/payersInImage');
 const { unsupported } = require('../services/numberCheck');
 const progress = require('../services/agentProgress');
 const jobs = require('../services/agentJobs');
@@ -74,6 +75,15 @@ const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
 const { hidePassword } = require('../services/passwordPurge');
 const logAction = (a) => ({ key: a.key || '', type: a.type, title: a.title, detail: hidePassword(a), image: a.image, askImage: !!a.askImage, danger: !!a.danger, hasSteps: !!a.steps?.length, state: a.steps?.length ? 'pending' : 'note' });
 const mine = (req, scope) => ({ userId: req.authUser._id, privateLeagueId: scope.leagueId });
+
+// הטקסט של צילומים קודמים בשיחה. התמונה עצמה נשלחת רק פעם אחת, ובלי זה בהודעה
+// הבאה רובוגול לא ראה כלום - והמציא מה כתוב בה
+const SEEN_MARK = '\n\n[בצילום המסך:]\n';
+async function earlierImages(req, scope) {
+  if (!isId(req.body?.chatId)) return [];
+  const chat = await AgentChat.findOne({ _id: req.body.chatId, ...mine(req, scope) }, { messages: { $slice: -30 } }).lean();
+  return (chat?.messages || []).filter((m) => m.role === 'user' && m.image && String(m.text).includes(SEEN_MARK)).slice(-2).map((m) => m.text.slice(m.text.indexOf(SEEN_MARK) + SEEN_MARK.length));
+}
 
 async function saveTurn(req, scope, snap, { user, model }) {
   const id = req.body?.chatId;
@@ -234,10 +244,13 @@ router.post('/chat', async (req, res) => {
     if (image) emit('step', 'קורא את צילום המסך');
     if (audio) emit('step', 'מקשיב להודעה הקולית');
     emit('step', 'אוסף את נתוני הליגה');
-    const [snap, seen] = await Promise.all([
+    const [snap, seen, earlier] = await Promise.all([
       agent.buildSnapshot({ ...scope, userId: req.authUser._id }),
-      image ? require('../services/imageText').readImage({ mime: image.mime, data: image.data.replace(/^data:[^,]*,/, '') }) : null
+      image ? require('../services/imageText').readImage({ mime: image.mime, data: image.data.replace(/^data:[^,]*,/, '') }) : null,
+      earlierImages(req, scope).catch(() => [])
     ]);
+    const onScreen = seen || earlier[earlier.length - 1] || null; // הצילום שמדברים עליו
+    if (earlier.length) turns[turns.length - 1].parts.push({ text: `(צילומי מסך שהמנהל שלח קודם בשיחה, הטקסט שבהם מילה במילה:\n\n${earlier.join('\n\n---\n\n')})` });
     if (seen) {
       const last = turns[turns.length - 1];
       last.parts.splice(1, 0, { text: `הטקסט שבצילום המסך, כפי שהועתק מילה במילה:\n\n${seen}\n` });
@@ -303,6 +316,7 @@ router.post('/chat', async (req, res) => {
           try {
             data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
               : c.name === 'stats' ? await statsEngine.stats(c.args || {}, snap)
+              : c.name === 'compare_payments' ? await payers.comparePayments(c.args || {}, { leagueId: snap.leagueId, seen: onScreen })
               : c.name === 'month_status' ? await monthly.monthStatus(c.args || {}, { leagueId: snap.leagueId })
               : c.name === 'compare_player' ? await playerCompare.comparePlayer(c.args || {}, { leagueId: snap.leagueId, leagueName: snap.leagueName, refs: snap.refs.U })
               : c.name === 'app_screen' ? await require('../services/appScreens').readScreen(c.args || {}, snap, { auth: req.headers.authorization })
@@ -319,6 +333,7 @@ router.post('/chat', async (req, res) => {
             const chart = statsEngine.statsChart(data, c.args || {});
             if (chart) { allCalls.push({ name: 'show_chart', args: chart }); const b = statsEngine.basisText(data); if (b) basis.add(b); }
           }
+          if (c.name === 'compare_payments') { const chart = payers.compareChart(data); if (chart) allCalls.push({ name: 'show_chart', args: chart }); }
           if (c.name === 'month_status') { const chart = monthly.monthChart(data); if (chart) allCalls.push({ name: 'show_chart', args: chart }); }
           // הטבלה של ההשוואה נבנית מהנתונים עצמם, לא ממה שהמודל מעתיק
           if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) allCalls.push({ name: 'show_chart', args });
@@ -421,7 +436,7 @@ router.post('/chat', async (req, res) => {
     const thinkMs = Date.now() - thinkStarted;
     const shown = steps.map((x) => (x.type === 'thought' ? '💭 ' : '') + x.text).slice(0, 40);
     const chatId = await saveTurn(req, scope, snap, {
-      user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? `\n\n[בצילום המסך:]\n${seen}` : ''), voice: !!audio, image: !!image },
+      user: { role: 'user', text: (audio ? (heard || 'הודעה קולית') : String(req.body.messages[req.body.messages.length - 1].text || '').slice(0, 2000)) + (seen ? SEEN_MARK + seen : ''), voice: !!audio, image: !!image },
       model: { role: 'model', text: reply, model: result.model, actions: actions.map(logAction), charts: made.charts || [], ...(shown.length ? { steps: shown, thinkMs } : {}) }
     }).catch((e) => { console.warn('🤖 [agent] שמירת שיחה:', e.message); return null; });
     const payload = { reply, heard, actions, charts: made.charts || [], chatId, model: result.model, role: scope.role, league: snap.leagueName, ...(shown.length ? { steps: shown, thinkMs } : {}) };
