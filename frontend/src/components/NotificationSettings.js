@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { toast } from '../services/toast';
 import { syncPushSubscription } from '../services/pushSync';
 import { askNotificationPermission } from '../services/notifyPermission';
+import { pushHelp } from '../services/pushHelp';
 import { API_URL as API_BASE } from '../config';
 
 // שורת מתג אחת. הופקה מהמתג שהיה כאן inline, כדי שכל ההתראות ייראו אותו
@@ -63,6 +64,7 @@ function NotificationSettings({ user, embedded = false }) {
   });
   const [loading, setLoading] = useState(false);
   const [showSettings, setShowSettings] = useState(embedded);
+  const [help, setHelp] = useState(null); // צעדים לתיקון, אחרי הפעלה שנכשלה (pushHelp)
 
   const API_URL = API_BASE;
 
@@ -151,7 +153,9 @@ function NotificationSettings({ user, embedded = false }) {
 
   const subscribeToPush = async () => {
     setLoading(true);
+    setHelp(null);
     let step = 'permission';
+    let silent = false; // בקשת ההרשאה לא ענתה, וממשיכים ישר להרשמה
     try {
       const userId = getUserId();
       if (!userId) { toast.error('שגיאה: לא ניתן לזהות את המשתמש'); return; }
@@ -170,11 +174,14 @@ function NotificationSettings({ user, embedded = false }) {
         new Promise((r) => setTimeout(() => r('no-answer'), 8000))
       ]);
       if (permission === 'no-answer') {
-        reportPushFailure('permission', 'no answer after 8s - trying subscribe directly');
+        // לא מדווחים עדיין: אם ההרשמה תצליח, אין כאן תקלה
+        silent = true;
         permission = 'granted';
       }
       if (permission !== 'granted') {
-        toast.warning(permission === 'denied'
+        const steps = pushHelp(navigator.userAgent, 'permission');
+        if (steps) setHelp(steps);
+        else toast.warning(permission === 'denied'
           ? 'ההתראות חסומות. פתחו בהגדרות הטלפון: אפליקציות ← כרום (או האפליקציה) ← התראות, ואפשרו'
           : 'יש לאשר התראות בדפדפן');
         reportPushFailure('permission', permission);
@@ -213,8 +220,10 @@ function NotificationSettings({ user, embedded = false }) {
       }
     } catch (error) {
       const s = error?.step || step;
-      toast.error(STEP_HELP[s] || ('שגיאה בהפעלת התראות: ' + error.message));
-      reportPushFailure(s, error);
+      const steps = pushHelp(navigator.userAgent, s);
+      if (steps) setHelp(steps);
+      else toast.error(STEP_HELP[s] || ('שגיאה בהפעלת התראות: ' + error.message));
+      reportPushFailure(s, silent ? `${error?.message || error} (permission prompt never answered)` : error);
     } finally {
       setLoading(false);
     }
@@ -409,6 +418,15 @@ function NotificationSettings({ user, embedded = false }) {
               </>
             )}
           </div>
+
+          {help && !isSubscribed && (
+            <div role="alert" style={{ marginTop: '0.6rem', padding: '0.65rem 0.8rem', borderRadius: '12px', background: 'var(--warn-bg, #fff3cd)', color: 'var(--warn-fg, #7a5200)', fontSize: 'var(--fs-sm)', lineHeight: 1.5 }}>
+              <b>🔕 {help.title}</b>
+              <ol style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.2rem' }}>
+                {help.steps.map((x) => <li key={x} style={{ marginBottom: '0.2rem' }}>{x}</li>)}
+              </ol>
+            </div>
+          )}
 
           <div style={{ height: '0.5rem' }} />
           {/* ההגדרות מופיעות רק אחרי ההפעלה: לפניה המתגים לא עושים כלום,

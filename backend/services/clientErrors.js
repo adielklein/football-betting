@@ -25,9 +25,11 @@ const fingerprintOf = ({ kind, screen, message }) => crypto.createHash('sha1')
 const deviceOf = (ua, model) => {
   const m = String(model || '').trim() || modelFromUserAgent(ua);
   const p = platformFromUserAgent(ua);
-  const browser = /CriOS|Chrome/i.test(ua || '') ? 'Chrome' : /Safari/i.test(ua || '') ? 'Safari' : /Firefox/i.test(ua || '') ? 'Firefox' : '';
+  // הדפדפן של סמסונג (ואחרים על בסיס כרום) כותב גם Chrome, ולכן הוא נבדק קודם
+  const browser = /SamsungBrowser/i.test(ua || '') ? 'Samsung Internet' : /EdgA?\//i.test(ua || '') ? 'Edge' : /CriOS|Chrome/i.test(ua || '') ? 'Chrome' : /Safari/i.test(ua || '') ? 'Safari' : /Firefox/i.test(ua || '') ? 'Firefox' : '';
   const ios = (String(ua || '').match(/OS (\d+)_/) || [])[1];
-  const android = (String(ua || '').match(/Android (\d+)/) || [])[1];
+  // "Android 10; K" הוא ערך קבוע שדפדפנים חדשים שולחים, לא הגרסה של הטלפון
+  const android = /Android 10; K\)/.test(ua || '') ? '' : (String(ua || '').match(/Android (\d+)/) || [])[1];
   const os = ios ? `iOS ${ios}` : android ? `Android ${android}` : '';
   return [m || p || 'לא ידוע', os, browser].filter(Boolean).join(' · ');
 };

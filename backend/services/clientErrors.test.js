@@ -16,3 +16,10 @@ test('מכשיר וכותרת', () => {
   assert.strictEqual(titleOf({ kind: 'api', message: 'POST /api/bets → 500' }), 'שמירת הימור נכשלה');
   assert.strictEqual(titleOf({ kind: 'push' }), 'הרשמה להתראות נכשלה');
 });
+
+test('הדפדפן של סמסונג לא מוצג ככרום, ו"Android 10; K" לא מוצג כגרסה', () => {
+  const K = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)';
+  assert.strictEqual(deviceOf(`${K} SamsungBrowser/31.0 Chrome/148.0.0.0 Mobile Safari/537.36`), 'אנדרואיד · Samsung Internet');
+  assert.strictEqual(deviceOf(`${K} Chrome/148.0.0.0 Mobile Safari/537.36`), 'אנדרואיד · Chrome');
+  assert.match(deviceOf('Mozilla/5.0 (Linux; Android 13; SM-S901B) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36'), /Android 13 · Chrome$/);
+});
