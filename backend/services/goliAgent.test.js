@@ -279,6 +279,22 @@ test('exclude_player: החרגה והחזרה לחודש', async () => {
   assert.equal(r.actions[1].steps[0].method, 'DELETE');
 });
 
+test('confirm_payments: כרטיס אחד לכל הממתינים, לפי המסד ולא לפי המודל', async () => {
+  const payments = async () => [{ userId: 'u1', name: 'דנה', status: 'pending' }, { userId: 'u2', name: 'רון', status: 'pending' }, { userId: 'u3', name: 'גיא', status: 'paid' }];
+  const go = async (args, role = 'admin') => toActions([{ name: 'confirm_payments', args: { month: '2026-12', ...args } }], snap2, { role, fixtures, payments });
+  const all = await go({ all_pending: true });
+  assert.equal(all.actions.length, 1);
+  assert.deepEqual(all.actions[0].steps, ['u1', 'u2'].map((id) => ({ method: 'PUT', path: `/payments/league/L1/${id}`, body: { status: 'paid', month: '2026-12' } })));
+  assert.match(all.actions[0].title, /דצמבר 2026 \(2 שחקנים\)/);
+  assert.deepEqual((await go({ all_pending: true, except: ['U1'] })).actions[0].steps.map((s) => s.path), ['/payments/league/L1/u2']);
+  assert.deepEqual((await go({ all_pending: true, except: ['U99'] })).dropped, ['confirm_payments']);
+  assert.equal((await go({ users: ['U1'] })).actions[0].steps.length, 1);
+  const c = await go({ users: ['U1'], cancel: true });
+  assert.ok(c.actions[0].danger); assert.equal(c.actions[0].steps[0].body.status, 'none');
+  assert.deepEqual((await go({ all_pending: true }, 'manager')).dropped, ['confirm_payments']);
+  assert.equal((await toActions([{ name: 'confirm_payments', args: { all_pending: true } }], snap2, { role: 'admin', fixtures, payments: async () => [] })).actions[0].type, 'note');
+});
+
 test('פושים: בלי תמונה - הכרטיס מציע להוסיף אחת', async () => {
   const r = await toActions([
     { name: 'push_users', args: { users: ['U1'], title: 'היי', body: 'תהמרי' } },

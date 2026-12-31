@@ -31,6 +31,11 @@ const MAX_AUDIO_B64 = 3 * 1024 * 1024;
 const b64ok = (d) => /^[A-Za-z0-9+/=]+$/.test(d.slice(0, 200));
 // "הנה ההצעה, אפשר לאשר למטה" בלי כרטיס
 const PROMISED = /הנה ההצעה|אפשר לאשר|לאשר למטה/;
+// הבטיח כרטיס ובסוף אין אף אחד: מורידים את ההבטחה ואומרים את האמת
+const withoutPromise = (text) => {
+  const kept = text.split('\n').filter((l) => !PROMISED.test(l) && !/כרטיס/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return `${kept ? `${kept}\n\n` : ''}⚠️ לא הצלחתי להכין לזה כפתור אישור. אפשר לנסח את הבקשה אחרת, או לעשות את זה ישירות במסך הניהול.`;
+};
 const HEARD = /^\s*שמעתי:\s*(.+?)\s*(?:\n|$)/;
 const PER_MINUTE = 6;
 const PER_DAY = 120;
@@ -359,18 +364,19 @@ router.post('/chat', async (req, res) => {
     result = { ...result, calls: [...allCalls, ...(result.calls || []).filter((c) => !agent.READ_TOOLS.has(c.name))] };
 
     // המודל כתב "הנה ההצעה" אבל לא קרא לאף כלי - שואלים שוב, הפעם חייב לקרוא
-    if (!(result.calls || []).length && PROMISED.test(result.text || '')) {
+    // (גרף שצורף לבד הוא לא כרטיס - גם אז שואלים שוב)
+    if (!(result.calls || []).some((c) => c.name !== 'show_chart') && PROMISED.test(result.text || '')) {
       console.warn(`🤖 [agent] ${result.model} הבטיח הצעה בלי כלי - מנסה שוב`);
       emit('step', 'מכין את ההצעה');
       try {
         const again = await gemini.generate({
           systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
           contents: [...turns, { role: 'model', parts: [{ text: result.text }] }, { role: 'user', parts: [{ text: 'לא הופיע כרטיס. הצע את זה עכשיו דרך הכלי המתאים.' }] }],
-          tools: [{ functionDeclarations: tools }],
+          tools: [{ functionDeclarations: tools.filter((t) => !agent.READ_TOOLS.has(t.name) && t.name !== 'show_chart') }],
           toolConfig: { functionCallingConfig: { mode: 'ANY' } },
           generationConfig: { temperature: 0.2, maxOutputTokens: 4000 }
         }, { prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'], race: 2, raceMs: 20000, budgetMs: 30000 });
-        if ((again.calls || []).length) result = { ...again, text: result.text };
+        if ((again.calls || []).length) result = { ...again, text: result.text, calls: [...(result.calls || []), ...again.calls] };
       } catch (e) { console.warn('🤖 [agent] ניסיון חוזר נכשל:', e.message); }
     }
     // תמונה להודעה: עולה לשרת התמונות רק אם המודל ביקש לצרף אותה (פעם אחת)
@@ -396,6 +402,7 @@ router.post('/chat', async (req, res) => {
     if (dropped.length) console.warn(`🤖 [agent] ${scope.role}: נפסלו ${dropped.join(', ')}`);
     // משתמש לא חד-משמעי: שואלים, ולא "הנה ההצעה"
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
+    else if (!actions.length && PROMISED.test(reply)) { console.warn(`🤖 [agent] ${result.model}: הבטחה בלי כרטיס - תוקן בתשובה`); reply = withoutPromise(reply); }
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, אפשר לפתוח בלחיצה למטה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
     if (doubt.length) reply += `\n\n⚠️ לא מצאתי בנתונים את המספרים: ${doubt.slice(0, 5).join(', ')}. כדאי לסמוך על הטבלה.`;
     if (sources.some((s) => s.name === 'query_data' && s.data.truncated)) reply += '\n\n⚠️ חלק מהרשימות שקראתי חזרו חלקיות.';

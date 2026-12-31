@@ -376,6 +376,13 @@ const ADMIN_ONLY_TOOLS = [
     user: S('כינוי המשתמש U...'), exclude: { type: 'BOOLEAN', description: 'true להחריג, false להחזיר' },
     month: N('חודש 1-12 (ברירת מחדל: החודש הנוכחי)')
   }, ['user', 'exclude']),
+  fn('confirm_payments', 'אישור תשלום חודשי בליגה הזו (או ביטול סימון). כרטיס אחד לכל השחקנים יחד. "כל מי שסימן" - all_pending, בלי למנות שמות: השרת יודע מי ממתין', {
+    all_pending: { type: 'BOOLEAN', description: 'true = כל מי שסימן ששילם וממתין לאישור' },
+    users: { type: 'ARRAY', items: S('כינוי משתמש U...'), description: 'רק שחקנים מסוימים, גם אם לא סימנו (למשל שילמו במזומן)' },
+    except: { type: 'ARRAY', items: S('כינוי משתמש U...'), description: 'עם all_pending: את מי לא לאשר' },
+    month: S('חודש: YYYY-MM, שם חודש או "last" (ברירת מחדל: החודש הנוכחי)'),
+    cancel: { type: 'BOOLEAN', description: 'true = לבטל את הסימון (יחזור ל"לא שולם") - רק עם users, ורק אם ביקשו' }
+  }),
   fn('push_users', 'הודעת פוש למשתמשים מסוימים', {
     users: USERS, title: S('כותרת קצרה'), body: S('תוכן ההודעה'),
     use_image: { type: 'BOOLEAN', description: 'לצרף את התמונה שהמנהל צירף להודעה הזו' }
@@ -466,6 +473,7 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 כללים:
 - הטקסט מוצג כמו שהוא: בלי Markdown (בלי ** ובלי #). לרשימה - שורות שמתחילות ב-•.
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
+- פעולה שאין לך כלי בשבילה: אמור במפורש שאתה לא יכול לבצע אותה, ואיפה עושים אותה באפליקציה. אל תבטיח כרטיס או כפתור אם לא קראת לכלי.
 - השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4, X1). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
 - הכינויים (W1, M3, C2, F7, U4, X1) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
 - ${snap.role === 'admin' ? 'משתמשים: אתה יכול להציע שינוי ערכת נושא (set_user_theme), גולי (set_user_avatar), שם תצוגה (rename_user) ונעילת שם (lock_user_name), לפי רשימת המשתמשים. זהה את המשתמש לפי השם שמופיע ברשימה (שם תצוגה, לא שם המשתמש באנגלית). שאלה או פעולה על הליגה הזו - קודם חברי הליגה (★). אם אף שם ברשימה לא מתאים - אמור שלא מצאת שחקן בשם הזה בליגה, ואל תמציא שם ואל תצמיד שם פרטי לשם משפחה של מישהו אחר; אפשר להציע שמות קרובים מהרשימה, כמו שהם כתובים. כתיב שגוי סביר רק בהודעה קולית. אם יש כמה מתאימים - שאל ביניהם בלבד. "ערכה של X" / "קבוצה" / "צבעים" = ערכת נושא; "דמות" / "גולי" = set_user_avatar. בחר שם מהרשימות הקיימות בלבד. גם: הימור של שחקן (set_bet - לפי המשחק M), משתמש חדש (create_user - שם משתמש באנגלית; סיסמה רק אם נאמרה), החרגה מהטבלה החודשית והחזרה (exclude_player). סיסמאות של קיימים, תפקידים, מחיקת משתמשים וניהול ליגות אחרות - לא בידיים שלך, אפשר במסכי הניהול.' : 'אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.'}
@@ -497,6 +505,7 @@ ${snap.role === 'admin' ? `- כל שאלה על הימורים, ניחושים, 
   שורת "מבוסס על" נוספת לתשובה לבד - אל תכתוב אותה. אל תחשב בעצמך הפרשים, אחוזים או סכומים שלא חזרו: בקש אותם כמדד. אל תגיד "הכי" או "אי פעם" אם סיננת תקופה. אם יש תיקו בראש - ציין את כולם.
   שדות stats: ${require('./statsEngine').FIELD_DOC}.
   מדדי stats: ${require('./statsEngine').METRIC_DOC}.
+- אישור תשלומים ("תאשר את כל מי שסימן", "תאשר לדני", "דני שילם במזומן"): confirm_payments. לכל הממתינים - all_pending: true, בלי למנות שמות. אל תאשר ביוזמתך כשרק שאלו מי שילם - אפשר לשאול אם לאשר.
 - "מי שילם", "מי לא שילם", "מי חייב", "מי משתתף / לא משתתף החודש", "מי הוחרג": תמיד month_status, ולא query_data. כתוב את השמות והמספרים בדיוק כמו שחזרו. "שילמו" = paid. pendingApproval = סימנו ששילמו ומחכים לאישור המנהל: ציין אותם בנפרד, הם לא "לא שילמו". מי שלא משתתף בחודש לא נחשב חייב. אם חזר note - אמור אותו ואל תגיד שאף אחד לא שילם. כמה חודשים - קריאה לכל חודש. הטבלה כבר מצורפת ככפתור, לא צריך show_chart. כתוב את עיקר התשובה בטקסט, כי הטבלה לא נפתחת לבד.
 - כל שאלה אחרת על האפליקציה - יש לך גישה לתשובה, צריך רק לבחור נכון:
   מה מוצג במסך / מצב נוכחי: app_screen. איך משהו עובד, מתי, למה, מה התנאים: "מדריך האפליקציה", ואם התשובה לא כתובה שם במפורש - search_app (כמה חיפושים אם צריך). נתון שאין לו מסך: query_data. למה משהו קרה: לשלב search_app עם הנתונים, activity, audit ו-server_logs.
@@ -581,7 +590,7 @@ function sameNameUsers(snap, u, said) {
 // said: מה שהמנהל כתב או אמר (ההודעות האחרונות שלו) - לבדיקת שמות כפולים
 // image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
 // נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
-async function toActions(calls, snap, { role, fixtures = defaultFixtures, image = null, said = null, me = null } = {}) {
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, image = null, said = null, me = null } = {}) {
   const questions = [];
   const charts = [];
   const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
@@ -826,6 +835,39 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, image 
           const locked = args.locked !== false;
           out.push({ type: name, title: `${locked ? 'נעילת' : 'שחרור'} השם של ${u.name}`, detail: locked ? `${who} לא יוכל לשנות את השם בעצמו` : `${who} יוכל שוב לשנות את השם בעצמו`, steps: [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { name: u.name, username: u.username, role: u.role || 'player', nameLocked: locked } }] });
         }
+      } else if (name === 'confirm_payments') {
+        const month = require('./monthStatus').resolveMonth(args.month);
+        if (!month) throw new Error('bad month');
+        const label = `${MONTHS[Number(month.slice(5))]} ${month.slice(0, 4)}`;
+        const cancel = args.cancel === true;
+        const pick = (l) => [...new Set(Array.isArray(l) ? l : [])].map((r) => snap.refs.U?.[r]);
+        const now = new Map((await payments(snap.leagueId, month)).map((p) => [String(p.userId), p]));
+        let list;
+        if (args.all_pending && !cancel) {
+          const skip = pick(args.except);
+          if (skip.some((u) => !u)) throw new Error('bad except'); // עדיף בלי כרטיס מאשר לאשר את מי שביקשו לדלג עליו
+          const out2 = new Set(skip.map((u) => String(u._id)));
+          list = [...now.values()].filter((p) => p.status === 'pending' && !out2.has(String(p.userId))).map((p) => ({ id: String(p.userId), name: p.name }));
+          if (!list.length) { out.push({ type: 'note', title: `אין תשלומים שממתינים לאישור ל${label}`, detail: `ליגה "${snap.leagueName}"`, steps: [] }); continue; }
+        } else {
+          const us = pick(args.users);
+          if (!us.length || us.some((u) => !u)) throw new Error('bad users');
+          const twins = us.map((u) => sameNameUsers(snap, u, said)).filter(Boolean);
+          if (twins.length) {
+            for (const g of twins) { const q = `יש ${g.length} משתמשים בשם ${String(g[0].name).split(/\s+/)[0]} - למי התכוונת? ${g.map((x) => `${x.name} (@${x.username})`).join(', ')}`; if (!questions.includes(q)) questions.push(q); }
+            continue;
+          }
+          const same = cancel ? undefined : 'paid'; // מי שכבר במצב המבוקש
+          list = us.filter((u) => now.get(String(u._id))?.status !== same).map((u) => ({ id: String(u._id), name: u.name, unmarked: !cancel && !now.has(String(u._id)) }));
+          if (!list.length) { out.push({ type: 'note', title: cancel ? `אין סימון תשלום לבטל ל${label}` : `התשלום ל${label} כבר מאושר`, detail: us.map((u) => u.name).join(', '), steps: [] }); continue; }
+        }
+        const who = list.length === 1 ? `של ${list[0].name}` : `(${list.length} שחקנים)`;
+        out.push({
+          type: name, ...(cancel ? { danger: true } : {}),
+          title: `${cancel ? 'ביטול סימון' : 'אישור'} תשלום ${label} ${who}`,
+          detail: [`ליגה "${snap.leagueName}"`, ...list.map((p) => `• ${p.name}${p.unmarked ? ' (לא סימן ששילם)' : ''}`)].join('\n'),
+          steps: list.map((p) => ({ method: 'PUT', path: `/payments/league/${snap.leagueId}/${p.id}`, body: { status: cancel ? 'none' : 'paid', month } }))
+        });
       } else if (name === 'push_all') {
         const title = cleanText(args.title, 60), body = cleanText(args.body, 200);
         if (!title || !body) throw new Error('bad push');
@@ -878,6 +920,12 @@ const stamp = (iso) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}`, ymd: `${p.year}-${p.month}-${p.day}` };
 };
+async function defaultPayments(leagueId, month) {
+  const members = new Set((await require('./leagueScope').memberIds(leagueId)).map(String));
+  const rows = await require('../models/Payment').find({ privateLeagueId: leagueId, month }, 'userId status').populate('userId', 'name').lean();
+  return rows.filter((p) => p.userId && members.has(String(p.userId._id))).map((p) => ({ userId: p.userId._id, name: p.userId.name, status: p.status }));
+}
+
 async function defaultFixtures(comps, from, to) {
   const { fetchUpcomingFixtures } = require('./scores365Api');
   const all = [];
