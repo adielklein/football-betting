@@ -20,6 +20,7 @@
 
 const naming = require('./weekNaming');
 const CATALOG = require('./goliCatalog.json');
+const extra = require('./goliAdminTools');
 
 // ערכות נושא ודמויות (goliCatalog.json, נבנה מקבצי האפליקציה): המודל כותב
 // שם בעברית, וכאן הוא הופך למזהה. בלי התאמה אחת ברורה - אין הצעה
@@ -94,7 +95,7 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
   // שכל כרטיס על שבוע יראה בדיוק איזה שבוע זה
   const allIds = weeks.map((w) => w._id);
   const [matches, betters] = await Promise.all([
-    Match.find({ weekId: { $in: allIds } }, 'weekId leagueId team1 team2 date time fullDate result postponed').populate('leagueId', 'name').sort({ fullDate: 1 }).lean(),
+    Match.find({ weekId: { $in: allIds } }, 'weekId leagueId team1 team2 date time fullDate result postponed odds').populate('leagueId', 'name').sort({ fullDate: 1 }).lean(),
     Bet.aggregate([{ $match: { weekId: { $in: allIds } } }, { $group: { _id: '$weekId', users: { $addToSet: '$userId' } } }])
   ]);
 
@@ -209,6 +210,10 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
       refs.U[ur] = u;
       lines.push(`- ${ur}: ${inLeague.has(String(u._id)) ? '★ ' : ''}${u.name} (@${u.username})${u.role === 'admin' ? ' · מנהל' : ''} · ערכה: ${themeName(u.theme)} · גולי: ${avatarName(u.avatar)}${u.nameLocked ? ' · שם נעול' : ''}`);
     }
+    const leagues = await PrivateLeague.find({}, 'name isMain active deletedAt').sort({ createdAt: 1 }).limit(100).lean();
+    lines.push('', 'הליגות הפרטיות (לכלים של ליגות):');
+    refs.L = {};
+    for (const l of leagues) { const lr = 'L' + (Object.keys(refs.L).length + 1); refs.L[lr] = l; lines.push(`- ${lr}: ${l.name}${l.isMain ? ' · הראשית' : ''}${String(l._id) === String(leagueId) ? ' · הנוכחית' : ''}${l.deletedAt ? ' · מחוקה' : l.active === false ? ' · מושהית' : ''}`); }
     const byCat = new Map();
     for (const a of CATALOG.avatars) byCat.set(a.cat, [...(byCat.get(a.cat) || []), a.name]);
     lines.push('');
@@ -243,7 +248,7 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
     lines.push('', 'מסכים (app_screen):', require('./appScreens').screensText(), '', require('./appGuide').guide());
   }
 
-  return { text: lines.join('\n'), refs, info, prefs, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
+  return { text: lines.join('\n'), refs, info, prefs, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', isMain: !!league?.isMain, role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
 }
 
 // הכלי upcoming_matches: מדורג ב-matchInterest.js. כל משחק שחוזר מקבל כינוי F
@@ -343,7 +348,11 @@ const MANAGER_TOOLS = [
     boost_multiplier: N('מכפיל הבוסט: 2 או 3'),
     big_exact: { type: 'BOOLEAN', description: '🎯 בול במשחק שערים דלוק' },
     big_exact_min_goals: N('מכמה שערים במשחק הבול שווה יותר (2-12)'),
-    big_exact_points: N('כמה שווה בול כזה (4-10)')
+    big_exact_points: N('כמה שווה בול כזה (4-10)'),
+    contrarian: { type: 'BOOLEAN', description: '🐺 נגד הזרם: בונוס למי שצדק לבד' },
+    contrarian_points: N('כמה נקודות בונוס (1-3)'),
+    extra_time: { type: 'BOOLEAN', description: '⏳ הימור הארכה במשחקי נוקאאוט (רק כשהניקוד לפי 90 דקות)' },
+    extra_time_points: N('כמה שווה הימור הארכה נכון (1-5)')
   })
 ];
 // כלי קריאה: רצים מיד בשרת, והתוצאה חוזרת למודל באותה תשובה (routes/agent.js)
@@ -464,7 +473,7 @@ const ADMIN_ACTIVATE = fn('activate_week', 'פתיחת שבוע להימורים
   use_image: { type: 'BOOLEAN', description: 'לצרף להודעה את התמונה שהמנהל צירף להודעה הזו - רק אם ביקש במפורש להשתמש בה בהודעה' }
 }, ['week']);
 const toolsFor = (role) => (role === 'admin'
-  ? [...MANAGER_TOOLS.map((t) => (t.name === 'activate_week' ? ADMIN_ACTIVATE : t)), ...ADMIN_ONLY_TOOLS]
+  ? [...MANAGER_TOOLS.map((t) => (t.name === 'activate_week' ? ADMIN_ACTIVATE : t)), ...ADMIN_ONLY_TOOLS, ...extra.TOOLS]
   : MANAGER_TOOLS);
 
 const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמבול (משחק ניחושי כדורגל בין חברים) - גולי, הכדור של האפליקציה, בגרסת רובוט AI. אתה מדבר על עצמך בלשון זכר, בעברית, קצר ולעניין, עם קורטוב הומור.
@@ -473,7 +482,9 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 כללים:
 - הטקסט מוצג כמו שהוא: בלי Markdown (בלי ** ובלי #). לרשימה - שורות שמתחילות ב-•.
 - אתה לא משנה שום דבר בעצמך. כדי לשנות - קרא לכלי המתאים. כל קריאה היא רק הצעה: המנהל רואה כרטיס ומאשר באפליקציה. לעולם אל תגיד שמשהו בוצע - אמור "הנה ההצעה, אפשר לאשר למטה".
-- פעולה שאין לך כלי בשבילה: אמור במפורש שאתה לא יכול לבצע אותה, ואיפה עושים אותה באפליקציה. אל תבטיח כרטיס או כפתור אם לא קראת לכלי.
+${snap.role === 'admin' ? `- יש לך כלי כמעט לכל פעולה של מנהל: משחקים, תוצאות, שבועות, משתמשים, סיסמאות, התראות, ליגות פרטיות וחברים בהן, תשלומים, תחרויות ותקלות. חפש ברשימת הכלים לפני שאתה אומר שאי אפשר. שבוע ישן שלא בתמונת המצב: כתוב את שמו המדויק ב-week. משחק ישן: מצא אותו ב-query_data ותן את ה-_id שלו.
+- רק את אלה עושים באפליקציה עצמה: כניסה לצפייה בשם משתמש (משתמשים), החלפת הסיסמה של המנהל עצמו (הגדרות החשבון), תמונת ליגה (ניהול הליגה), והפעלת התראות במכשיר (הגדרות).
+` : ''}- פעולה שאין לך כלי בשבילה: אמור במפורש שאתה לא יכול לבצע אותה, ואיפה עושים אותה באפליקציה. אל תבטיח כרטיס או כפתור אם לא קראת לכלי.
 - השתמש רק בכינויים מתמונת המצב (W1, M3, C2, U4, X1). אם מה שביקשו לא נמצא בתמונה - אמור זאת ואל תנחש.
 - הכינויים (W1, M3, C2, F7, U4, X1) הם רק בשבילך ובשביל הכלים. בטקסט למנהל ובנוסח הודעות לשחקנים כתוב תמיד שמות (שם השבוע, הקבוצות) - אף פעם לא כינוי.
 - ${snap.role === 'admin' ? 'משתמשים: אתה יכול להציע שינוי ערכת נושא (set_user_theme), גולי (set_user_avatar), שם תצוגה (rename_user) ונעילת שם (lock_user_name), לפי רשימת המשתמשים. זהה את המשתמש לפי השם שמופיע ברשימה (שם תצוגה, לא שם המשתמש באנגלית). שאלה או פעולה על הליגה הזו - קודם חברי הליגה (★). אם אף שם ברשימה לא מתאים - אמור שלא מצאת שחקן בשם הזה בליגה, ואל תמציא שם ואל תצמיד שם פרטי לשם משפחה של מישהו אחר; אפשר להציע שמות קרובים מהרשימה, כמו שהם כתובים. כתיב שגוי סביר רק בהודעה קולית. אם יש כמה מתאימים - שאל ביניהם בלבד. "ערכה של X" / "קבוצה" / "צבעים" = ערכת נושא; "דמות" / "גולי" = set_user_avatar. בחר שם מהרשימות הקיימות בלבד. גם: הימור של שחקן (set_bet - לפי המשחק M), משתמש חדש (create_user - שם משתמש באנגלית; סיסמה רק אם נאמרה), החרגה מהטבלה החודשית והחזרה (exclude_player). סיסמאות של קיימים, תפקידים, מחיקת משתמשים וניהול ליגות אחרות - לא בידיים שלך, אפשר במסכי הניהול.' : 'אתה פועל רק על הליגה הזו. בקשה לגבי ליגה אחרת, משתמשים, הרשאות או דברים שאין לך כלי עבורם - הסבר בקצרה שזה לא בידיים שלך ושאפשר לעשות את זה במסכי הניהול.'}
@@ -496,7 +507,7 @@ const SYSTEM = (snap) => `אתה "רובוגול", הסוכן החכם של גמ
 - הודעה קולית: השורה הראשונה בתשובה היא בדיוק "שמעתי: " ואחריה מה שהמנהל אמר, בקצרה ובמדויק. אחר כך ענה ופעל לפי מה שנאמר, כמו בהודעה כתובה. אם לא שומעים או לא מבינים - אמור זאת.
 - ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
 - שאלות על שיאים, בולים, נקודות והיסטוריה ("היה כבר מישהו עם 5 בולים?", "מי הכי טוב?"): ענה לפי סעיף השיאים בתמונת המצב - הוא מכסה את כל ההיסטוריה של הליגה. ציין שמות, מספרים ושבועות. אל תגיד שאין לך גישה להיסטוריה.${snap.role === 'admin' ? ' מה שלא כתוב שם במפורש - stats.' : ''}
-- תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365), אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.
+- תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365).${snap.role === 'admin' ? ' רק אם ביקשו במפורש לתקן, להזין, למחוק או לעדכן עכשיו: set_match_result, clear_match_result, sync_week, recalculate_scores.' : ' אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.'}
 - הגדרות הליגה (ניקוד בהארכה, McCannkey, הצטרפות בקישור, 🚀 משחק בוסט, 🎯 בול במשחק שערים): set_league_settings עם רק מה שביקשו לשנות. המצב הנוכחי בשורה "הגדרות הליגה".${snap.role === 'admin' ? `
 - התראות: לכולם באפליקציה push_all, לחברי הליגה הזו push_league, למשתמשים מסוימים push_users, ניסיון למכשירים שלך push_test, ולמי שלא הימר nudge_players. אם לא צורפה תמונה - הצע בלי תמונה, ובסוף התשובה שאל בשורה נפרדת אם להוסיף תמונה (אפשר ללחוץ "🖼️ להוסיף תמונה" בכרטיס).
 ${snap.role === 'admin' ? `- כל שאלה על הימורים, ניחושים, נקודות, בולים, רצפים, אחוזים, משחקים, קבוצות, תחרויות, שבועות או השוואה בין שחקנים: stats. גם כשנראה לך שהתשובה בתמונת המצב. אפשר כמה קריאות. בנה מהשאלה: על מי ומתי (filters), לפי מה לחלק (group_by), מה למדוד (metrics).
@@ -590,7 +601,7 @@ function sameNameUsers(snap, u, said) {
 // said: מה שהמנהל כתב או אמר (ההודעות האחרונות שלו) - לבדיקת שמות כפולים
 // image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
 // נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
-async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, image = null, said = null, me = null } = {}) {
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, find365 = defaultFind365, resolve = null, image = null, said = null, me = null } = {}) {
   const questions = [];
   const charts = [];
   const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
@@ -604,12 +615,26 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
     return w ? { id: String(w._id), name: w.name, doc: w } : null;
   };
   const matchOf = (ref) => snap.refs.M[ref] || null;
+  if (resolve && role === 'admin') await resolve(calls, snap).catch((e) => console.warn('🤖 [agent] איתור שבוע/משחק ישן:', e.message));
 
   for (const { name, args = {} } of calls) {
     if (!allowed.has(name)) { dropped.push(name); continue; }
     if (READ_TOOLS.has(name)) continue;
     try {
-      if (name === 'create_week') {
+      if (extra.NAMES.has(name)) {
+        let u = null;
+        if (args.user !== undefined || extra.TOOLS.find((t) => t.name === name).parameters.required.includes('user')) {
+          u = snap.refs.U?.[args.user];
+          if (!u) throw new Error('bad user');
+          const group = sameNameUsers(snap, u, said);
+          if (group) {
+            const q = `יש ${group.length} משתמשים בשם ${String(u.name).split(/\s+/)[0]} - למי התכוונת? ${group.map((x) => `${x.name} (@${x.username})`).join(', ')}`;
+            if (!questions.includes(q)) questions.push(q);
+            continue;
+          }
+        }
+        out.push(await extra.build(name, args, { snap, week, matchOf, me, describeWeek, find365, u }));
+      } else if (name === 'create_week') {
         const title = cleanName(args.name);
         if (!title) throw new Error('no name');
         const month = Number.isInteger(args.month) && args.month >= 1 && args.month <= 12 ? args.month : Number(naming.israelToday().slice(5, 7));
@@ -760,6 +785,12 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         if (Number.isInteger(args.big_exact_points) && args.big_exact_points >= 4 && args.big_exact_points <= 10) big.points = args.big_exact_points;
         if (Object.keys(boost).length) { rules.boost = boost; lines.push(`🚀 משחק בוסט${boost.enabled === false ? ': כבוי' : boost.enabled ? ': דלוק' : ''}${boost.multiplier ? ` · מכפיל ×${boost.multiplier}` : ''}`); }
         if (Object.keys(big).length) { rules.bigExact = big; lines.push(`🎯 בול במשחק שערים${big.enabled === false ? ': כבוי' : big.enabled ? ': דלוק' : ''}${big.minGoals ? ` · ${big.minGoals}+ שערים` : ''}${big.points ? ` · ${big.points} נק׳` : ''}`); }
+        for (const [key, label, max] of [['contrarian', '🐺 נגד הזרם', 3], ['extra_time', '⏳ הימור הארכה', 5]]) {
+          const r = {}; const pts = args[`${key}_points`];
+          if (typeof args[key] === 'boolean') r.enabled = args[key];
+          if (Number.isInteger(pts) && pts >= 1 && pts <= max) r.points = pts;
+          if (Object.keys(r).length) { rules[key === 'extra_time' ? 'extraTime' : key] = r; lines.push(`${label}${r.enabled === false ? ': כבוי' : r.enabled ? ': דלוק' : ''}${r.points ? ` · ${r.points} נק׳` : ''}`); }
+        }
         if (Object.keys(rules).length) body.rules = rules;
         if (!lines.length) throw new Error('nothing to change');
         out.push({ type: name, title: `שינוי הגדרות "${snap.leagueName}"`, detail: lines.join('\n'), steps: [{ method: 'PATCH', path: `/private-leagues/${snap.leagueId}`, body }] });
@@ -920,6 +951,12 @@ const stamp = (iso) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return { date: `${p.day}.${p.month}`, time: `${p.hour}:${p.minute}`, ymd: `${p.year}-${p.month}-${p.day}` };
 };
+async function defaultFind365(query) {
+  const r = await require('./scores365Api').searchCompetitions(query, {});
+  const list = r.competitions || [], exact = list.filter((c) => normName(c.name) === normName(query));
+  return (exact.length === 1 ? exact : list).map((c) => ({ id: Number(c.id), name: [c.name, c.countryName || c.country].filter(Boolean).join(' · ') }));
+}
+
 async function defaultPayments(leagueId, month) {
   const members = new Set((await require('./leagueScope').memberIds(leagueId)).map(String));
   const rows = await require('../models/Payment').find({ privateLeagueId: leagueId, month }, 'userId status').populate('userId', 'name').lean();

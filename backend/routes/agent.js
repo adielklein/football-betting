@@ -394,7 +394,7 @@ router.post('/chat', async (req, res) => {
     const finalCalls = result.calls || [];
     if (finalCalls.some((c) => c.name === 'show_chart')) emit('step', 'מכין את הגרף');
     if (finalCalls.some((c) => c.name !== 'show_chart')) emit('step', 'מכין כרטיסים לאישור');
-    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, me: String(req.authUser._id) });
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, me: String(req.authUser._id), resolve: require('../services/goliAdminTools').resolveRefs });
     console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
     const stamp = Date.now().toString(36);

@@ -57,10 +57,15 @@ test('"new" בלי שבוע חדש באותה תשובה - נפסל', async () =
   assert.equal(r.actions.length, 0);
 });
 
-test('אין כלים לתוצאות וניקוד - הם אוטומטיים', async () => {
-  for (const role of ['admin', 'manager']) assert.ok(!toolsFor(role).some((t) => ['set_result', 'calculate_scores'].includes(t.name)));
-  const r = await toActions([{ name: 'set_result', args: { match: 'M1', home: 2, away: 1 } }], snap, { role: 'admin', fixtures });
-  assert.equal(r.actions.length, 0);
+test('תוצאות וניקוד: רק למנהל הראשי, תיקון הוא עם אישור נוסף ובלי התראות', async () => {
+  assert.ok(!toolsFor('manager').some((t) => /result|scores|sync/.test(t.name)));
+  const call = [{ name: 'set_match_result', args: { match: 'M1', home: 2, away: 1 } }];
+  assert.deepEqual((await toActions(call, snap, { role: 'manager', fixtures })).dropped, ['set_match_result']);
+  const fresh = (await toActions(call, { ...snap, refs: { ...snap.refs, M: { M1: { _id: 'm1', weekId: 'w1', team1: 'מכבי', team2: 'הפועל' } } } }, { role: 'admin', fixtures })).actions[0];
+  assert.deepEqual(fresh.steps.map((x) => x.path), ['/matches/m1/result', '/scores/calculate/w1']);
+  assert.equal(fresh.steps[1].body.matchId, 'm1');
+  const fix = (await toActions(call, { ...snap, refs: { ...snap.refs, M: { M1: { _id: 'm1', weekId: 'w1', team1: 'מכבי', team2: 'הפועל', result: { team1Goals: 0, team2Goals: 0 } } } } }, { role: 'admin', fixtures })).actions[0];
+  assert.ok(fix.danger); assert.deepEqual(fix.steps[1].body, {});
 });
 
 test('מחיקות מסומנות כמסוכנות', async () => {

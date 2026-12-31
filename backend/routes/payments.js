@@ -73,7 +73,9 @@ router.get('/league/:id', manager, async (req, res) => {
   }
 });
 
-router.put('/league/:id/:userId', manager, async (req, res) => {
+router.put('/league/:id/:userId', manager, async (req, res, next) => {
+  // "/league/:id/reminder" (למטה) מתאים גם לתבנית הזו, ונחסם כאן כ"משתמש לא תקין"
+  if (req.params.userId === 'reminder') return next();
   try {
     if (!isId(req.params.userId)) return res.status(400).json({ message: 'משתמש לא תקין' });
     const month = validMonth(req.body?.month) ? req.body.month : monthKey();

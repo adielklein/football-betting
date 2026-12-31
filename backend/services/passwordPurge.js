@@ -6,7 +6,7 @@
 const MASK = '$1••••';
 const LINE = /^(סיסמה: ).*$/m;
 
-const hidePassword = (a) => (a.type === 'create_user' && a.detail ? String(a.detail).replace(LINE, MASK) : a.detail);
+const hidePassword = (a) => (['create_user', 'reset_password'].includes(a.type) && a.detail ? String(a.detail).replace(LINE, MASK) : a.detail);
 
 async function purgePlainPasswords({ User = require('../models/User'), AgentChat = require('../models/AgentChat') } = {}) {
   const r = await User.collection.updateMany({ passwordPlain: { $exists: true } }, { $unset: { passwordPlain: '' } });
