@@ -261,12 +261,19 @@ async function addDetails(rows) {
 
 // args: { days, from, to, team, competition } - מה שהמודל ביקש
 // refFor: משחק -> כינוי F, כדי שאפשר יהיה לייבא אותו לשבוע באותה תשובה
-async function upcomingMatches(args, ctx) {
-  const res = await search(args, ctx);
+async function upcomingMatches(args, ctx, find = search) {
+  const res = await find(args, ctx);
   // "מתי ריאל מדריד משחקת?" ואין משחק השבוע (פגרה) - ממשיכים לחפש הלאה
-  if (res.total || !args.team || args.to || args.from) return res;
-  const wide = await search({ ...args, days: MAX_DAYS }, ctx);
+  // גם "יש ליגה הולנדית?" בזמן פגרה
+  if (res.total || !(args.team || args.competition) || args.to || args.from) return res;
+  const wide = await find({ ...args, days: MAX_DAYS }, ctx);
   return { ...wide, searchedFurther: `אין משחק ב-${res.range}, החיפוש הורחב` };
+}
+
+// המשחק הראשון ברשימה, לפי זמן
+function nextOf(list) {
+  const f = list.reduce((a, b) => (!a || Date.parse(b.kickoffIso) < Date.parse(a.kickoffIso) ? b : a), null);
+  return f ? `${whenOf(f.kickoffIso)} ${f.home.name} - ${f.away.name} (${f.competition})` : undefined;
 }
 
 async function search(args, { leagueId, userId, competitions, refFor = () => undefined, now = Date.now() }) {
@@ -327,6 +334,7 @@ async function search(args, { leagueId, userId, competitions, refFor = () => und
     range: `${from} עד ${to}`,
     ...(idle.length && !args.team && !args.competition && Date.parse(to) - Date.parse(from) >= 4 * DAY ? { mustMention: `לא משחקות בתאריכים האלה: ${idle.join(', ')}` } : {}),
     total: list.length,
+    nextMatch: nextOf(list),
     preferences: {
       saidLikes: prefs.like, saidDislikes: prefs.dislike,
       themeTeams: prefs.teams,
@@ -338,4 +346,4 @@ async function search(args, { leagueId, userId, competitions, refFor = () => und
   };
 }
 
-module.exports = { loadTables, withTimeout, placesOf, upcomingMatches, loadPrefs, generalScore, personalScore, habitsOf, rank, rangeOf, levelOf, RIVALRIES };
+module.exports = { nextOf, loadTables, withTimeout, placesOf, upcomingMatches, loadPrefs, generalScore, personalScore, habitsOf, rank, rangeOf, levelOf, RIVALRIES };

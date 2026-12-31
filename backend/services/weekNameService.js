@@ -24,7 +24,7 @@ const FACTS_TTL = 6 * 3600 * 1000; // לוח המשחקים משתנה לאט
 async function fetchFacts(from, to) {
   const League = require('../models/League');
   const { fetchUpcomingFixtures } = require('./scores365Api');
-  const leagues = await League.find({ active: true, scores365CompetitionId: { $ne: null } }).lean();
+  const leagues = (await League.find({ active: true, scores365CompetitionId: { $ne: null } }).lean()).filter((l) => !require('./israeliCompetitions').isMinor(l));
   const fixturesByLeague = [];
   const queue = [...leagues];
   const worker = async () => {

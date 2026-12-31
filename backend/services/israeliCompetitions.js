@@ -15,6 +15,12 @@ const norm = (s) => String(s || '').toLowerCase().replace(/["'`׳״]/g, '').repl
 const isIsraeliFootball = (c) => c && c.id != null && c.name && c.sportId === 1
   && (c.countryId === ISRAEL || (c.countryId == null && c.country === 'ישראל'));
 
+// תחרות שנוספה כאן (נוער, נשים, ליגות נמוכות). אפשר לייבא ולחפש בה, אבל היא לא
+// נכנסת לרשימה שרובוגול בוחר ממנה לבד ולא לשמות השבועות: בקשה ל-365 על כל
+// אחת הייתה מאטה אותם, והמשחקים שלהן דוחקים את הגדולים
+const PREFIX = 'israeli-365-';
+const isMinor = (league) => String(league?.key || '').startsWith(PREFIX);
+
 async function addIsraeliCompetitions({
   League = require('../models/League'),
   marks = require('mongoose').connection.db.collection('migrations'),
@@ -47,7 +53,7 @@ async function addIsraeliCompetitions({
         linked.push(c.name);
       } else {
         await League.create({
-          name: c.name, key: `israeli-365-${id}`, color: COLORS[id % COLORS.length], type: 'club', region: 'ישראל',
+          name: c.name, key: `${PREFIX}${id}`, color: COLORS[id % COLORS.length], type: 'club', region: 'ישראל',
           order: 4, scores365CompetitionId: id, scores365Name: c.name
         });
         added.push(c.name);
@@ -60,4 +66,4 @@ async function addIsraeliCompetitions({
   return { added, linked };
 }
 
-module.exports = { addIsraeliCompetitions, QUERIES };
+module.exports = { addIsraeliCompetitions, isMinor, QUERIES };
