@@ -13,7 +13,7 @@ const MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מא�
 const PUSH_KEYS = { goals: ['goalAlerts', 'שערים'], red_cards: ['redCardAlerts', 'כרטיסים אדומים'], match_start: ['matchStartAlerts', 'תחילת משחק'], match_end: ['matchEndAlerts', 'סיום משחק'], late_drama: ['lateDramaAlerts', 'דרמה בסוף'], exact_score: ['exactScoreAlerts', 'בול'] };
 
 const MATCH = S('כינוי המשחק M..., או מזהה המשחק מ-query_data למשחק משבוע ישן');
-const WEEK = S('כינוי השבוע W..., או השם המדויק של שבוע ישן בליגה הזו');
+const WEEK = S('כינוי השבוע W..., ולשבוע ישן: השם המדויק שלו או ה-_id מ-query_data');
 const USER = S('כינוי המשתמש U...');
 const LEAGUE = S('כינוי הליגה הפרטית L... (ברירת מחדל: הליגה הנוכחית)');
 const HEX = S('צבע #RRGGBB');
@@ -66,12 +66,19 @@ const clock = (v) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? v : nu
 const need = (ok, why) => { if (!ok) throw new Error(why); return ok; };
 const note = (title, detail = '') => ({ type: 'note', title, detail, steps: [] });
 
-// ctx: { snap, week, matchOf, me, describeWeek, find365 }. u - המשתמש, אחרי שנבדק שאין כפל שמות
-async function build(name, args, { snap, week, matchOf, me, describeWeek, find365, u }) {
+// מה שצריך לבדוק במסד לפני שמציעים (בבדיקות - מוחלף)
+const LOOKUP = {
+  memberRole: async (leagueId, userId) => (await require('../models/Membership').findOne({ privateLeagueId: leagueId, userId, active: true }, 'role').lean())?.role || null,
+  errors: async (ids) => require('../models/ClientError').find({ _id: { $in: ids } }, 'message screen userCount').lean(),
+  competition365: async (id) => require('../models/League').findOne({ scores365CompetitionId: id }, 'name active').lean()
+};
+
+// ctx: { snap, week, matchOf, me, describeWeek, find365, lookup }. u - המשתמש, אחרי שנבדק שאין כפל שמות
+async function build(name, args, { snap, week, matchOf, me, describeWeek, find365, lookup = LOOKUP, u }) {
   const card = (title, lines, steps, extra = {}) => ({ type: name, title, detail: [].concat(lines).filter(Boolean).join('\n'), steps, ...extra });
   const who = u && `${u.name} (@${u.username})`;
   const wk = () => { const w = week(args.week); need(w && !w.isNew, 'bad week'); return w; };
-  const mt = () => { const m = need(matchOf(args.match), 'bad match'); const w = Object.values(snap.refs.W || {}).find((x) => String(x._id) === String(m.weekId)); return { m, vs: `${m.team1} - ${m.team2}`, where: [w && `"${w.name}"`, m.date, m.time].filter(Boolean).join(' · ') }; };
+  const mt = () => { const m = need(matchOf(args.match), 'bad match'); const w = Object.values(snap.refs.W || {}).find((x) => String(x._id) === String(m.weekId)); return { m, vs: `${m.team1} - ${m.team2}`, where: [w && `"${w.name}" · ${MONTHS[w.month] || ''}`, m.date, m.time].filter(Boolean).join(' · ') }; };
   const lg = (must) => { const own = { _id: snap.leagueId, name: snap.leagueName, isMain: snap.isMain }; const l = args.league ? snap.refs.L?.[args.league] : must ? null : own; return need(l, 'bad league'); };
   const calc = (weekId, body = {}) => ({ method: 'POST', path: `/scores/calculate/${weekId}`, body });
 
@@ -80,12 +87,12 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
       const w = wk(), c = need(snap.refs.C?.[args.competition], 'bad competition');
       const t1 = clean(args.team1, 40), t2 = clean(args.team2, 40), date = need(dayMonth(args.date), 'bad date'), time = need(clock(args.time), 'bad time');
       need(t1 && t2 && t1 !== t2, 'bad teams');
-      return card(`הוספת ${t1} - ${t2} ל"${w.name}"`, [`${c.name} · ${date} ${time}`, 'משחק ידני: התוצאה לא תתעדכן לבד'], [{ method: 'POST', path: '/matches', body: { weekId: w.id, leagueId: String(c._id), team1: t1, team2: t2, date, time } }]);
+      return card(`הוספת ${t1} - ${t2} ל"${w.name}"`, [`${c.name} · ${date}.${args.date.slice(0, 4)} ${time}`, 'משחק שלא יימצא ב-365 לא יקבל תוצאה לבד'], [{ method: 'POST', path: '/matches', body: { weekId: w.id, leagueId: String(c._id), team1: t1, team2: t2, date, time, year: Number(args.date.slice(0, 4)) } }]);
     }
     case 'edit_match': {
       const { m, vs, where } = mt(), body = {}, lines = [where];
       for (const k of ['team1', 'team2']) if (args[k] !== undefined) { body[k] = need(clean(args[k], 40), 'bad team'); lines.push(`${m[k]} ← ${body[k]}`); }
-      if (args.date !== undefined) { body.date = need(dayMonth(args.date), 'bad date'); lines.push(`תאריך: ${m.date} ← ${body.date}`); }
+      if (args.date !== undefined) { body.date = need(dayMonth(args.date), 'bad date'); body.year = Number(args.date.slice(0, 4)); lines.push(`תאריך: ${m.date} ← ${body.date}.${body.year}`); }
       if (args.time !== undefined) { body.time = need(clock(args.time), 'bad time'); lines.push(`שעה: ${m.time} ← ${body.time}`); }
       if (args.competition !== undefined) { const c = need(snap.refs.C?.[args.competition], 'bad competition'); body.leagueId = String(c._id); lines.push(`תחרות: ${c.name}`); }
       const odds = { homeWin: args.odds_home, draw: args.odds_draw, awayWin: args.odds_away };
@@ -101,20 +108,21 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
     case 'set_match_result': {
       const { m, vs, where } = mt();
       need(isInt(args.home, 0, 20) && isInt(args.away, 0, 20), 'bad score');
+      if (m.fullDate && new Date(m.fullDate) > new Date()) return note(`${vs} עוד לא התחיל`, `${where}\nתוצאה מזינים רק אחרי שהמשחק התחיל`);
       const r = m.result, had = r && r.team1Goals != null, body = { team1Goals: args.home, team2Goals: args.away };
       if (args.final_home !== undefined || args.final_away !== undefined) { need(isInt(args.final_home, args.home, 30) && isInt(args.final_away, args.away, 30), 'bad final'); body.finalScore = { team1Goals: args.final_home, team2Goals: args.final_away }; }
-      return card(`תוצאה: ${m.team1} ${args.home}-${args.away} ${m.team2}`, [where, body.finalScore && `אחרי הארכה: ${args.final_home}-${args.final_away}`, had ? `עכשיו: ${r.team1Goals}-${r.team2Goals}. הניקוד יחושב מחדש, בלי התראות` : 'הניקוד יחושב, ויישלחו התראות סיום ובול כרגיל'],
-        [{ method: 'PATCH', path: `/matches/${m._id}/result`, body }, calc(m.weekId, had ? {} : { matchId: String(m._id) })], had ? { danger: true } : {});
+      return card(`תוצאה: ${m.team1} ${args.home}-${args.away} ${m.team2}`, [where, body.finalScore && `אחרי הארכה: ${args.final_home}-${args.final_away}`, had ? `עכשיו: ${r.team1Goals}-${r.team2Goals}. הניקוד יחושב מחדש, בלי התראות` : 'הניקוד יחושב, ויישלחו התראות סיום ובול כרגיל', 'תוצאה ידנית לא מתעדכנת יותר מ-365'],
+        [{ method: 'PATCH', path: `/matches/${m._id}/result`, body }, calc(m.weekId, had ? {} : { matchId: String(m._id) })], had ? { danger: true, button: 'לתקן את התוצאה', undo: true } : {});
     }
     case 'clear_match_result': {
       const { m, vs, where } = mt();
       if (!m.result || m.result.team1Goals == null) return note(`ל${vs} אין תוצאה למחוק`, where);
-      return card(`מחיקת התוצאה של ${vs}`, [where, `עכשיו: ${m.result.team1Goals}-${m.result.team2Goals}. הנקודות על המשחק יירדו`], [{ method: 'DELETE', path: `/matches/${m._id}/result` }, calc(m.weekId)], { danger: true });
+      return card(`מחיקת התוצאה של ${vs}`, [where, `עכשיו: ${m.result.team1Goals}-${m.result.team2Goals}. הנקודות על המשחק יירדו`, m.externalId && 'אם המשחק הסתיים, התוצאה מ-365 תיכנס שוב לבד בתוך שעה'], [{ method: 'DELETE', path: `/matches/${m._id}/result` }, calc(m.weekId)], { danger: true });
     }
     case 'sync_week': {
       const w = wk(), what = { results: 'תוצאות וניקוד', odds: 'יחסים', tv: 'ערוצי שידור' }[need(args.what, 'bad what')];
       need(what, 'bad what');
-      return card(`עדכון ${what} מ-365: "${w.name}"`, describeWeek(snap, w), [{ method: 'POST', path: `/external/sync-${args.what}/${w.id}`, body: {} }, ...(args.what === 'results' ? [calc(w.id)] : [])]);
+      return card(`עדכון ${what} מ-365: "${w.name}"`, describeWeek(snap, w), [{ method: 'POST', path: `/external/sync-${args.what}/${w.id}`, body: {}, ...(args.what === 'results' ? { carry: 'updatedMatchIds' } : {}) }, ...(args.what === 'results' ? [calc(w.id, { matchIds: '{{updatedMatchIds}}' })] : [])]);
     }
     case 'recalculate_scores': { const w = wk(); return card(`חישוב ניקוד מחדש: "${w.name}"`, [describeWeek(snap, w), 'לפי התוצאות השמורות, בלי התראות'], [calc(w.id)]); }
     case 'move_week': {
@@ -136,12 +144,12 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
       const un = String(args.username || '').trim().toLowerCase().replace(/\s+/g, '');
       need(/^[a-z0-9._-]{2,30}$/.test(un) && un !== u.username, 'bad username');
       if (Object.values(snap.refs.U || {}).some((x) => String(x.username).toLowerCase() === un)) return note(`שם המשתמש @${un} כבר תפוס`);
-      return card(`שם משתמש ל${u.name}: @${un}`, [`עכשיו: @${u.username}`, 'מעכשיו מתחברים עם השם החדש'], [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { name: u.name, username: un, role: u.role || 'player' } }]);
+      return card(`שם משתמש ל${u.name}: @${un}`, [`עכשיו: @${u.username}`, 'מעכשיו מתחברים עם השם החדש'], [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { username: un } }]);
     }
     case 'set_user_role': {
       need(['admin', 'player'].includes(args.role) && u.role !== args.role, 'bad role');
       if (String(u._id) === me) return note('אי אפשר לבטל את עצמך כמנהל');
-      return card(args.role === 'admin' ? `מינוי ${u.name} למנהל ראשי` : `ביטול הניהול הראשי של ${u.name}`, [who, args.role === 'admin' ? 'תהיה לו גישה לכל האפליקציה: משתמשים, תוצאות, מחיקות' : 'יחזור להיות שחקן רגיל'], [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { name: u.name, username: u.username, role: args.role } }], { danger: true });
+      return card(args.role === 'admin' ? `מינוי ${u.name} למנהל ראשי` : `ביטול הניהול הראשי של ${u.name}`, [who, args.role === 'admin' ? 'תהיה לו גישה לכל האפליקציה: משתמשים, תוצאות, מחיקות' : 'יחזור להיות שחקן רגיל'], [{ method: 'PATCH', path: `/auth/users/${u._id}`, body: { role: args.role } }], { danger: true, button: args.role === 'admin' ? 'למנות' : 'לבטל את הניהול', undo: true });
     }
     case 'set_user_alerts': {
       const on = Object.entries(PUSH_KEYS).filter(([k]) => bool(args[k])); need(on.length, 'nothing to change');
@@ -149,13 +157,17 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
     }
 
     case 'league_member': {
-      const l = lg(), path = `/private-leagues/${l._id}/members/${u._id}`, inside = String(l._id) === String(snap.leagueId) ? (snap.memberIds || []).includes(String(u._id)) : null;
+      const l = lg(), path = `/private-leagues/${l._id}/members/${u._id}`;
       if (u.role === 'admin') return note('מנהל ראשי לא נספר כחבר בליגה', who);
-      if (args.action === 'remove') return inside === false ? note(`${u.name} לא בליגה "${l.name}"`) : card(`הוצאת ${u.name} מ"${l.name}"`, [who, 'ההימורים והניקוד נשמרים, ואפשר לצרף שוב'], [{ method: 'DELETE', path }], { danger: true });
+      const role = await lookup.memberRole(l._id, u._id); // null = לא חבר
+      if (args.action === 'remove') return !role ? note(`${u.name} לא בליגה "${l.name}"`) : card(`הוצאת ${u.name} מ"${l.name}"`, [who, role === 'manager' && '⚠️ בתפקיד מנהל בליגה הזו', 'ההימורים והניקוד נשמרים, ואפשר לצרף שוב'], [{ method: 'DELETE', path }], { danger: true, button: 'להוציא', undo: true });
       const t = { add: `צירוף ${u.name} ל"${l.name}"`, make_manager: `מינוי ${u.name} למנהל "${l.name}"`, remove_manager: `ביטול הניהול של ${u.name} ב"${l.name}"` }[args.action];
       need(t, 'bad action');
-      if (args.action === 'add' && inside) return note(`${u.name} כבר בליגה "${l.name}"`);
-      return card(t, [who, args.action === 'remove_manager' && 'נשאר בליגה כשחקן'], [{ method: 'PUT', path, body: { role: args.action === 'make_manager' ? 'manager' : 'player' } }]);
+      // אותו נתיב מצרף וקובע תפקיד: בלי הבדיקות "צירוף" של מנהל היה מוריד אותו לשחקן, ו"ביטול מינוי" היה מצרף זר
+      if (args.action === 'add' && role) return note(`${u.name} כבר בליגה "${l.name}"`, role === 'manager' ? 'בתפקיד מנהל' : '');
+      if (args.action === 'make_manager' && role === 'manager') return note(`${u.name} כבר מנהל את "${l.name}"`);
+      if (args.action === 'remove_manager' && role !== 'manager') return note(`${u.name} לא מנהל את "${l.name}"`);
+      return card(t, [who, args.action === 'remove_manager' && 'נשאר בליגה כשחקן', args.action === 'make_manager' && !role && 'עוד לא בליגה - גם יצטרף אליה'], [{ method: 'PUT', path, body: { role: args.action === 'make_manager' ? 'manager' : 'player' } }]);
     }
     case 'edit_league': {
       const l = lg(), body = {}, lines = [];
@@ -165,9 +177,9 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
       if (args.pay_link !== undefined) { const off = /^none$/i.test(args.pay_link), link = off ? '' : require('./payments').cleanPayLink(args.pay_link); need(off || link, 'bad link'); body.payLink = link; lines.push(off ? 'התשלום בליגה יבוטל' : `קישור תשלום: ${link}`); }
       if (bool(args.active)) { need(args.active || !l.isMain, 'main'); body.active = args.active; lines.push(args.active ? 'הליגה חוזרת לפעול' : 'הליגה מושהית: לא תיפתח לשחקנים'); }
       const steps = Object.keys(body).length ? [{ method: 'PATCH', path: `/private-leagues/${l._id}`, body }] : [];
-      if (args.new_invite === true) { steps.push({ method: 'POST', path: `/private-leagues/${l._id}/invite`, body: {} }); lines.push('קישור הזמנה חדש: הקודם יפסיק לעבוד'); }
+      if (args.new_invite === true) { steps.push({ method: 'POST', path: `/private-leagues/${l._id}/invite`, body: {} }); lines.push('קישור הזמנה חדש: הקודם יפסיק לעבוד, וההצטרפות בקישור תיפתח'); }
       need(steps.length, 'nothing to change');
-      return card(`עריכת הליגה "${l.name}"`, lines, steps, args.active === false ? { danger: true } : {});
+      return card(`עריכת הליגה "${l.name}"`, lines, steps, args.active === false ? { danger: true, button: 'להשהות', undo: true } : body.payLink !== undefined ? { danger: true, button: 'לשנות', undo: true } : {}); // קישור תשלום: לשם הולך הכסף
     }
     case 'create_league': {
       const nm = clean(args.name, 30); need(nm.length >= 2, 'bad name');
@@ -176,7 +188,7 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
     case 'delete_league': {
       const l = lg(true), base = `/private-leagues/${l._id}`;
       if (l.isMain) return note('את הליגה הראשית אי אפשר למחוק');
-      if (args.action === 'delete') return l.deletedAt ? note(`"${l.name}" כבר מחוקה`) : card(`מחיקת הליגה "${l.name}"`, 'תיעלם לכל החברים. אפשר לשחזר עד המחיקה הסופית', [{ method: 'DELETE', path: base, body: { confirmName: l.name } }], { danger: true });
+      if (args.action === 'delete') return l.deletedAt ? note(`"${l.name}" כבר מחוקה`) : card(`מחיקת הליגה "${l.name}"`, 'תיעלם לכל החברים. אפשר לשחזר עד המחיקה הסופית', [{ method: 'DELETE', path: base, body: { confirmName: l.name } }], { danger: true, undo: true });
       if (!l.deletedAt) return note(`"${l.name}" לא מחוקה`, args.action === 'purge' ? 'קודם מוחקים אותה מחיקה רגילה' : '');
       if (args.action === 'restore') return card(`שחזור הליגה "${l.name}"`, 'תחזור לכל החברים', [{ method: 'POST', path: `${base}/restore`, body: {} }]);
       if (args.action === 'postpone') { const days = isInt(args.days, 1, 365) ? args.days : 30; return card(`דחיית המחיקה הסופית של "${l.name}"`, `בעוד ${days} ימים`, [{ method: 'PATCH', path: `${base}/purge`, body: { days } }]); }
@@ -220,7 +232,7 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
       const nm = clean(args.name, 40), key = String(args.key || '').trim().toLowerCase(); need(nm.length >= 2 && /^[a-z0-9_-]{2,30}$/.test(key), 'bad competition');
       const found = await find365(clean(args.search, 60));
       if (found.length !== 1) return note(found.length ? `יש כמה תחרויות מתאימות ב-365 ל"${clean(args.search, 60)}"` : `לא מצאתי ב-365 תחרות בשם "${clean(args.search, 60)}"`, found.slice(0, 8).map((x) => `• ${x.name}`).join('\n'));
-      const taken = Object.values(snap.refs.C || {}).find((c) => c.scores365CompetitionId === found[0].id); if (taken) return note(`התחרות כבר קיימת: ${taken.name}`);
+      const taken = await lookup.competition365(found[0].id); if (taken) return note(`התחרות כבר קיימת: ${taken.name}`, taken.active === false ? 'היא מוסתרת. אפשר לבקש ממני להחזיר אותה' : '');
       return card(`תחרות חדשה: ${nm}`, `ב-365: ${found[0].name}`, [{ method: 'POST', path: '/leagues', body: { name: nm, key, ...(color(args.color) ? { color: args.color } : {}), scores365CompetitionId: found[0].id, scores365Name: found[0].name } }]);
     }
     case 'delete_competition': { const c = need(snap.refs.C?.[args.competition], 'bad competition'); return card(`מחיקת התחרות ${c.name}`, 'אפשר רק אם אין בה אף משחק. אחרת כדאי להסתיר אותה', [{ method: 'DELETE', path: `/leagues/${c._id}` }], { danger: true }); }
@@ -228,7 +240,8 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
     case 'resolve_error': {
       const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).filter(isId))].slice(0, 50); need(ids.length, 'bad ids');
       const done = args.resolved !== false;
-      return card(`${ids.length === 1 ? 'תקלה אחת' : `${ids.length} תקלות`}: ${done ? 'סימון כטופל' : 'פתיחה מחדש'}`, '', ids.map((id) => ({ method: 'POST', path: `/logs/client-errors/${id}/resolve`, body: { resolved: done } })));
+      const rows = await lookup.errors(ids); need(rows.length === ids.length, 'unknown error');
+      return card(`${ids.length === 1 ? 'תקלה אחת' : `${ids.length} תקלות`}: ${done ? 'סימון כטופל' : 'פתיחה מחדש'}`, rows.slice(0, 8).map((e) => `• ${clean(e.message, 90) || 'בלי הודעה'}${e.screen ? ` (${clean(e.screen, 30)})` : ''}`).concat(rows.length > 8 ? [`ועוד ${rows.length - 8}`] : []), ids.map((id) => ({ method: 'POST', path: `/logs/client-errors/${id}/resolve`, body: { resolved: done } })));
     }
     default: throw new Error('unknown tool');
   }
@@ -236,22 +249,30 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
 
 // שבוע ישן לפי שם, משחק לפי מזהה, תחרות מוסתרת לפי שם - רק מהליגה הנוכחית.
 // נוספים לכינויים של הבקשה הזו, והכרטיס מראה בדיוק במה מדובר
-async function resolveRefs(calls, snap) {
+// כמה שבועות באותו שם ("סופ"ש 1" יש בכל חודש) - שואלים, לא בוחרים
+async function resolveRefs(calls, snap, questions = []) {
+  const addWeek = async (key, w) => {
+    snap.refs.W[key] = w;
+    const [matches, bets] = await Promise.all([Match.find({ weekId: w._id }, 'team1 team2').sort({ fullDate: 1 }).lean(), require('../models/Bet').distinct('userId', { weekId: w._id })]);
+    snap.info = snap.info || {};
+    snap.info[String(w._id)] = { status: `${MONTHS[w.month] || ''} ${w.season || ''} · ${w.scoresCalculatedAt ? 'ניקוד חושב' : w.active ? 'פעיל' : 'טיוטה'}`, created: '', matches: matches.length, sample: matches.slice(0, 3).map((m) => `${m.team1}-${m.team2}`), bets: bets.length, sameName: 1 };
+  };
   const [Week, Match, League] = ['Week', 'Match', 'League'].map((m) => require(`../models/${m}`));
   for (const { args = {} } of calls) {
     const w = args.week;
     if (typeof w === 'string' && w !== 'new' && !snap.refs.W[w]) {
-      const found = await Week.find({ privateLeagueId: snap.leagueId, ...(isId(w) ? { _id: w } : { name: w.trim() }) }).sort({ createdAt: -1 }).limit(2).lean();
-      if (found.length === 1) [snap.refs.W[w]] = found;
+      const found = await Week.find({ privateLeagueId: snap.leagueId, ...(isId(w) ? { _id: w } : { name: w.trim() }) }).sort({ createdAt: -1 }).limit(12).lean();
+      if (found.length === 1) await addWeek(w, found[0]);
+      else if (found.length) { const q = `יש ${found.length} שבועות בשם "${w.trim()}": ${found.map((x) => `${MONTHS[x.month] || ''} ${x.season || ''}`).join(', ')}. לאיזה התכוונת?`; if (!questions.includes(q)) questions.push(q); }
     }
     if (isId(args.match) && !snap.refs.M[args.match]) {
       const m = await Match.findById(args.match).lean();
       const wk = m && await Week.findOne({ _id: m.weekId, privateLeagueId: snap.leagueId }).lean();
-      if (wk) { snap.refs.M[args.match] = m; if (!Object.values(snap.refs.W).some((x) => String(x._id) === String(wk._id))) snap.refs.W[String(wk._id)] = wk; }
+      if (wk) { snap.refs.M[args.match] = m; if (!Object.values(snap.refs.W).some((x) => String(x._id) === String(wk._id))) await addWeek(String(wk._id), wk); }
     }
     const c = args.competition;
     if (typeof c === 'string' && c && !snap.refs.C[c]) { const found = await League.find({ name: c.trim() }).limit(2).lean(); if (found.length === 1) [snap.refs.C[c]] = found; }
   }
 }
 
-module.exports = { TOOLS, NAMES, build, resolveRefs };
+module.exports = { TOOLS, NAMES, LOOKUP, build, resolveRefs };

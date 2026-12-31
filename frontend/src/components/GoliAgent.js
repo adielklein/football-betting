@@ -532,11 +532,12 @@ export default function GoliAgent({ scope = 'default' }) {
 
   const run = async (a) => {
     if (a.state !== 'pending' || blocked(a)) return;
-    if (a.danger && !window.confirm(`${a.title}?\n${a.detail || ''}\n\nאי אפשר לבטל את זה.`)) return;
+    if (a.danger && !window.confirm(`${a.title}?\n${a.detail || ''}${a.undo ? '' : '\n\nאי אפשר לבטל את זה.'}`)) return;
     setAction(a.key, { state: 'running' });
     try {
+      const carried = {}; // רשימה מהתשובה של צעד אחד לצעד הבא (המשחקים שהתעדכנו)
       for (const raw of a.steps) {
-        const step = JSON.parse(JSON.stringify(raw).split(NEW_WEEK).join(saved.current.newWeek || ''));
+        const step = JSON.parse(JSON.stringify(raw).split(NEW_WEEK).join(saved.current.newWeek || '').replace(/"\{\{(\w+)\}\}"/g, (_, k) => JSON.stringify(carried[k] || [])));
         const r = await fetch(`${API_URL}${step.path}`, {
           method: step.method,
           headers: { 'Content-Type': 'application/json' },
@@ -544,6 +545,7 @@ export default function GoliAgent({ scope = 'default' }) {
         });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.message || `שגיאה ${r.status}`);
+        if (step.carry) carried[step.carry] = j[step.carry];
         if (step.saveAs && j._id) saved.current[step.saveAs] = j._id;
         // גולי של משתמש השתנה - הדמויות שבזיכרון מתעדכנות מיד (Avatar.js)
         const uid = step.path.match(/^\/auth\/users\/([^/]+)\/profile$/)?.[1];
@@ -914,7 +916,7 @@ function ActionCard({ a, blocked, onRun, onReject, onAddImage }) {
       )}
       {a.state === 'pending' && (
         <div className="rg-card__btns">
-          <button type="button" className={`rg-btn ${a.danger ? 'danger' : 'ok'}`} onClick={onRun} disabled={blocked}>{a.danger ? 'מחק' : 'אשר'}</button>
+          <button type="button" className={`rg-btn ${a.danger ? 'danger' : 'ok'}`} onClick={onRun} disabled={blocked}>{a.button || (a.danger ? 'מחק' : 'אשר')}</button>
           <button type="button" className="rg-btn ghost" onClick={onReject}>דחה</button>
           {onAddImage && <button type="button" className="rg-btn ghost" onClick={onAddImage}>🖼️ להוסיף תמונה</button>}
           {blocked && <span className="rg-hint">קודם לאשר את פתיחת השבוע</span>}

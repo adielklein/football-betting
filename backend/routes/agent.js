@@ -36,6 +36,8 @@ const withoutPromise = (text) => {
   const kept = text.split('\n').filter((l) => !PROMISED.test(l) && !/כרטיס/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return `${kept ? `${kept}\n\n` : ''}⚠️ לא הצלחתי להכין לזה כפתור אישור. אפשר לנסח את הבקשה אחרת, או לעשות את זה ישירות במסך הניהול.`;
 };
+// בניסיון החוזר המודל חייב לקרוא לכלי. בלי מוצא כזה הוא היה בוחר פעולה לא קשורה
+const NO_TOOL = { name: 'no_matching_tool', description: 'אין כלי שעושה בדיוק את מה שהמנהל ביקש', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } };
 const HEARD = /^\s*שמעתי:\s*(.+?)\s*(?:\n|$)/;
 const PER_MINUTE = 6;
 const PER_DAY = 120;
@@ -371,12 +373,13 @@ router.post('/chat', async (req, res) => {
       try {
         const again = await gemini.generate({
           systemInstruction: { parts: [{ text: agent.SYSTEM(snap) }] },
-          contents: [...turns, { role: 'model', parts: [{ text: result.text }] }, { role: 'user', parts: [{ text: 'לא הופיע כרטיס. הצע את זה עכשיו דרך הכלי המתאים.' }] }],
-          tools: [{ functionDeclarations: tools.filter((t) => !agent.READ_TOOLS.has(t.name) && t.name !== 'show_chart') }],
+          contents: [...convo, { role: 'model', parts: [{ text: result.text }] }, { role: 'user', parts: [{ text: 'לא הופיע כרטיס. הצע את זה עכשיו דרך הכלי המתאים. אם אף כלי לא עושה בדיוק את מה שביקשתי - קרא ל-no_matching_tool, ולא לכלי אחר.' }] }],
+          tools: [{ functionDeclarations: tools.filter((t) => !agent.READ_TOOLS.has(t.name) && t.name !== 'show_chart').concat(NO_TOOL) }],
           toolConfig: { functionCallingConfig: { mode: 'ANY' } },
           generationConfig: { temperature: 0.2, maxOutputTokens: 4000 }
         }, { prefer: ['gemini-3-flash-preview', 'gemini-flash-latest'], race: 2, raceMs: 20000, budgetMs: 30000 });
-        if ((again.calls || []).length) result = { ...again, text: result.text, calls: [...(result.calls || []), ...again.calls] };
+        again.calls = (again.calls || []).filter((c) => c.name !== NO_TOOL.name);
+        if (again.calls.length) result = { ...again, text: result.text, calls: [...(result.calls || []), ...again.calls] };
       } catch (e) { console.warn('🤖 [agent] ניסיון חוזר נכשל:', e.message); }
     }
     // תמונה להודעה: עולה לשרת התמונות רק אם המודל ביקש לצרף אותה (פעם אחת)
@@ -404,6 +407,7 @@ router.post('/chat', async (req, res) => {
     if (made.questions?.length) reply = made.questions.join('\n') + (actions.length ? '\n\nאת שאר ההצעות אפשר לאשר למטה 👇' : '');
     else if (!actions.length && PROMISED.test(reply)) { console.warn(`🤖 [agent] ${result.model}: הבטחה בלי כרטיס - תוקן בתשובה`); reply = withoutPromise(reply); }
     if (!reply) reply = actions.length ? 'הנה ההצעה, אפשר לאשר למטה 👇' : made.charts?.length ? 'הנה, אפשר לפתוח בלחיצה למטה 📊' : 'לא הבנתי עד הסוף - אפשר לנסח אחרת?';
+    if (dropped.length && actions.length) reply += '\n\n⚠️ חלק ממה שביקשת לא הפך לכרטיס. כדאי לבדוק ברשימה למטה מה חסר ולבקש שוב.';
     if (doubt.length) reply += `\n\n⚠️ לא מצאתי בנתונים את המספרים: ${doubt.slice(0, 5).join(', ')}. כדאי לסמוך על הטבלה.`;
     if (sources.some((s) => s.name === 'query_data' && s.data.truncated)) reply += '\n\n⚠️ חלק מהרשימות שקראתי חזרו חלקיות.';
     if (basis.size) reply += `\n\n📌 מבוסס על: ${[...basis].slice(-3).join('\n📌 ')}`;

@@ -15,7 +15,14 @@ const syncLocks = (weekId) => {
 };
 
 // 🆕 פונקציית עזר לחישוב השנה הנכונה
-const calculateYear = (month) => {
+// year מהלקוח, אם נשלח; near = המועד הקיים של המשחק: עריכה בינואר של משחק
+// מדצמבר נשארת בשנה שלו (לפי "השנה עכשיו" היא קפצה שנה קדימה)
+const calculateYear = (month, { year, near } = {}) => {
+  if (Number.isInteger(year) && year >= 2020 && year <= 2100) return year;
+  if (near) {
+    const y = near.getFullYear();
+    return [y - 1, y, y + 1].sort((a, b) => Math.abs(Date.UTC(a, month - 1, 15) - near) - Math.abs(Date.UTC(b, month - 1, 15) - near))[0];
+  }
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
 
@@ -129,7 +136,7 @@ router.post('/', requireLeagueManager(fromBodyWeek('weekId')), async (req, res) 
     // 🆕 חישוב fullDate עם השנה הנכונה
     const [day, month] = date.split('.');
     const [hour, minute] = time.split(':');
-    const year = calculateYear(month);
+    const year = calculateYear(month, { year: req.body.year });
     const matchFullDate = createIsraelDate(
       year,
       parseInt(month) - 1,
@@ -429,7 +436,7 @@ router.patch('/:id', requireLeagueManager(fromMatchParam('id')), async (req, res
       
       const [day, month] = finalDate.split('.');
       const [hour, minute] = finalTime.split(':');
-      const year = calculateYear(month);
+      const year = calculateYear(month, { year: req.body.year, near: currentMatch.fullDate ? new Date(currentMatch.fullDate) : null });
       
       updateData.fullDate = createIsraelDate(
         year,

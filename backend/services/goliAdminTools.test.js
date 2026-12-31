@@ -17,7 +17,8 @@ const snap = {
     L: { L1: { _id: id(1), name: 'הליגה', isMain: true }, L2: { _id: id(21), name: 'חברים' }, L3: { _id: id(22), name: 'ישנה', deletedAt: new Date() } }
   }
 };
-const run = (name, args) => toActions([{ name, args }], snap, { role: 'admin', me: id(13), find365: async () => [{ id: 99, name: 'ליגה א' }], fixtures: async () => [] });
+const lookup = { memberRole: async (l, u) => (u === id(11) ? 'manager' : null), errors: async (ids) => ids.map(() => ({ message: 'קרסה', screen: 'betting' })), competition365: async (n) => (n === 98 ? { name: 'קיימת', active: false } : null) };
+const run = (name, args, more = {}) => toActions([{ name, args }], more.snap || snap, { role: 'admin', me: id(13), lookup: { ...lookup, ...more.lookup }, find365: async () => [{ id: 99, name: 'ליגה א' }], fixtures: async () => [] });
 const SAMPLES = {
   add_match: { week: 'W1', competition: 'C1', team1: 'ג', team2: 'ד', date: '2026-12-31', time: '20:00' }, edit_match: { match: 'M1', time: '21:00', odds_home: 1.8 },
   set_match_result: { match: 'M1', home: 2, away: 2 }, clear_match_result: { match: 'M1' }, sync_week: { week: 'W1', what: 'results' }, recalculate_scores: { week: 'W1' }, move_week: { week: 'W1', month: 11 },
@@ -64,6 +65,30 @@ test('הגנות: מנהלים, הליגה הראשית, החשבון של עצ�
   for (const [n, a] of [['set_match_result', { match: 'M9', home: 1, away: 1 }], ['set_match_result', { match: 'M1', home: 2, away: 1, final_home: 1, final_away: 1 }], ['edit_match', { match: 'M1', date: '2026-13-40' }], ['edit_match', { match: 'M1' }], ['edit_league', { pay_link: 'http://x.com' }], ['edit_league', { active: false }], ['resolve_error', { ids: ['../x'] }], ['delete_league', { action: 'delete' }], ['pay_reminder', { hour: 3 }]]) {
     const r = await run(n, a); assert.deepEqual([r.actions.length, r.dropped], [0, [n]], JSON.stringify([n, a]));
   }
+});
+
+test('חברות בליגה: צירוף לא מוריד מנהל לשחקן, וביטול מינוי לא מצרף זר', async () => {
+  for (const [user, action] of [['U1', 'add'], ['U1', 'make_manager'], ['U2', 'remove_manager'], ['U2', 'remove']]) {
+    const a = (await run('league_member', { user, action, league: 'L2' })).actions[0];
+    assert.equal(a.type, 'note', `${user} ${action}`); assert.equal(a.steps.length, 0);
+  }
+  assert.deepEqual((await run('league_member', { user: 'U1', action: 'remove_manager', league: 'L2' })).actions[0].steps[0].body, { role: 'player' });
+});
+
+test('הכרטיס אומר מה הכפתור עושה, וקישור תשלום דורש אישור נוסף', async () => {
+  assert.equal((await run('set_user_role', SAMPLES.set_user_role)).actions[0].button, 'למנות');
+  const pay = (await run('edit_league', { pay_link: 'https://bit.example/x' })).actions[0];
+  assert.ok(pay.danger && pay.detail.includes('https://bit.example/x') && pay.button);
+  assert.match((await run('resolve_error', SAMPLES.resolve_error)).actions[0].detail, /קרסה/);
+  // רק השדה שהשתנה, כדי שכרטיס ישן לא ידרוס שם שהתחלף בינתיים
+  assert.deepEqual((await run('set_username', SAMPLES.set_username)).actions[0].steps[0].body, { username: 'dana2' });
+});
+
+test('תוצאה למשחק שעוד לא התחיל - לא מוצעת; עדכון תוצאות מעביר את מה שהתעדכן לחישוב', async () => {
+  const later = { ...snap, refs: { ...snap.refs, M: { M1: { ...snap.refs.M.M1, result: undefined, fullDate: new Date(Date.now() + 36e5) } } } };
+  assert.equal((await run('set_match_result', SAMPLES.set_match_result, { snap: later })).actions[0].type, 'note');
+  const s = (await run('sync_week', SAMPLES.sync_week)).actions[0].steps;
+  assert.equal(s[0].carry, 'updatedMatchIds'); assert.equal(s[1].body.matchIds, '{{updatedMatchIds}}');
 });
 
 test('סיסמה חדשה מוצגת בכרטיס ולא נשמרת בשיחה', async () => {

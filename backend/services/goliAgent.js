@@ -601,7 +601,7 @@ function sameNameUsers(snap, u, said) {
 // said: מה שהמנהל כתב או אמר (ההודעות האחרונות שלו) - לבדיקת שמות כפולים
 // image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
 // נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
-async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, find365 = defaultFind365, resolve = null, image = null, said = null, me = null } = {}) {
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, find365 = defaultFind365, lookup, resolve = null, image = null, said = null, me = null } = {}) {
   const questions = [];
   const charts = [];
   const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
@@ -615,7 +615,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
     return w ? { id: String(w._id), name: w.name, doc: w } : null;
   };
   const matchOf = (ref) => snap.refs.M[ref] || null;
-  if (resolve && role === 'admin') await resolve(calls, snap).catch((e) => console.warn('🤖 [agent] איתור שבוע/משחק ישן:', e.message));
+  if (resolve && role === 'admin') await resolve(calls, snap, questions).catch((e) => console.warn('🤖 [agent] איתור שבוע/משחק ישן:', e.message));
 
   for (const { name, args = {} } of calls) {
     if (!allowed.has(name)) { dropped.push(name); continue; }
@@ -633,7 +633,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
             continue;
           }
         }
-        out.push(await extra.build(name, args, { snap, week, matchOf, me, describeWeek, find365, u }));
+        out.push(await extra.build(name, args, { snap, week, matchOf, me, describeWeek, find365, lookup, u }));
       } else if (name === 'create_week') {
         const title = cleanName(args.name);
         if (!title) throw new Error('no name');
@@ -881,8 +881,11 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
           list = [...now.values()].filter((p) => p.status === 'pending' && !out2.has(String(p.userId))).map((p) => ({ id: String(p.userId), name: p.name }));
           if (!list.length) { out.push({ type: 'note', title: `אין תשלומים שממתינים לאישור ל${label}`, detail: `ליגה "${snap.leagueName}"`, steps: [] }); continue; }
         } else {
-          const us = pick(args.users);
-          if (!us.length || us.some((u) => !u)) throw new Error('bad users');
+          const asked = pick(args.users);
+          if (!asked.length || asked.some((u) => !u)) throw new Error('bad users');
+          const us = asked.filter((u) => !snap.memberIds || snap.memberIds.includes(String(u._id)));
+          if (us.length < asked.length) out.push({ type: 'note', title: `לא בליגה "${snap.leagueName}"`, detail: asked.filter((u) => !us.includes(u)).map((u) => u.name).join(', '), steps: [] });
+          if (!us.length) continue;
           const twins = us.map((u) => sameNameUsers(snap, u, said)).filter(Boolean);
           if (twins.length) {
             for (const g of twins) { const q = `יש ${g.length} משתמשים בשם ${String(g[0].name).split(/\s+/)[0]} - למי התכוונת? ${g.map((x) => `${x.name} (@${x.username})`).join(', ')}`; if (!questions.includes(q)) questions.push(q); }
@@ -894,7 +897,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         }
         const who = list.length === 1 ? `של ${list[0].name}` : `(${list.length} שחקנים)`;
         out.push({
-          type: name, ...(cancel ? { danger: true } : {}),
+          type: name, ...(cancel ? { danger: true, button: 'לבטל את הסימון', undo: true } : {}),
           title: `${cancel ? 'ביטול סימון' : 'אישור'} תשלום ${label} ${who}`,
           detail: [`ליגה "${snap.leagueName}"`, ...list.map((p) => `• ${p.name}${p.unmarked ? ' (לא סימן ששילם)' : ''}`)].join('\n'),
           steps: list.map((p) => ({ method: 'PUT', path: `/payments/league/${snap.leagueId}/${p.id}`, body: { status: cancel ? 'none' : 'paid', month } }))
