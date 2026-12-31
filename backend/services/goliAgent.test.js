@@ -327,3 +327,18 @@ test('show_chart ו-query_data: גרף נאסף, קריאה לא הופכת לה
   assert.equal(r.charts.length, 1);
   assert.deepEqual(r.charts[0].series[0].values, [3, 0]);
 });
+
+test('שם אחד שמוכל בשני ("גיא יריב" / "גיא יריב אדמין"): התשובה מתקבלת, בלי לולאה', async () => {
+  const s = { ...snap2, refs: { ...snap2.refs, U: { U1: { _id: 'g1', name: 'גיא יריב', username: 'Guy_yariv', role: 'player' }, U2: { _id: 'g2', name: 'גיא יריב אדמין', username: 'Guyyad', role: 'player' } } } };
+  const go = (user, said, asked) => toActions([{ name: 'exclude_player', args: { user, month: 12 } }], s, { role: 'admin', fixtures, said, asked });
+  assert.equal((await go('U1', 'תחריג את גיא')).questions.length, 1);
+  assert.equal((await go('U1', 'תחריג את גיא יריב')).actions.length, 1);
+  assert.equal((await go('U2', 'תחריג את גיא יריב')).questions.length, 1); // המודל בחר את הלא נכון - שואלים
+  assert.equal((await go('U1', 'תחריג את גיא\nגיא יריב הרגיל, לא האדמין')).actions.length, 1);
+  assert.equal((await go('U2', 'תחריג את גיא\nגיא יריב הרגיל, לא האדמין')).actions.length, 0);
+  assert.equal((await go('U2', 'תחריג את גיא יריב אדמין')).actions.length, 1);
+  const q = (await go('U1', 'תחריג את גיא')).questions[0];
+  const r = await go('U1', 'תחריג את גיא\nהרגיל, לא אדמין', q);
+  assert.equal(r.questions.length, 0); assert.match(r.actions[0].detail, /@Guy_yariv/);
+  assert.equal((await go('U1', 'הראשון', q)).actions.length, 1);
+});

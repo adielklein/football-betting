@@ -592,7 +592,11 @@ function sameNameUsers(snap, u, said) {
     const others = new Set(group.filter((y) => y !== x).flatMap((y) => [...nameTokens(y), normName(y.username)]));
     return [...nameTokens(x).slice(1), normName(x.username)].filter((t) => t && !others.has(t));
   };
-  const score = (x) => Math.max(0, ...marks(x).map((t) => saidHas(said, t)));
+  // "לא אדמין" / "לא האדמין" - שולל, ולא מצביע עליו
+  const text = String(said).replace(/(^|[\s,.])(?:לא|בלי|ולא)\s+(?:את\s+)?\S+/g, '$1');
+  // "גיא יריב" מול "גיא יריב אדמין": השם הקצר כולו נאמר, והתוספת של השני לא
+  const full = (x) => { const t = nameTokens(x); return t.length > 1 && t.every((w) => saidHas(text, w)) ? 1 : 0; };
+  const score = (x) => Math.max(full(x), ...marks(x).map((t) => saidHas(text, t) * 2));
   const mine = score(u);
   const other = Math.max(0, ...group.filter((x) => x !== u).map(score));
   return mine > other ? null : group;
@@ -601,7 +605,7 @@ function sameNameUsers(snap, u, said) {
 // said: מה שהמנהל כתב או אמר (ההודעות האחרונות שלו) - לבדיקת שמות כפולים
 // image: פונקציה שמעלה את התמונה שצורפה להודעה ומחזירה כתובת (או null) -
 // נקראת רק אם המודל ביקש use_image, ורק למנהל הראשי
-async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, find365 = defaultFind365, lookup, resolve = null, image = null, said = null, me = null } = {}) {
+async function toActions(calls, snap, { role, fixtures = defaultFixtures, payments = defaultPayments, find365 = defaultFind365, lookup, resolve = null, image = null, said = null, asked = null, me = null } = {}) {
   const questions = [];
   const charts = [];
   const pic = async (args) => (role === 'admin' && args.use_image && image ? image() : null);
@@ -615,7 +619,10 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
     return w ? { id: String(w._id), name: w.name, doc: w } : null;
   };
   const matchOf = (ref) => snap.refs.M[ref] || null;
-  if (resolve && role === 'admin') await resolve(calls, snap, questions).catch((e) => console.warn('🤖 [agent] איתור שבוע/משחק ישן:', e.message));
+  // כבר שאלנו "למי התכוונת?" והמנהל ענה: המודל קרא את התשובה ובחר, והכרטיס מראה
+  // את מי (עם @). לשאול שוב אותה שאלה זו לולאה
+  const twinsOf = (u) => (/למי התכוונת/.test(asked || '') && asked.includes(`@${u.username}`) ? null : sameNameUsers(snap, u, said));
+  if (resolve && role === 'admin') await resolve(calls, snap, questions, said).catch((e) => console.warn('🤖 [agent] איתור שבוע/משחק ישן:', e.message));
 
   for (const { name, args = {} } of calls) {
     if (!allowed.has(name)) { dropped.push(name); continue; }
@@ -626,7 +633,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         if (args.user !== undefined || extra.TOOLS.find((t) => t.name === name).parameters.required.includes('user')) {
           u = snap.refs.U?.[args.user];
           if (!u) throw new Error('bad user');
-          const group = sameNameUsers(snap, u, said);
+          const group = twinsOf(u);
           if (group) {
             const q = `יש ${group.length} משתמשים בשם ${String(u.name).split(/\s+/)[0]} - למי התכוונת? ${group.map((x) => `${x.name} (@${x.username})`).join(', ')}`;
             if (!questions.includes(q)) questions.push(q);
@@ -828,7 +835,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
       } else if (['set_user_theme', 'set_user_avatar', 'rename_user', 'lock_user_name', 'set_bet', 'exclude_player'].includes(name)) {
         const u = snap.refs.U?.[args.user];
         if (!u) throw new Error('bad user');
-        const group = sameNameUsers(snap, u, said);
+        const group = twinsOf(u);
         if (group) {
           const q = `יש ${group.length} משתמשים בשם ${String(u.name).split(/\s+/)[0]} - למי התכוונת? ${group.map((x) => `${x.name} (@${x.username})`).join(', ')}`;
           if (!questions.includes(q)) questions.push(q);
@@ -886,7 +893,7 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
           const us = asked.filter((u) => !snap.memberIds || snap.memberIds.includes(String(u._id)));
           if (us.length < asked.length) out.push({ type: 'note', title: `לא בליגה "${snap.leagueName}"`, detail: asked.filter((u) => !us.includes(u)).map((u) => u.name).join(', '), steps: [] });
           if (!us.length) continue;
-          const twins = us.map((u) => sameNameUsers(snap, u, said)).filter(Boolean);
+          const twins = us.map((u) => twinsOf(u)).filter(Boolean);
           if (twins.length) {
             for (const g of twins) { const q = `יש ${g.length} משתמשים בשם ${String(g[0].name).split(/\s+/)[0]} - למי התכוונת? ${g.map((x) => `${x.name} (@${x.username})`).join(', ')}`; if (!questions.includes(q)) questions.push(q); }
             continue;

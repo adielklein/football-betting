@@ -394,10 +394,12 @@ router.post('/chat', async (req, res) => {
     }
     // מה שהמנהל אמר בשלוש ההודעות האחרונות - לזיהוי משתמש כשיש שניים באותו שם
     const said = [...req.body.messages.filter((m) => m && m.role === 'user').slice(-3).map((m) => String(m.text || '')), heard || ''].join('\n');
+    // ההודעה הקודמת של רובוגול: אם היא שאלה למי הכוונה, ההודעה הזו היא התשובה
+    const lastAsk = String(req.body.messages.filter((m) => m && m.role !== 'user').pop()?.text || '');
     const finalCalls = result.calls || [];
     if (finalCalls.some((c) => c.name === 'show_chart')) emit('step', 'מכין את הגרף');
     if (finalCalls.some((c) => c.name !== 'show_chart')) emit('step', 'מכין כרטיסים לאישור');
-    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, me: String(req.authUser._id), resolve: require('../services/goliAdminTools').resolveRefs });
+    const made = await agent.toActions(result.calls || [], snap, { role: scope.role, image: upload, said, asked: lastAsk, me: String(req.authUser._id), resolve: require('../services/goliAdminTools').resolveRefs });
     console.log(`🤖 [agent] ${scope.role} · ${result.model} · ${Date.now() - started}ms · ${(result.calls || []).length} קריאות${image ? ' · תמונה' : ''}${audio ? ' · קול' : ''}`);
     const { dropped } = made;
     const stamp = Date.now().toString(36);

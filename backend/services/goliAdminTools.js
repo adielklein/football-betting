@@ -250,7 +250,7 @@ async function build(name, args, { snap, week, matchOf, me, describeWeek, find36
 // שבוע ישן לפי שם, משחק לפי מזהה, תחרות מוסתרת לפי שם - רק מהליגה הנוכחית.
 // נוספים לכינויים של הבקשה הזו, והכרטיס מראה בדיוק במה מדובר
 // כמה שבועות באותו שם ("סופ"ש 1" יש בכל חודש) - שואלים, לא בוחרים
-async function resolveRefs(calls, snap, questions = []) {
+async function resolveRefs(calls, snap, questions = [], said = '') {
   const addWeek = async (key, w) => {
     snap.refs.W[key] = w;
     const [matches, bets] = await Promise.all([Match.find({ weekId: w._id }, 'team1 team2').sort({ fullDate: 1 }).lean(), require('../models/Bet').distinct('userId', { weekId: w._id })]);
@@ -262,6 +262,9 @@ async function resolveRefs(calls, snap, questions = []) {
     const w = args.week;
     if (typeof w === 'string' && w !== 'new' && !snap.refs.W[w]) {
       const found = await Week.find({ privateLeagueId: snap.leagueId, ...(isId(w) ? { _id: w } : { name: w.trim() }) }).sort({ createdAt: -1 }).limit(12).lean();
+      // "סופ"ש 1 של נובמבר", או התשובה לשאלה מלמטה
+      const named = found.length > 1 ? found.filter((x) => MONTHS[x.month] && String(said || '').includes(MONTHS[x.month])) : found;
+      if (named.length === 1) found.splice(0, found.length, named[0]);
       if (found.length === 1) await addWeek(w, found[0]);
       else if (found.length) { const q = `יש ${found.length} שבועות בשם "${w.trim()}": ${found.map((x) => `${MONTHS[x.month] || ''} ${x.season || ''}`).join(', ')}. לאיזה התכוונת?`; if (!questions.includes(q)) questions.push(q); }
     }
