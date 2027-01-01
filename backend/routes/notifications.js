@@ -688,7 +688,7 @@ const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
 
   if (targets.length === 0) return { sent: 0, users: 0, attempted: 0, week: data.week, message: 'אין למי לשלוח' };
 
-  const { nudgeMessage } = require('../services/pendingBettors');
+  const { nudgeMessage, fixedNudge } = require('../services/pendingBettors');
   const { matchReminderText } = require('../services/lockReminder');
   const track = require('../services/pushTracking');
   // ברשימת "הודעות שנשלחו": כותרת אחת לכל התזכורת (כל אחד קיבל נוסח אישי)
@@ -704,7 +704,7 @@ const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
   const all = [];
   for (const row of targets) {
     // נעילה לפי משחק: על המשחק הקרוב, בשמו וכמה זמן נשאר לו
-    const { title, body } = data.slot
+    const { title, body } = allOpen ? fixedNudge(data.week) : data.slot
       ? matchReminderText({ missing: row.missingIds.map((id) => data.matchesById.get(id)).filter(Boolean), deadline: data.slot.at })
       : nudgeMessage(data.week, row);
     // מי שחבר בכמה ליגות - עם שם הליגה בכותרת

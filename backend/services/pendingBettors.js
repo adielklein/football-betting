@@ -88,4 +88,8 @@ const nudgeMessage = (week, row) => {
   return { title: '⚽ עוד לא סיימת להמר', body };
 };
 
-module.exports = { classifyBettors, nudgeMessage, canNotify };
+// הטקסט הקבוע של הכפתור במסך "מצב הליגה": אותו דבר לכולם, ולכן מנוסח כך
+// שיהיה נכון גם למי שלא התחיל וגם למי שהימר רק על חלק
+const fixedNudge = (week) => ({ title: '⚽ עוד לא סיימת להמר', body: `${week.name} פתוח, ויש משחקים שעוד מחכים להימור שלך` });
+
+module.exports = { fixedNudge, classifyBettors, nudgeMessage, canNotify };
