@@ -15,6 +15,7 @@ test('מי עוד לא הימר - רק על משחקים פתוחים, בלי מ
   assert.strictEqual(s.betting.openMatches, 2);
   assert.deepStrictEqual(s.betting.missing.map((p) => [p.name, p.missing]), [['בני', 1]]);
   assert.strictEqual(s.betting.done, 1);
+  assert.deepStrictEqual(s.betting.complete, [{ userId: 'a', name: 'אבי' }]);
   assert.strictEqual(s.betting.players, 2);
   assert.strictEqual(new Date(s.betting.nextLock).toISOString(), '2026-12-21T12:00:00.000Z');
 });

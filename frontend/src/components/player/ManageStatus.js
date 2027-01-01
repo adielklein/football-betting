@@ -3,6 +3,7 @@ import GoliSprite from '../GoliSprite';
 import { SkeletonRows } from '../Skeleton';
 import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import { API_URL } from '../../config';
+import { Sheet, primaryBtn } from './LeagueSheets';
 
 // 📊 מצב הליגה - הלשונית הראשונה במסך הניהול. מה שמנהל רוצה לדעת במבט
 // אחד, וכל ריבוע מוביל ללשונית שבה מטפלים בזה (backend/services/leagueStatus.js)
@@ -60,6 +61,36 @@ function Tile({ tone, n, of, label, chips, foot, onClick }) {
   );
 }
 
+// מי הימר ומי לא, שם אחרי שם. רואים רק אם וכמה - לא את הניחוש עצמו
+function BettorsSheet({ b, onClose, onWeek }) {
+  const groups = [
+    { tone: 'bad', title: 'עוד לא הימרו בכלל', list: b.missing.filter((p) => p.missing >= b.openMatches) },
+    { tone: 'warn', title: 'הימרו רק על חלק', list: b.missing.filter((p) => p.missing < b.openMatches), note: (p) => `${b.openMatches - p.missing} מתוך ${b.openMatches}` },
+    { tone: 'good', title: 'הימרו על הכל', list: b.complete || [], note: () => '✓' }
+  ].filter((g) => g.list.length);
+  return (
+    <Sheet title="👥 מי הימר" labelId="bettors-title" onClose={onClose}
+      sub={`${b.weekName} · ${b.openMatches === 1 ? 'משחק אחד פתוח' : `${b.openMatches} משחקים פתוחים`}${b.nextLock ? ` · נעילה ${inTime(b.nextLock)}` : ''}`}>
+      {groups.map((g) => (
+        <section key={g.title} style={{ marginTop: '0.9rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.7rem', borderRadius: 10, background: TONES[g.tone].bg, color: TONES[g.tone].fg, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>
+            <span>{g.title}</span><span>{g.list.length}</span>
+          </div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: '0 0.7rem' }}>
+            {g.list.map((p, i) => (
+              <li key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '0.5rem 0', borderTop: i ? '1px solid var(--border, #eef0f3)' : 'none', fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span>
+                {g.note && <span style={{ flex: 'none', fontWeight: 700, color: TONES[g.tone].fg }}>{g.note(p)}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <button type="button" onClick={onWeek} style={primaryBtn}>למסך השבועות</button>
+    </Sheet>
+  );
+}
+
 function Todo({ icon, tone, title, sub, cta, onClick }) {
   return (
     <button type="button" onClick={onClick} style={{
@@ -78,6 +109,7 @@ function Todo({ icon, tone, title, sub, cta, onClick }) {
 
 export default function ManageStatus({ league, onTab }) {
   const [s, setS] = useState(undefined);
+  const [who, setWho] = useState(false); // חלון "מי הימר"
   useEffect(() => {
     let alive = true;
     fetch(`${API_URL}/private-leagues/${league._id}/status`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
@@ -120,9 +152,9 @@ export default function ManageStatus({ league, onTab }) {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
           {b ? (
-            <Tile tone={b.missing.length ? 'bad' : 'good'} n={b.missing.length} of={b.players} onClick={() => onTab('weeks')}
+            <Tile tone={b.missing.length ? 'bad' : 'good'} n={b.missing.length} of={b.players} onClick={() => setWho(true)}
               label={b.missing.length ? 'עוד לא הימרו על הכל' : 'כולם הימרו 🎉'}
-              chips={b.missing.map((p) => (p.missing < b.openMatches ? `${p.name} · חסרים ${p.missing}` : p.name))} />
+              chips={b.missing.map((p) => (p.missing < b.openMatches ? `${p.name} · חסרים ${p.missing}` : p.name))} foot="לרשימה המלאה ›" />
           ) : (
             <Tile tone="calm" n="–" label="אין שבוע פתוח" foot="לפתיחת שבוע" onClick={() => onTab('weeks')} />
           )}
@@ -137,7 +169,7 @@ export default function ManageStatus({ league, onTab }) {
             label={s.idle.length ? `לא נכנסו ${s.idleDays}+ ימים` : 'כולם פעילים'}
             chips={s.idle.map((p) => `${p.name} · ${agoDays(p.days)}`)} />
           {b ? (
-            <Tile tone="good" n={b.done} of={b.players} onClick={() => onTab('weeks')} label="הימרו על הכל ✓"
+            <Tile tone="good" n={b.done} of={b.players} onClick={() => setWho(true)} label="הימרו על הכל ✓"
               foot={b.players ? `${Math.round((b.done / b.players) * 100)}% מהליגה` : null} />
           ) : (
             <Tile tone="calm" n={s.players} label="חברים בליגה" onClick={() => onTab('members')} />
@@ -154,7 +186,8 @@ export default function ManageStatus({ league, onTab }) {
           </div>
         )}
       </div>
-      <div style={{ ...muted, textAlign: 'center' }}>לחיצה על ריבוע פותחת את הלשונית המתאימה</div>
+      <div style={{ ...muted, textAlign: 'center' }}>לחיצה על ריבוע פותחת את הפירוט או את הלשונית המתאימה</div>
+      {who && b && <BettorsSheet b={b} onClose={() => setWho(false)} onWeek={() => { setWho(false); onTab('weeks'); }} />}
     </div>
   );
 }

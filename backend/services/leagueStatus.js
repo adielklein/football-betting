@@ -33,15 +33,17 @@ function buildStatus({ week = null, players = [], excluded = new Set(), bets = [
       placed.get(uid).add(mid);
     }
     const inPlay = players.filter((p) => !excluded.has(String(p._id)));
-    const missing = inPlay
+    const counted = inPlay
       .map((p) => ({ userId: String(p._id), name: p.name, missing: ids.size - (placed.get(String(p._id))?.size || 0) }))
-      .filter((p) => p.missing > 0)
       .sort((a, b) => b.missing - a.missing || a.name.localeCompare(b.name, 'he'));
+    const missing = counted.filter((p) => p.missing > 0);
     const locks = open.map((m) => require('./betLock').matchLockAt(week, m, matches)).filter((t) => t != null);
     betting = {
       weekId: String(week._id), weekName: week.name, openMatches: ids.size,
       nextLock: locks.length ? new Date(Math.min(...locks)) : null,
-      players: inPlay.length, missing, done: ids.size ? inPlay.length - missing.length : 0
+      players: inPlay.length, missing, done: ids.size ? inPlay.length - missing.length : 0,
+      // מי הימר על הכל (שמות בלבד, בלי ההימור עצמו)
+      complete: ids.size ? counted.filter((p) => p.missing <= 0).map(({ userId, name }) => ({ userId, name })) : []
     };
   }
 
