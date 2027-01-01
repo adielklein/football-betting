@@ -364,6 +364,9 @@ test('תזכורת למי שלא הימר: גם למנהל זוטר, בדיוק 
   assert.equal(done.type, 'note');
   assert.equal(done.steps.length, 0);
   assert.deepEqual((await go({}, null)).dropped, ['nudge_players']);
+  const [wait] = (await go({}, { ...betting, nudgeNextAt: new Date('2027-01-01T13:10:00Z') })).actions;
+  assert.equal(wait.steps.length, 0);
+  assert.match(wait.detail, /15:10/);
 });
 
 test('תמונת המצב: מי לא הימר, כמה חסר, ומי בלי התראות', () => {

@@ -334,7 +334,9 @@ router.delete('/:id/image', manager, async (req, res) => {
 // 📊 מצב הליגה למנהל (services/leagueStatus.js)
 router.get('/:id/status', manager, async (req, res) => {
   try {
-    res.json(await require('../services/leagueStatus').loadStatus(req.params.id));
+    const status = await require('../services/leagueStatus').loadStatus(req.params.id);
+    if (status.betting && req.authUser.role === 'admin') status.betting.nudgeNextAt = null; // לא מוגבל
+    res.json(status);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

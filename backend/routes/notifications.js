@@ -672,7 +672,7 @@ router.get('/pending-bettors/:weekId', weekManager, async (req, res) => {
 
 // תזכורת למי שלא הימר. בלי userIds - לכל מי שחסר וניתן להשגה; עם - לתת-קבוצה
 // בלבד. משמשת את המסך וגם את הכפתור שבהתראה למנהל (services/managerAlert)
-const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
+const runNudge = async (weekId, { userIds, sentBy, allOpen, hourly } = {}) => {
   const data = await loadPending(weekId, { allOpen });
   if (!data) return null;
 
@@ -687,6 +687,14 @@ const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
   );
 
   if (targets.length === 0) return { sent: 0, users: 0, attempted: 0, week: data.week, message: 'אין למי לשלוח' };
+
+  // hourly: מנהל ליגה - לכל היותר פעם בשעה (services/nudgeLimit.js)
+  let hour = null;
+  if (hourly && data.week.privateLeagueId) {
+    const limit = require('../services/nudgeLimit');
+    hour = await limit.claim(data.week.privateLeagueId);
+    if (!hour.ok) return { limited: true, nextAt: hour.nextAt, sent: 0, users: 0, attempted: 0, week: data.week, message: limit.limitText(hour.nextAt) };
+  }
 
   const { nudgeMessage, fixedNudge } = require('../services/pendingBettors');
   const { matchReminderText } = require('../services/lockReminder');
@@ -718,6 +726,8 @@ const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
     if (got > 0) reached++;
   }
   await track.finishSent(nid, all);
+  // לא הגיע לאף אחד - השעה לא נחשבת
+  if (hour && !reached) await hour.release();
 
   if (sentBy) {
     const { logAdminAction } = require('../services/auditService');
@@ -728,9 +738,10 @@ const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
 
 router.post('/nudge/:weekId', weekManager, require('../services/rateLimit').pushLimit('nudge'), async (req, res) => {
   try {
-    const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, allOpen: req.body?.allOpen === true, sentBy: req.authUser?._id || req.body?.adminId });
+    const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, allOpen: req.body?.allOpen === true, hourly: req.authUser?.role !== 'admin', sentBy: req.authUser?._id || req.body?.adminId });
     if (!r) return res.status(404).json({ message: 'השבוע לא נמצא' });
     const { week, ...out } = r;
+    if (out.limited) return res.status(429).json(out);
     res.json(out);
   } catch (error) {
     console.error('nudge error:', error);

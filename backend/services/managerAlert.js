@@ -158,7 +158,13 @@ const nudgeFromAlert = async ({ weekId, uid, deadline, t }, runNudge) => {
   // מסמנים לפני השליחה, כדי ששתי לחיצות מהירות (שני מנהלים) לא ישלחו פעמיים
   const claim = await Week.updateOne({ _id: weekId, managerNudgesSent: { $ne: key } }, { $addToSet: { managerNudgesSent: key } });
   if (claim.modifiedCount === 0) return { ok: true, already: true, message: 'תזכורת כבר נשלחה' };
-  const r = await runNudge(weekId, { sentBy: uid });
+  const admin = !!(await User.exists({ _id: uid, role: 'admin' }));
+  const r = await runNudge(weekId, { sentBy: uid, hourly: !admin });
+  if (r?.limited) {
+    // לא נשלח: משחררים את הסימון, כדי שאפשר יהיה ללחוץ שוב כשהשעה תעבור
+    await Week.updateOne({ _id: weekId }, { $pull: { managerNudgesSent: key } });
+    return { ok: true, limited: true, message: r.message };
+  }
   return { ok: true, users: r?.users || 0, message: r?.users ? `נשלחה תזכורת ל-${r.users} שחקנים` : 'אין למי לשלוח' };
 };
 

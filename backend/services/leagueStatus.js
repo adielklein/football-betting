@@ -82,7 +82,7 @@ async function loadStatus(leagueId, now = new Date()) {
   const { isMatchOpen } = require('./betLock');
 
   const [lg, memberIds, weeks] = await Promise.all([
-    PrivateLeague.findById(leagueId, 'payLink').lean(),
+    PrivateLeague.findById(leagueId, 'payLink lastNudgeAt').lean(),
     Membership.find({ privateLeagueId: leagueId, active: true }).distinct('userId'),
     Week.find({ privateLeagueId: leagueId, active: true }, 'name month season lockTime lockMode locked firstLockAt active createdAt').sort({ createdAt: -1 }).limit(6).lean()
   ]);
@@ -110,7 +110,7 @@ async function loadStatus(leagueId, now = new Date()) {
     lg?.payLink ? Payment.find({ privateLeagueId: leagueId, month: monthKey(now), status: 'pending' }, 'userId reportedAt').lean() : []
   ]);
   const names = new Map(players.map((p) => [String(p._id), p.name]));
-  return buildStatus({
+  const status = buildStatus({
     week, players, now, bets, noResult,
     excluded: new Set(excl.map((e) => String(e.userId))),
     lastSeen: new Map(seen.map((s) => [String(s._id), s.at])),
@@ -120,6 +120,9 @@ async function loadStatus(leagueId, now = new Date()) {
       pending: pending.filter((p) => names.has(String(p.userId))).map((p) => ({ userId: String(p.userId), name: names.get(String(p.userId)), reportedAt: p.reportedAt }))
     } : null
   });
+  // ממתי מנהל הליגה יכול לשלוח שוב תזכורת (null = עכשיו)
+  if (status.betting) status.betting.nudgeNextAt = require('./nudgeLimit').nextAt(lg?.lastNudgeAt, now.getTime());
+  return status;
 }
 
 module.exports = { buildStatus, loadStatus, IDLE_DAYS };

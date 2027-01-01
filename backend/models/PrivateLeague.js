@@ -44,6 +44,8 @@ const privateLeagueSchema = new mongoose.Schema({
     customBody: { type: String, default: '', maxlength: 160 },
     lastSentMonth: { type: String, default: null }
   },
+  // מתי מנהל הליגה שלח תזכורת למי שלא הימר (services/nudgeLimit.js)
+  lastNudgeAt: { type: Date, default: null },
   active: { type: Boolean, default: true },
   // מחיקה רכה: הליגה נעלמת מיד לכולם, ונמחקת סופית ב-purgeAt. purgeAt=null
   // אחרי מחיקה = לא נמחקת סופית בלי אישור של המנהל הראשי (services/leagueDelete.js)

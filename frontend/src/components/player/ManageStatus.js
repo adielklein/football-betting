@@ -66,9 +66,12 @@ const ghost = { ...primaryBtn, marginTop: '0.5rem', background: 'var(--surface-2
 
 // 🔔 תזכורת בלחיצה אחת: נשלחת מיד, רק למי שחסר לו הימור, ובטקסט קבוע
 // (fixedNudge ב-backend/services/pendingBettors.js)
-function Nudge({ b }) {
+const hhmm = (d) => new Date(d).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function Nudge({ b, onSent }) {
   const [step, setStep] = useState('idle'); // idle / busy / done
   const [msg, setMsg] = useState('');
+  // פעם בשעה (services/nudgeLimit.js בשרת)
+  const wait = b.nudgeNextAt && new Date(b.nudgeNextAt) > new Date();
   const can = b.missing.filter((p) => p.canNotify).length;
   const off = b.missing.length - can;
   const to = (n) => (n === 1 ? 'שחקן אחד' : `-${n} שחקנים`);
@@ -79,12 +82,14 @@ function Nudge({ b }) {
       const r = await nudgeMissing(b.weekId);
       setMsg(r.users ? `✅ התזכורת נשלחה ל${to(r.users)}` : 'התזכורת לא הגיעה לאף מכשיר');
       setStep('done');
+      if (r.users) onSent();
     } catch (e) { setMsg(e.message || 'השליחה נכשלה. נסו שוב'); setStep('idle'); }
   };
   if (step === 'done') return <div role="status" style={{ marginTop: '0.8rem', padding: '0.7rem', borderRadius: 12, background: TONES.good.bg, color: TONES.good.fg, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>{msg}</div>;
   return (
     <>
-      {can > 0 && <button type="button" disabled={step === 'busy'} style={{ ...primaryBtn, opacity: step === 'busy' ? 0.6 : 1 }} onClick={send}>{step === 'busy' ? 'שולח...' : `🔔 לשלוח תזכורת ל${to(can)}`}</button>}
+      {can > 0 && wait && <div role="status" style={{ marginTop: '0.8rem', padding: '0.7rem', borderRadius: 12, background: TONES.calm.bg, color: TONES.calm.fg, fontSize: 'var(--fs-sm)', fontWeight: 700, textAlign: 'center' }}>🔔 נשלחה תזכורת. אפשר לשלוח שוב מ-{hhmm(b.nudgeNextAt)}</div>}
+      {can > 0 && !wait && <button type="button" disabled={step === 'busy'} style={{ ...primaryBtn, opacity: step === 'busy' ? 0.6 : 1 }} onClick={send}>{step === 'busy' ? 'שולח...' : `🔔 לשלוח תזכורת ל${to(can)}`}</button>}
       {msg && <div role="alert" style={{ marginTop: 6, color: TONES.bad.fg, fontSize: 'var(--fs-sm)', fontWeight: 700 }}>{msg}</div>}
       {off > 0 && <div style={{ ...muted, marginTop: 6 }}>🔕 התזכורת לא תגיע ל{to(off)} בלי התראות פעילות</div>}
     </>
@@ -92,7 +97,7 @@ function Nudge({ b }) {
 }
 
 // מי הימר ומי לא, שם אחרי שם. רואים רק אם וכמה - לא את הניחוש עצמו
-function BettorsSheet({ b, onClose, onWeek }) {
+function BettorsSheet({ b, onClose, onWeek, onSent }) {
   const groups = [
     { tone: 'bad', title: 'עוד לא הימרו בכלל', list: b.missing.filter((p) => p.missing >= b.openMatches) },
     { tone: 'warn', title: 'הימרו רק על חלק', list: b.missing.filter((p) => p.missing < b.openMatches), note: (p) => `${b.openMatches - p.missing} מתוך ${b.openMatches}` },
@@ -101,7 +106,7 @@ function BettorsSheet({ b, onClose, onWeek }) {
   return (
     <Sheet title="👥 מי הימר" labelId="bettors-title" onClose={onClose}
       sub={`${b.weekName} · ${b.openMatches === 1 ? 'משחק אחד פתוח' : `${b.openMatches} משחקים פתוחים`}${b.nextLock ? ` · נעילה ${inTime(b.nextLock)}` : ''}`}>
-      <Nudge b={b} />
+      <Nudge b={b} onSent={onSent} />
       {groups.map((g) => (
         <section key={g.title} style={{ marginTop: '0.9rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.7rem', borderRadius: 10, background: TONES[g.tone].bg, color: TONES[g.tone].fg, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>
@@ -141,12 +146,14 @@ function Todo({ icon, tone, title, sub, cta, onClick }) {
 export default function ManageStatus({ league, onTab }) {
   const [s, setS] = useState(undefined);
   const [who, setWho] = useState(false); // חלון "מי הימר"
+  const get = () => fetch(`${API_URL}/private-leagues/${league._id}/status`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // אחרי שליחת תזכורת: מרעננים, כדי שהחלון ידע ממתי אפשר לשלוח שוב
+  const load = () => get().then((d) => { if (d) setS(d); });
   useEffect(() => {
     let alive = true;
-    fetch(`${API_URL}/private-leagues/${league._id}/status`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((d) => { if (alive) setS(d); });
+    get().then((d) => { if (alive) setS(d); });
     return () => { alive = false; };
-  }, [league._id]);
+  }, [league._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (s === undefined) return <SkeletonRows rows={5} label="בודק את מצב הליגה..." />;
   if (!s) return <div style={{ ...card, textAlign: 'center', ...muted }}>לא הצלחתי לטעון את מצב הליגה. נסו שוב עוד רגע</div>;
@@ -218,7 +225,7 @@ export default function ManageStatus({ league, onTab }) {
         )}
       </div>
       <div style={{ ...muted, textAlign: 'center' }}>לחיצה על ריבוע פותחת את הפירוט או את הלשונית המתאימה</div>
-      {who && b && <BettorsSheet b={b} onClose={() => setWho(false)} onWeek={() => { setWho(false); onTab('weeks'); }} />}
+      {who && b && <BettorsSheet b={b} onSent={load} onClose={() => setWho(false)} onWeek={() => { setWho(false); onTab('weeks'); }} />}
     </div>
   );
 }
