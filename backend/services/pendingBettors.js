@@ -6,6 +6,13 @@
 //
 // הבחירה מופרדת מהשליחה בכוונה: אפשר להסתכל על הרשימה בלי לשלוח כלום.
 
+const devicesOf = (p) => [
+  ...(Array.isArray(p.pushSettings?.subscriptions) ? p.pushSettings.subscriptions : []),
+  ...(p.pushSettings?.subscription ? [p.pushSettings.subscription] : [])
+];
+// האם אפשר להשיג את השחקן בהתראה
+const canNotify = (p) => !!p.pushSettings?.enabled && devicesOf(p).length > 0;
+
 /**
  * מסווג את השחקנים של שבוע לשלוש קבוצות.
  *
@@ -37,10 +44,6 @@ const classifyBettors = (players, matchIds, bets, exclusions = []) => {
   for (const p of players) {
     const uid = String(p._id);
     const placed = placedByUser.get(uid)?.size || 0;
-    const subs = [
-      ...(Array.isArray(p.pushSettings?.subscriptions) ? p.pushSettings.subscriptions : []),
-      ...(p.pushSettings?.subscription ? [p.pushSettings.subscription] : [])
-    ];
 
     const mine = placedByUser.get(uid) || new Set();
     const row = {
@@ -51,8 +54,8 @@ const classifyBettors = (players, matchIds, bets, exclusions = []) => {
       placed,
       of: total,
       missing: Math.max(0, total - placed),
-      canBeNotified: !!p.pushSettings?.enabled && subs.length > 0,
-      deviceCount: subs.length
+      canBeNotified: canNotify(p),
+      deviceCount: devicesOf(p).length
     };
 
     if (excluded.has(uid)) notRegistered.push(row);
@@ -81,8 +84,8 @@ const classifyBettors = (players, matchIds, bets, exclusions = []) => {
 const nudgeMessage = (week, row) => {
   const body = row.placed === 0
     ? `${week.name} פתוח להימורים ועדיין לא הימרת`
-    : `${week.name} — נשארו לך ${row.missing} משחקים מתוך ${row.of}`;
+    : `${week.name} — ${row.missing === 1 ? 'נשאר לך משחק אחד' : `נשארו לך ${row.missing} משחקים`} מתוך ${row.of}`;
   return { title: '⚽ עוד לא סיימת להמר', body };
 };
 
-module.exports = { classifyBettors, nudgeMessage };
+module.exports = { classifyBettors, nudgeMessage, canNotify };

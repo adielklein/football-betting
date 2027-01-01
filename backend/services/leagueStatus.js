@@ -19,6 +19,7 @@ const hasResult = (m) => m && m.result && m.result.team1Goals != null && m.resul
  */
 function buildStatus({ week = null, players = [], excluded = new Set(), bets = [], lastSeen = new Map(), pay = null, noResult = [], now = new Date() }) {
   const { isMatchOpen } = require('./betLock');
+  const { canNotify } = require('./pendingBettors');
   let betting = null;
   if (week) {
     const matches = week.matches || [];
@@ -34,7 +35,7 @@ function buildStatus({ week = null, players = [], excluded = new Set(), bets = [
     }
     const inPlay = players.filter((p) => !excluded.has(String(p._id)));
     const counted = inPlay
-      .map((p) => ({ userId: String(p._id), name: p.name, missing: ids.size - (placed.get(String(p._id))?.size || 0) }))
+      .map((p) => ({ userId: String(p._id), name: p.name, missing: ids.size - (placed.get(String(p._id))?.size || 0), canNotify: canNotify(p) }))
       .sort((a, b) => b.missing - a.missing || a.name.localeCompare(b.name, 'he'));
     const missing = counted.filter((p) => p.missing > 0);
     const locks = open.map((m) => require('./betLock').matchLockAt(week, m, matches)).filter((t) => t != null);
@@ -85,7 +86,7 @@ async function loadStatus(leagueId, now = new Date()) {
     Membership.find({ privateLeagueId: leagueId, active: true }).distinct('userId'),
     Week.find({ privateLeagueId: leagueId, active: true }, 'name month season lockTime lockMode locked firstLockAt active createdAt').sort({ createdAt: -1 }).limit(6).lean()
   ]);
-  const players = await User.find({ _id: { $in: memberIds }, role: { $nin: ['admin', 'bot'] } }, 'name').lean();
+  const players = await User.find({ _id: { $in: memberIds }, role: { $nin: ['admin', 'bot'] } }, 'name pushSettings').lean();
   const matches = await Match.find({ weekId: { $in: weeks.map((w) => w._id) } }, 'weekId team1 team2 fullDate result postponed').lean();
   const byWeek = new Map(weeks.map((w) => [String(w._id), { ...w, matches: [] }]));
   for (const m of matches) byWeek.get(String(m.weekId))?.matches.push(m);

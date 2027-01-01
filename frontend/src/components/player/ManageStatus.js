@@ -3,6 +3,7 @@ import GoliSprite from '../GoliSprite';
 import { SkeletonRows } from '../Skeleton';
 import { getHebrewNameByEnglish } from '../../utils/teamLogos';
 import { API_URL } from '../../config';
+import { nudgeMissing } from '../../services/weekActions';
 import { Sheet, primaryBtn } from './LeagueSheets';
 
 // 📊 מצב הליגה - הלשונית הראשונה במסך הניהול. מה שמנהל רוצה לדעת במבט
@@ -61,6 +62,43 @@ function Tile({ tone, n, of, label, chips, foot, onClick }) {
   );
 }
 
+const ghost = { ...primaryBtn, marginTop: '0.5rem', background: 'var(--surface-2, #f6f8fa)', color: 'var(--text, #23272f)', border: '1px solid var(--border, #e3e7eb)' };
+const players = (n) => (n === 1 ? 'שחקן אחד' : `${n} שחקנים`);
+
+// 🔔 תזכורת למי שלא סיים להמר. קודם רואים למי ומה יישלח, ורק אז שולחים
+function Nudge({ b }) {
+  const [step, setStep] = useState('idle'); // idle / ask / busy / done
+  const [msg, setMsg] = useState('');
+  const can = b.missing.filter((p) => p.canNotify).length;
+  const off = b.missing.length - can;
+  if (!b.missing.length) return null;
+  const send = async () => {
+    setStep('busy'); setMsg('');
+    try {
+      const r = await nudgeMissing(b.weekId);
+      setMsg(r.users ? `✅ התזכורת נשלחה ל${r.users === 1 ? 'שחקן אחד' : `-${r.users} שחקנים`}` : 'התזכורת לא הגיעה לאף מכשיר');
+      setStep('done');
+    } catch (e) { setMsg(e.message || 'השליחה נכשלה. נסו שוב'); setStep('ask'); }
+  };
+  const offNote = off > 0 && <div style={{ ...muted, marginTop: 6 }}>🔕 התזכורת לא תגיע ל{off === 1 ? 'שחקן אחד' : `-${off} שחקנים`} בלי התראות פעילות</div>;
+  if (!can) return <div style={{ marginTop: '0.8rem' }}>{offNote}</div>;
+  if (step === 'done') return <div role="status" style={{ marginTop: '0.8rem', padding: '0.7rem', borderRadius: 12, background: TONES.good.bg, color: TONES.good.fg, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>{msg}</div>;
+  if (step === 'idle') return <><button type="button" style={primaryBtn} onClick={() => setStep('ask')}>🔔 לשלוח תזכורת ל{can === 1 ? 'שחקן אחד' : `-${can} שחקנים`}</button>{offNote}</>;
+  return (
+    <div style={{ marginTop: '0.8rem', padding: '0.8rem', borderRadius: 14, background: 'var(--surface-2, #f6f8fa)', border: '1px solid var(--border, #e3e7eb)' }}>
+      <div style={{ ...muted, fontWeight: 700 }}>ככה זה ייראה אצל {players(can)}:</div>
+      <div style={{ marginTop: 6, padding: '0.6rem 0.7rem', borderRadius: 12, background: 'var(--surface, #fff)', fontSize: 'var(--fs-sm)' }}>
+        <b style={{ display: 'block' }}>⚽ עוד לא סיימת להמר</b>
+        {b.missing.some((p) => p.canNotify && p.missing >= b.openMatches) && <div>{b.weekName} פתוח להימורים ועדיין לא הימרת</div>}
+        {b.missing.some((p) => p.canNotify && p.missing < b.openMatches) && <div style={muted}>מי שהימר על חלק יקבל כמה משחקים נשארו לו</div>}
+      </div>
+      {msg && <div role="alert" style={{ marginTop: 6, color: TONES.bad.fg, fontSize: 'var(--fs-sm)', fontWeight: 700 }}>{msg}</div>}
+      <button type="button" disabled={step === 'busy'} style={{ ...primaryBtn, opacity: step === 'busy' ? 0.6 : 1 }} onClick={send}>{step === 'busy' ? 'שולח...' : 'לשלוח עכשיו'}</button>
+      <button type="button" disabled={step === 'busy'} style={ghost} onClick={() => { setStep('idle'); setMsg(''); }}>ביטול</button>
+    </div>
+  );
+}
+
 // מי הימר ומי לא, שם אחרי שם. רואים רק אם וכמה - לא את הניחוש עצמו
 function BettorsSheet({ b, onClose, onWeek }) {
   const groups = [
@@ -71,6 +109,7 @@ function BettorsSheet({ b, onClose, onWeek }) {
   return (
     <Sheet title="👥 מי הימר" labelId="bettors-title" onClose={onClose}
       sub={`${b.weekName} · ${b.openMatches === 1 ? 'משחק אחד פתוח' : `${b.openMatches} משחקים פתוחים`}${b.nextLock ? ` · נעילה ${inTime(b.nextLock)}` : ''}`}>
+      <Nudge b={b} />
       {groups.map((g) => (
         <section key={g.title} style={{ marginTop: '0.9rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.7rem', borderRadius: 10, background: TONES[g.tone].bg, color: TONES[g.tone].fg, fontSize: 'var(--fs-sm)', fontWeight: 800 }}>
@@ -79,14 +118,14 @@ function BettorsSheet({ b, onClose, onWeek }) {
           <ul style={{ listStyle: 'none', margin: 0, padding: '0 0.7rem' }}>
             {g.list.map((p, i) => (
               <li key={p.userId} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '0.5rem 0', borderTop: i ? '1px solid var(--border, #eef0f3)' : 'none', fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}{p.canNotify === false && <span title="ההתראות כבויות" aria-label="ההתראות כבויות"> 🔕</span>}</span>
                 {g.note && <span style={{ flex: 'none', fontWeight: 700, color: TONES[g.tone].fg }}>{g.note(p)}</span>}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <button type="button" onClick={onWeek} style={primaryBtn}>למסך השבועות</button>
+      <button type="button" onClick={onWeek} style={ghost}>למסך השבועות</button>
     </Sheet>
   );
 }

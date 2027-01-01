@@ -31,6 +31,9 @@ export const recalcSilently = (weekId) => postJson(`/scores/calculate/${weekId}`
 // תזכורת למי שעוד לא סיים להמר. השרת מסנן בעצמו מי שכבר סיים או מוחרג
 export const nudgePending = (weekId) => postJson(`/notifications/nudge/${weekId}`, {});
 
+// תזכורת ממסך "מצב הליגה": לכל מי שחסר לו הימור על משחק פתוח כלשהו
+export const nudgeMissing = (weekId) => postJson(`/notifications/nudge/${weekId}`, { allOpen: true });
+
 export const fetchToday = async () => {
   const res = await fetch(`${API_URL}/admin/today`);
   const json = await res.json().catch(() => ({}));

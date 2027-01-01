@@ -27,3 +27,11 @@ test('לא נכנסו 14 ימים ומעלה, ומי שאין לו כניסה ב
   assert.strictEqual(s.betting, null);
   assert.strictEqual(s.pay, null);
 });
+
+test('מי שחסר לו הימור מסומן אם אפשר להשיג אותו בהתראה, בלי לחשוף את פרטי המכשיר', () => {
+  const week = { _id: 'w', name: 'מחזור', active: true, lockMode: 'match', matches: [{ _id: 'm', fullDate: '2026-12-21T12:00:00Z' }] };
+  const ps = [{ _id: 'a', name: 'אבי', pushSettings: { enabled: true, subscriptions: [{ endpoint: 'secret' }] } }, { _id: 'b', name: 'בני', pushSettings: { enabled: false, subscriptions: [{ endpoint: 'secret' }] } }];
+  const s = buildStatus({ week, players: ps, now });
+  assert.deepStrictEqual(s.betting.missing.map((p) => p.canNotify), [true, false]);
+  assert.ok(!JSON.stringify(s).includes('secret'));
+});

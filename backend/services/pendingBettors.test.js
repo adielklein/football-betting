@@ -104,3 +104,7 @@ test('כל שחקן נופל לקבוצה אחת בדיוק', () => {
   const all = [...r.pending, ...r.complete, ...r.notRegistered].map((x) => x.userId);
   assert.strictEqual(new Set(all).size, players.length, 'אף אחד לא מופיע פעמיים');
 });
+
+test('נשאר משחק אחד - בלשון יחיד', () => {
+  assert.match(nudgeMessage({ name: 'סופ"ש 1' }, { placed: 7, missing: 1, of: 8 }).body, /נשאר לך משחק אחד מתוך 8/);
+});

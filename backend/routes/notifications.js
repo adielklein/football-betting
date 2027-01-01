@@ -588,7 +588,9 @@ router.post('/test', requireSelfOrAdmin((req) => req.body?.userId), async (req, 
 // שחקן שהוחרג מהחודש של השבוע לא אמור לקבל דחיפה להמר בו: הוא בכלל לא
 // בתחרות החודש הזה, וההתראה תיראה לו כטעות.
 
-const loadPending = async (weekId) => {
+// allOpen: מי שחסר לו הימור על משחק פתוח כלשהו (כמו במסך "מצב הליגה"), ולא
+// רק על המשחק הקרוב
+const loadPending = async (weekId, { allOpen = false } = {}) => {
   const Week = require('../models/Week');
   const Match = require('../models/Match');
   const Bet = require('../models/Bet');
@@ -599,7 +601,7 @@ const loadPending = async (weekId) => {
   if (!week) return null;
 
   const [matches, players, bets, exclusions] = await Promise.all([
-    Match.find({ weekId }, '_id fullDate team1 team2').lean(),
+    Match.find({ weekId }, '_id fullDate team1 team2 postponed').lean(),
     // רק חברי הליגה הפרטית של השבוע
     User.find({ role: { $nin: ['admin', 'bot'] }, ...(week.privateLeagueId ? { _id: { $in: await require('../services/leagueScope').memberIds(week.privateLeagueId) } } : {}) }, 'name pushSettings').lean(),
     Bet.find({ weekId }, 'userId matchId').lean(),
@@ -613,7 +615,10 @@ const loadPending = async (weekId) => {
   const { nextSlot } = require('../services/lockReminder');
   let checked = matches;
   let slot = null;
-  if (lockModeOf(week) === 'match') {
+  if (allOpen) {
+    const { isMatchOpen } = require('../services/betLock');
+    checked = matches.filter((m) => isMatchOpen(week, m, matches, Date.now()));
+  } else if (lockModeOf(week) === 'match') {
     const now = Date.now();
     const open = matches
       .map((m) => ({ id: String(m._id), at: matchLockAt(week, m, matches) }))
@@ -625,7 +630,7 @@ const loadPending = async (weekId) => {
 
   const classified = classifyBettors(players, checked.map((m) => m._id), bets, exclusions);
   // כל המשחקים כבר התחילו - אין על מה להזכיר
-  if (lockModeOf(week) === 'match' && !slot) {
+  if (allOpen ? !checked.length : lockModeOf(week) === 'match' && !slot) {
     classified.complete = [...classified.complete, ...classified.pending];
     classified.pending = [];
     classified.reachable = 0;
@@ -667,8 +672,8 @@ router.get('/pending-bettors/:weekId', weekManager, async (req, res) => {
 
 // תזכורת למי שלא הימר. בלי userIds - לכל מי שחסר וניתן להשגה; עם - לתת-קבוצה
 // בלבד. משמשת את המסך וגם את הכפתור שבהתראה למנהל (services/managerAlert)
-const runNudge = async (weekId, { userIds, sentBy } = {}) => {
-  const data = await loadPending(weekId);
+const runNudge = async (weekId, { userIds, sentBy, allOpen } = {}) => {
+  const data = await loadPending(weekId, { allOpen });
   if (!data) return null;
 
   const chosen = Array.isArray(userIds) && userIds.length > 0
@@ -723,7 +728,7 @@ const runNudge = async (weekId, { userIds, sentBy } = {}) => {
 
 router.post('/nudge/:weekId', weekManager, require('../services/rateLimit').pushLimit('nudge'), async (req, res) => {
   try {
-    const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, sentBy: req.authUser?._id || req.body?.adminId });
+    const r = await runNudge(req.params.weekId, { userIds: req.body?.userIds, allOpen: req.body?.allOpen === true, sentBy: req.authUser?._id || req.body?.adminId });
     if (!r) return res.status(404).json({ message: 'השבוע לא נמצא' });
     const { week, ...out } = r;
     res.json(out);
