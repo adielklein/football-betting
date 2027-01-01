@@ -7,7 +7,7 @@ const Week = require('../models/Week');
 const MonthExclusion = require('../models/MonthExclusion');
 const { sendNotificationToUsers } = require('../services/pushNotifications');
 const { logAdminAction } = require('../services/auditService');
-const { requireAdmin } = require('../middleware/requireAdmin');
+const { requireAdmin, requireUser } = require('../middleware/requireAdmin');
 const { calculateBetPoints, loneWolfKeys } = require('../services/scoring');
 const { rulesOfWeek, boostKeys, keyOf, markBoosts } = require('../services/leagueRules');
 const { describeEvent, eventKey, selectMatchEndRecipients } = require('../services/matchEvents');
@@ -366,7 +366,23 @@ router.get('/leaderboard', async (req, res) => {
       }
     ]);
     
-    res.json(scores.map((row) => ({ ...row, totalScore: round1(row.totalScore) })));
+    // מי שמשתתף החודש ועוד לא הימר אף פעם - בסוף הטבלה, עם 0
+    const has = new Set(scores.map((row) => String(row._id)));
+    const waiting = (await require('../services/participants').participants(req)).filter((p) => !has.has(String(p._id)));
+    res.json([
+      ...scores.map((row) => ({ ...row, totalScore: round1(row.totalScore) })),
+      ...waiting.map((p) => ({ _id: p._id, totalScore: 0, user: p }))
+    ]);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// מי משתתף בחודש (נוכחי או עתידי), גם מי שעוד לא הימר - לטבלה החודשית והעונתית
+router.get('/participants', requireUser, async (req, res) => {
+  try {
+    const list = await require('../services/participants').participants(req, { month: req.query.month, season: String(req.query.season || '') });
+    res.json(list.map((p) => ({ userId: p._id, name: p.name })));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -393,6 +409,7 @@ router.get('/standing/:userId', async (req, res) => {
       weeks,
       scores: scores.filter((sc) => sc.userId && playerIds.has(String(sc.userId))),
       excludedUserIds: exclusions.map((e) => e.userId),
+      participantIds: (await require('../services/participants').participants(req, peek)).map((p) => p._id),
       userId: req.params.userId
     }));
   } catch (error) {

@@ -39,3 +39,11 @@ test('no rank before anyone scored this month', () => {
   assert.equal(computeStanding({ weeks, scores, userId: 'a' }).rank, null);
   assert.equal(computeStanding({ weeks, scores: [], userId: 'a' }).rank, null);
 });
+
+test('מי שמשתתף ועוד לא הימר נספר ומקבל מקום, ומי שהוחרג - לא', () => {
+  const r = (o) => computeStanding({ weeks, scores, userId: 'new', participantIds: ['a', 'new'], ...o });
+  const before = computeStanding({ weeks, scores, userId: 'a' });
+  assert.equal(r().of, before.of + 1);
+  assert.equal(r().rank !== null, true);
+  assert.equal(r({ excludedUserIds: ['new'] }).of, before.of);
+});

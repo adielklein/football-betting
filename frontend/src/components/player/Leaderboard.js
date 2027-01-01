@@ -132,6 +132,11 @@ function Leaderboard({ leaderboard, user, active = true }) {
     }
   };
 
+  // מי שמשתתף החודש ועוד לא הימר אף פעם מקבל שורה עם 0. השרת מחזיר רשימה רק
+  // לחודש הנוכחי, כדי שמי שהצטרף עכשיו לא יופיע בטבלאות של חודשים קודמים
+  const participantsOf = (month, season) => fetch(`${API_URL}/scores/participants?month=${month}&season=${season}`)
+    .then((r) => (r.ok ? r.json() : [])).then((l) => (Array.isArray(l) ? l : [])).catch(() => []);
+
   const calculateMonthlyScores = async (scoresData, weeksData, overrideMonth, overrideSeason) => {
     const useMonth = overrideMonth || selectedMonth;
     const useSeason = overrideSeason || selectedSeason;
@@ -178,6 +183,8 @@ function Leaderboard({ leaderboard, user, active = true }) {
         userScores[userId].monthlyScore += score.weeklyScore || 0;
       }
     });
+
+    for (const p of await participantsOf(useMonth, useSeason)) if (!userScores[p.userId]) userScores[p.userId] = { userId: p.userId, name: p.name, monthlyScore: 0, totalScore: 0, isBot: false };
 
     // סכום של נקודות שבריות - מעוגל, אחרת 1.6 + 1.8 מוצג כ-3.4000000000000004
     Object.values(userScores).forEach((u) => { u.monthlyScore = Math.round(u.monthlyScore * 10) / 10; });
@@ -231,6 +238,9 @@ function Leaderboard({ leaderboard, user, active = true }) {
       userScores[userId].seasonalScore += score.weeklyScore || 0;
     });
 
+    const latest = [...seasonWeeks].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+    if (latest) for (const p of await participantsOf(weekMonthById[latest._id], useSeason)) if (!userScores[p.userId]) userScores[p.userId] = { userId: p.userId, name: p.name, seasonalScore: 0, isBot: false };
+
     Object.values(userScores).forEach((u) => { u.seasonalScore = Math.round(u.seasonalScore * 10) / 10; });
     const seasonalArray = Object.values(userScores).sort((a, b) => b.seasonalScore - a.seasonalScore);
     setSeasonalScores(seasonalArray);
@@ -266,6 +276,7 @@ function Leaderboard({ leaderboard, user, active = true }) {
         if (mult && bet.boost && bet.points > 0) weekScores[userId].boostGain = Math.round(((weekScores[userId].boostGain || 0) + bet.points - bet.points / mult) * 10) / 10;
       });
 
+      if (selectedMonth && selectedSeason) for (const p of await participantsOf(selectedMonth, selectedSeason)) if (!weekScores[p.userId]) weekScores[p.userId] = { name: p.name, score: 0, isBot: false };
       setSelectedWeekScores(Object.values(weekScores).sort((a, b) => b.score - a.score));
     } catch (error) {
       console.error('Error loading week scores:', error);
