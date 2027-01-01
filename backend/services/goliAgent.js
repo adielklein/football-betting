@@ -179,6 +179,9 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
       lines.push(`    - ${mr}: ${m.team1} נגד ${m.team2} · ${m.leagueId?.name || ''} · ${m.fullDate ? fmtWhen(m.fullDate) : `${m.date} ${m.time}`}${m.postponed ? ' · נדחה' : ''}${res}`);
     }
   }
+  // מי עוד לא סיים להמר - אותם נתונים כמו במסך "מצב הליגה" (services/leagueStatus)
+  const betting = (await require('./leagueStatus').loadStatus(leagueId).catch((e) => { console.warn('🤖 [agent] מי הימר:', e.message); return null; }))?.betting || null;
+  lines.push('', bettingText(betting, betting && weekRef.get(betting.weekId)));
   // השבועות האחרונים של הליגה הראשית - כדי שליגה אחרת תוכל לקבל בדיוק את
   // אותם משחקים (copy_main_week) במקום שהמודל יבחר משחקים "דומים" בעצמו
   const mainId = await require('./leagueMigration').mainLeagueId().catch(() => null);
@@ -263,7 +266,7 @@ async function buildSnapshot({ leagueId, role, userId = null }) {
     lines.push('', 'מסכים (app_screen):', require('./appScreens').screensText(), '', require('./appGuide').guide());
   }
 
-  return { text: lines.join('\n'), refs, info, prefs, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', isMain: !!league?.isMain, role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
+  return { text: lines.join('\n'), refs, info, betting, prefs, leagueId: String(leagueId), memberIds: members.map(String), leagueName: league?.name || '', isMain: !!league?.isMain, role, windows: wins.map(({ kind, from, to }) => ({ kind, from, to })) };
 }
 
 // הכלי upcoming_matches: מדורג ב-matchInterest.js. כל משחק שחוזר מקבל כינוי F
@@ -352,7 +355,7 @@ const MANAGER_TOOLS = [
     week: WEEK, notify: { type: 'BOOLEAN', description: 'לשלוח הודעה לשחקנים (ברירת מחדל: כן)' }
   }, ['week']),
   fn('deactivate_week', 'סגירת שבוע פעיל (מחזיר לטיוטה)', { week: WEEK }, ['week']),
-  fn('nudge_players', 'תזכורת בהתראה לשחקנים שעוד לא הימרו בשבוע', { week: WEEK }, ['week']),
+  fn('nudge_players', 'תזכורת בהתראה, בטקסט קבוע, רק למי שחסר לו הימור על משחק שעוד פתוח בשבוע. אי אפשר לבחור למי או לשנות את הטקסט', { week: { ...WEEK, description: 'כינוי השבוע. ריק = השבוע הפתוח עכשיו' } }),
   fn('delete_match', 'מחיקת משחק מהשבוע (גם ההימורים עליו נמחקים)', { match: S('כינוי המשחק M...') }, ['match']),
   fn('delete_week', 'מחיקת שבוע עם כל המשחקים וההימורים שלו', { week: WEEK }, ['week']),
   fn('set_league_settings', 'שינוי הגדרות הליגה הזו (רק מה שביקשו לשנות)', {
@@ -527,6 +530,7 @@ ${snap.role === 'admin' ? `- יש לך כלי כמעט לכל פעולה של מ
 - ייבוא בלי פירוט תחרויות: התחרויות שמופיעות בשבועות האחרונים של הליגה. "המשחקים הגדולים" / "רק כמה" - השתמש ב-teams או max.
 - שאלות על שיאים, בולים, נקודות והיסטוריה ("היה כבר מישהו עם 5 בולים?", "מי הכי טוב?"): ענה לפי סעיף השיאים בתמונת המצב - הוא מכסה את כל ההיסטוריה של הליגה. ציין שמות, מספרים ושבועות. אל תגיד שאין לך גישה להיסטוריה.${snap.role === 'admin' ? ' מה שלא כתוב שם במפורש - stats.' : ''}
 - תוצאות וניקוד מתעדכנים באפליקציה אוטומטית (מ-365).${snap.role === 'admin' ? ' רק אם ביקשו במפורש לתקן, להזין, למחוק או לעדכן עכשיו: set_match_result, clear_match_result, sync_week, recalculate_scores.' : ' אין לך כלים עבורם. מי ששואל - הסבר שזה קורה לבד.'}
+- "מי לא הימר?" / "מי חסר?": ענה לפי הסעיף "מי עוד לא הימר" בתמונת המצב - שמות, וכמה חסר למי שהימר על חלק. "תזכיר להם" / "שלח תזכורת" / "תדחוף את מי שלא הימר": nudge_players. הטקסט קבוע ונשלח רק לחסרים; אם ביקשו נוסח אחר או רק לחלק מהם - אמור שאי אפשר כאן, והצע את התזכורת הרגילה.
 - הגדרות הליגה (ניקוד בהארכה, McCannkey, הצטרפות בקישור, 🚀 משחק בוסט, 🎯 בול במשחק שערים): set_league_settings עם רק מה שביקשו לשנות. המצב הנוכחי בשורה "הגדרות הליגה".${snap.role === 'admin' ? `
 - התראות: לכולם באפליקציה push_all, לחברי הליגה הזו push_league, למשתמשים מסוימים push_users, ניסיון למכשירים שלך push_test, ולמי שלא הימר nudge_players. אם לא צורפה תמונה - הצע בלי תמונה, ובסוף התשובה שאל בשורה נפרדת אם להוסיף תמונה (אפשר ללחוץ "🖼️ להוסיף תמונה" בכרטיס).
 ${snap.role === 'admin' ? `- כל שאלה על הימורים, ניחושים, נקודות, בולים, רצפים, אחוזים, משחקים, קבוצות, תחרויות, שבועות או השוואה בין שחקנים: stats. גם כשנראה לך שהתשובה בתמונת המצב. אפשר כמה קריאות. בנה מהשאלה: על מי ומתי (filters), לפי מה לחלק (group_by), מה למדוד (metrics).
@@ -566,6 +570,16 @@ const cleanName = (v) => cleanText(v, 60)
   .replace(/[\u0E00-\u0E7F\u0600-\u06FF\u0400-\u04FF\u4E00-\u9FFF]/g, '')
   .trim();
 const isYmd = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// מי עוד לא הימר בשבוע הפתוח: שורות לתמונת המצב. רק שמות וכמות, לא ניחושים
+function bettingText(b, ref) {
+  if (!b) return 'מי עוד לא הימר: אין כרגע שבוע פתוח להימורים.';
+  const head = `מי עוד לא הימר ב${ref ? `${ref} ` : ''}"${b.weekName}" (${b.openMatches} משחקים שעוד פתוחים)`;
+  if (!b.missing.length) return `${head}: כולם הימרו על הכל.`;
+  return [`${head}: ${b.missing.length} מתוך ${b.players}`,
+    ...b.missing.map((p) => `- ${p.name}: ${p.missing >= b.openMatches ? 'לא הימר בכלל' : `הימר על ${b.openMatches - p.missing} מתוך ${b.openMatches}`}${p.canNotify ? '' : ' · בלי התראות פעילות, תזכורת לא תגיע'}`),
+    `סיימו: ${(b.complete || []).map((p) => p.name).join(', ') || 'אף אחד'}`].join('\n');
+}
 
 // "איזה שבוע זה בדיוק": נוצר מתי, סטטוס, משחקים והימורים
 function describeWeek(snap, w) {
@@ -782,9 +796,23 @@ async function toActions(calls, snap, { role, fixtures = defaultFixtures, paymen
         if (!w || w.isNew) throw new Error('bad week');
         out.push({ type: name, title: `סגירת "${w.name}" (חזרה לטיוטה)`, detail: describeWeek(snap, w), steps: [{ method: 'PATCH', path: `/weeks/${w.id}/deactivate`, body: {} }] });
       } else if (name === 'nudge_players') {
-        const w = week(args.week);
+        const b = snap.betting;
+        const w = args.week ? week(args.week) : b && { id: b.weekId, name: b.weekName };
         if (!w || w.isNew) throw new Error('bad week');
-        out.push({ type: name, title: `תזכורת למי שעוד לא הימר ב"${w.name}"`, detail: describeWeek(snap, w), steps: [{ method: 'POST', path: `/notifications/nudge/${w.id}`, body: {} }] });
+        const now = b && String(b.weekId) === String(w.id) ? b : null; // ידוע רק על השבוע הפתוח
+        const to = now ? now.missing.filter((p) => p.canNotify) : null;
+        const off = now ? now.missing.filter((p) => !p.canNotify) : [];
+        if (to && !to.length) {
+          out.push({ type: 'note', title: now.missing.length ? 'אין למי לשלוח תזכורת' : `כולם כבר הימרו ב"${w.name}"`, detail: off.length ? `בלי התראות פעילות: ${off.map((p) => p.name).join(', ')}` : '', steps: [] });
+          continue;
+        }
+        const text = require('./pendingBettors').fixedNudge({ name: w.name });
+        out.push({
+          type: name, title: `תזכורת למי שעוד לא הימר ב"${w.name}"`,
+          detail: [to ? `תישלח ל-${to.length}: ${to.map((p) => p.name).join(', ')}` : describeWeek(snap, w), off.length ? `🔕 לא תגיע (בלי התראות): ${off.map((p) => p.name).join(', ')}` : '', `${text.title}\n${text.body}`].filter(Boolean).join('\n'),
+          // allOpen: אותה תזכורת בדיוק כמו הכפתור במסך "מצב הליגה"
+          steps: [{ method: 'POST', path: `/notifications/nudge/${w.id}`, body: { allOpen: true } }]
+        });
       } else if (name === 'delete_match') {
         const m = matchOf(args.match);
         if (!m) throw new Error('bad match');
@@ -1032,4 +1060,4 @@ async function defaultFixtures(comps, from, to) {
 // הבועה בצ'אט מציגה טקסט רגיל: סימני Markdown שהמודל הוסיף בכל זאת יורדים
 const plainText = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,4}\s+/gm, '').replace(/^(\s*)[*-]\s+/gm, '$1• ');
 
-module.exports = { capFixtures, plainText, cleanName, cleanPrefs, upcomingMatches, findTheme, findAvatar, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, READ_TOOLS, NEW_WEEK, chartOf };
+module.exports = { bettingText, capFixtures, plainText, cleanName, cleanPrefs, upcomingMatches, findTheme, findAvatar, warmFixtures, buildSnapshot, toolsFor, toActions, SYSTEM, MANAGER_TOOLS, ADMIN_ONLY_TOOLS, READ_TOOLS, NEW_WEEK, chartOf };

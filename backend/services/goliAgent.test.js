@@ -349,3 +349,28 @@ test('המקום בטבלה מופיע בכרטיס הייבוא, ולא נשל�
   assert.match(a.detail, /ארסנל \(מקום 1\) - צ'לסי \(מקום 5\)/); assert.match(a.detail, /א - ב$/);
   assert.ok(a.steps[0].body.matches.every((m) => !('place1' in m) && !('place2' in m)));
 });
+
+test('תזכורת למי שלא הימר: גם למנהל זוטר, בדיוק כמו הכפתור, עם שמות וטקסט קבוע', async () => {
+  const betting = { weekId: 'w1', weekName: 'סופ"ש 2', openMatches: 3, players: 4, missing: [{ name: 'נועה', missing: 3, canNotify: true }, { name: 'רון', missing: 1, canNotify: true }, { name: 'גיא', missing: 3, canNotify: false }], complete: [{ name: 'דני' }] };
+  const go = (args, b) => toActions([{ name: 'nudge_players', args }], { ...snap, betting: b }, { role: 'manager', fixtures });
+  for (const args of [{ week: 'W1' }, {}]) {
+    const [a] = (await go(args, betting)).actions;
+    assert.deepEqual(a.steps, [{ method: 'POST', path: '/notifications/nudge/w1', body: { allOpen: true } }]);
+    assert.match(a.detail, /תישלח ל-2: נועה, רון/);
+    assert.match(a.detail, /לא תגיע[^\n]*גיא/);
+    assert.match(a.detail, /עוד לא סיימת להמר/);
+  }
+  const [done] = (await go({}, { ...betting, missing: [] })).actions;
+  assert.equal(done.type, 'note');
+  assert.equal(done.steps.length, 0);
+  assert.deepEqual((await go({}, null)).dropped, ['nudge_players']);
+});
+
+test('תמונת המצב: מי לא הימר, כמה חסר, ומי בלי התראות', () => {
+  const { bettingText } = require('./goliAgent');
+  const t = bettingText({ weekName: 'סופ"ש 2', openMatches: 3, players: 3, missing: [{ name: 'נועה', missing: 3, canNotify: false }, { name: 'רון', missing: 1, canNotify: true }], complete: [{ name: 'דני' }] }, 'W1');
+  assert.match(t, /נועה: לא הימר בכלל · בלי התראות/);
+  assert.match(t, /רון: הימר על 2 מתוך 3/);
+  assert.match(t, /סיימו: דני/);
+  assert.match(bettingText(null), /אין כרגע שבוע פתוח/);
+});
