@@ -84,3 +84,26 @@ test('שמירת העדפות: מוסיף, מעביר בין הרשימות וש
 test('הבועה בלי Markdown', () => {
   assert.equal(plainText('## כותרת\n* **דרבי** - 3-1\n- עוד'), 'כותרת\n• דרבי - 3-1\n• עוד');
 });
+
+test('תחרות בפגרה: החיפוש מתרחב וחוזר המשחק הבא; טווח מפורש לא מתרחב', async () => {
+  const { upcomingMatches, nextOf } = require('./matchInterest');
+  const asked = [];
+  const find = async (a) => { asked.push(a.days); return a.days === 21 ? { range: 'רחב', total: 1, nextMatch: 'x' } : { range: 'שבוע', total: 0 }; };
+  const r = await upcomingMatches({ competition: 'הליגה ההולנדית' }, {}, find);
+  assert.equal(r.nextMatch, 'x');
+  assert.match(r.searchedFurther, /שבוע/);
+  await upcomingMatches({ competition: 'הליגה ההולנדית', from: '2027-01-01' }, {}, find);
+  assert.deepEqual(asked, [undefined, 21, undefined]);
+  const a = { ...game(T.real, T.barca), competition: 'לה ליגה' };
+  assert.match(nextOf([a, { ...a, kickoffIso: '2026-12-20T18:00:00Z', home: T.getafe }]), /חטאפה/);
+  assert.equal(nextOf([]), undefined);
+});
+
+test('רשימה ארוכה מקוצרת בלי להעלים תחרות, והסדר נשמר', () => {
+  const { capFixtures } = require('./goliAgent');
+  const list = [...Array.from({ length: 90 }, (_, i) => ({ leagueId: i % 2 ? 'a' : 'b', n: i })), { leagueId: 'dutch', n: 90 }];
+  const out = capFixtures(list);
+  assert.equal(out.length, 80);
+  assert.ok(out.some((f) => f.leagueId === 'dutch'));
+  assert.deepEqual(out.map((f) => f.n), [...out.map((f) => f.n)].sort((x, y) => x - y));
+});

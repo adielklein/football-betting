@@ -16,6 +16,7 @@ const MAX_ROUNDS = 8;
 const READ_BUDGET_MS = 100000;
 const agentData = require('../services/agentData');
 const playerCompare = require('../services/playerCompare');
+const { dedupeCharts } = require('../services/chartDedupe');
 const statsEngine = require('../services/statsEngine');
 const monthly = require('../services/monthStatus');
 const payers = require('../services/payersInImage');
@@ -313,6 +314,7 @@ router.post('/chat', async (req, res) => {
         if (agent.READ_TOOLS.has(c.name) && (scope.role === 'admin' || c.name === 'upcoming_matches')) {
           emit('step', progress.readStep(c));
           let data;
+          let attached = null; // הטבלה שכבר צורפה לתשובה מהקריאה הזו
           try {
             data = c.name === 'upcoming_matches' ? await agent.upcomingMatches(c.args || {}, snap, req.authUser._id)
               : c.name === 'stats' ? await statsEngine.stats(c.args || {}, snap)
@@ -331,14 +333,14 @@ router.post('/chat', async (req, res) => {
           sources.push({ name: c.name, collection: c.args?.collection, data });
           if (c.name === 'stats' && !data.error) {
             const chart = statsEngine.statsChart(data, c.args || {});
-            if (chart) { allCalls.push({ name: 'show_chart', args: chart }); const b = statsEngine.basisText(data); if (b) basis.add(b); }
+            if (chart) { allCalls.push({ name: 'show_chart', args: chart, auto: true, replaces: c.args?.replaces_previous === true, basis: statsEngine.basisText(data) }); attached = chart.title; }
           }
-          if (c.name === 'compare_payments') { const chart = payers.compareChart(data); if (chart) allCalls.push({ name: 'show_chart', args: chart }); }
-          if (c.name === 'month_status') { const chart = monthly.monthChart(data); if (chart) allCalls.push({ name: 'show_chart', args: chart }); }
+          if (c.name === 'compare_payments') { const chart = payers.compareChart(data); if (chart) { allCalls.push({ name: 'show_chart', args: chart, auto: true }); attached = chart.title; } }
+          if (c.name === 'month_status') { const chart = monthly.monthChart(data); if (chart) { allCalls.push({ name: 'show_chart', args: chart, auto: true }); attached = chart.title; } }
           // הטבלה של ההשוואה נבנית מהנתונים עצמם, לא ממה שהמודל מעתיק
-          if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) allCalls.push({ name: 'show_chart', args });
+          if (c.name === 'compare_player') for (const args of playerCompare.comparisonCharts(data)) { allCalls.push({ name: 'show_chart', args, auto: true }); attached = args.title; }
           reads.push({ tool: c.name, args: c.args, error: data.error || null, rows: data.rows ? data.rows.length : data.count ?? data.total });
-          answers.push({ functionResponse: { name: c.name, response: { result: data } } });
+          answers.push({ functionResponse: { name: c.name, response: { result: data, ...(attached ? { attached: `הטבלה "${attached}" כבר מצורפת לתשובה. אל תצרף אותה שוב עם show_chart. אם היא לא מה שביקשו ואתה קורא שוב ל-stats כדי לתקן - replaces_previous: true` } : {}) } } });
         } else {
           allCalls.push(c);
           answers.push({ functionResponse: { name: c.name, response: { result: c.name === 'show_chart' ? 'הגרף מצורף ככפתור מתחת לתשובה. הוא לא נפתח לבד' : 'הוצג למנהל ככרטיס לאישור' } } });
@@ -378,7 +380,9 @@ router.post('/chat', async (req, res) => {
       }
     }
     // מה שנשאר בסבב האחרון (בלי כלי קריאה) מצטרף להצעות של הסבבים הקודמים
-    result = { ...result, calls: [...allCalls, ...(result.calls || []).filter((c) => !agent.READ_TOOLS.has(c.name))] };
+    // ובלי אותה טבלה פעמיים (services/chartDedupe.js)
+    result = { ...result, calls: dedupeCharts([...allCalls, ...(result.calls || []).filter((c) => !agent.READ_TOOLS.has(c.name))]) };
+    for (const c of result.calls) if (c.basis) basis.add(c.basis);
 
     // המודל כתב "הנה ההצעה" אבל לא קרא לאף כלי - שואלים שוב, הפעם חייב לקרוא
     // (גרף שצורף לבד הוא לא כרטיס - גם אז שואלים שוב)

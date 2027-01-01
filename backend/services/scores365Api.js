@@ -843,6 +843,7 @@ const toCompetition = (json) => {
     id: c.id,
     name: c.name,
     country: c.countryId != null ? countryById.get(c.countryId) || null : null,
+    countryId: c.countryId ?? null,
     sportId: c.sportId ?? null
   }));
 };

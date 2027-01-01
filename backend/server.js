@@ -85,6 +85,8 @@ const connectMongoDB = async () => {
 
     // תחרויות שנוספו אחרי ההקמה (services/extraCompetitions)
     await require('./services/extraCompetitions').addExtraCompetitions().catch((e) => console.error('❌ [competitions]', e.message));
+    // כל התחרויות הישראליות שיש ב-365 (services/israeliCompetitions). ברקע, כי זה תלוי ב-365
+    setTimeout(() => require('./services/israeliCompetitions').addIsraeliCompetitions().catch((e) => console.error('❌ [competitions] ישראל:', e.message)), 20000);
     // סיסמאות קריאות שנשמרו בעבר נמחקות (services/passwordPurge)
     await require('./services/passwordPurge').purgePlainPasswords().catch((e) => console.error('❌ [passwords] מחיקה:', e.message));
 
